@@ -73,6 +73,26 @@ mit `sh signing/schluessel_erzeugen.sh` den Schlüssel erzeugen,
 danach `make`. Der Schlüssel wird dabei ins Image eingebaut. Ohne
 Neubau erscheint die Meldung „nicht signiert“.
 
+## Disclaimer
+
+Win95OS is an independent hobby project. It is not affiliated with,
+endorsed by or connected to Microsoft Corporation in any way.
+"Windows" and "Windows 95" are trademarks of Microsoft Corporation
+and are used here only to describe the visual style.
+
+Win95OS is written from scratch. It contains no code, images, icons,
+sounds or other assets from Microsoft Windows.
+
+Win95OS ist ein unabhängiges Hobbyprojekt. Es steht in keiner
+Verbindung zu Microsoft Corporation und wird von Microsoft weder
+unterstützt noch gebilligt. „Windows“ und „Windows 95“ sind Marken
+der Microsoft Corporation und werden hier nur zur Beschreibung des
+optischen Stils verwendet.
+
+Win95OS ist von Grund auf selbst geschrieben. Es enthält keinen Code,
+keine Bilder, Icons, Klänge oder sonstigen Bestandteile aus Microsoft
+Windows.
+
 ## License / Lizenz
 
 Win95OS: Mozilla Public License 2.0 (MPL-2.0), Copyright (c) 2026 Quadrat.
