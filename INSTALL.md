@@ -1,0 +1,265 @@
+# Installing Win95OS / Win95OS installieren
+
+Each section is in English first, then in German. / Jeder Abschnitt
+steht zuerst auf Englisch, dann auf Deutsch.
+
+Win95OS is a hobby project and comes without any guarantee.
+Installing can delete partitions. A backup of important files
+beforehand avoids data loss.
+
+Win95OS ist ein Hobbyprojekt und kommt ohne jede Garantie.
+Die Installation kann Partitionen löschen. Eine Sicherung wichtiger
+Dateien vorher verhindert Datenverlust.
+
+---
+
+## 1. Before you start / Vorbereitung
+
+**Requirements / Voraussetzungen**
+
+- x86-64 PC with UEFI (no legacy BIOS)
+- USB stick (at least 4 GB)
+- the image `win95os.img.xz` from the latest release
+
+- x86-64-PC mit UEFI (kein altes BIOS)
+- USB-Stick (mindestens 4 GB)
+- das Image `win95os.img.xz` aus dem neuesten Release
+
+**Write the USB stick / USB-Stick schreiben**
+
+Windows: Rufus or balenaEtcher – select `win95os.img.xz` directly,
+no need to unpack it. Linux:
+
+Windows: Rufus oder balenaEtcher – `win95os.img.xz` direkt auswählen,
+vorher nicht entpacken. Linux:
+
+```
+xz -dc win95os.img.xz | sudo dd of=/dev/sdX bs=4M status=progress conv=fsync
+```
+
+`/dev/sdX` is the USB stick – check with `lsblk`. The wrong device
+will be overwritten completely.
+
+`/dev/sdX` ist der USB-Stick – mit `lsblk` prüfen. Ein falsches Gerät
+wird vollständig überschrieben.
+
+**Secure Boot**
+
+Release images are signed with the Win95OS certificate. There are
+two ways:
+
+- **Enroll the certificate:** download `win95os_signing.cer` from the
+  release and add it once to the firmware's Secure Boot database
+  ("db"), usually under "Secure Boot" → "Key Management". Secure Boot
+  stays on. Note: this has so far only been tested in QEMU, not on
+  real firmware.
+- **Disable Secure Boot** in the firmware settings.
+
+Without one of the two, the firmware refuses to start Win95OS.
+
+Release-Images sind mit dem Win95OS-Zertifikat signiert. Es gibt zwei
+Wege:
+
+- **Zertifikat eintragen:** `win95os_signing.cer` aus dem Release
+  herunterladen und einmalig in die Secure-Boot-Datenbank („db“) der
+  Firmware eintragen, meist unter „Secure Boot“ → „Key Management“.
+  Secure Boot bleibt an. Hinweis: Das ist bisher nur in QEMU
+  getestet, nicht auf echter Firmware.
+- **Secure Boot abschalten** in den Firmware-Einstellungen.
+
+Ohne einen der beiden Wege verweigert die Firmware den Start.
+
+**Boot from the stick / Vom Stick starten**
+
+Plug in the stick, restart and open the firmware boot menu – the key
+depends on the manufacturer, often F8, F11, F12 or Esc. Choose the
+USB stick (the UEFI entry).
+
+Stick einstecken, neu starten und das Bootmenü der Firmware öffnen –
+die Taste hängt vom Hersteller ab, oft F8, F11, F12 oder Esc. Den
+USB-Stick wählen (den UEFI-Eintrag).
+
+---
+
+## 2. Try without installing / Ausprobieren ohne Installation
+
+Win95OS starts as a live system and shows three buttons: **Install**,
+**Try the live system** and **Repair**. With "Try the live system"
+nothing is written to your disks.
+
+Win95OS startet als Live-System und zeigt drei Knöpfe: **Install**,
+**Try the live system** und **Repair**. Mit „Try the live system“
+wird nichts auf die Festplatten geschrieben.
+
+---
+
+## 3. The installer / Der Installer
+
+The installer is a wizard with Back and Next buttons:
+
+1. **Target disk** – the USB stick is marked as "installation medium"
+   and cannot be selected. You see the partitions and free space of
+   each disk. Partitions can be deleted or created; deleting always
+   asks first.
+2. **Type of installation** – the whole disk, or only free space.
+3. **Size** – for "free space": size in MB (at least 64).
+4. **Partitioning method** – one FAT32 partition for everything, or a
+   small EFI partition plus exFAT for system and data (no 4 GB file
+   size limit).
+5. **Summary** – shows what will be changed. **"Install now" is the
+   point of no return.**
+
+Der Installer ist ein Assistent mit Zurück- und Weiter-Knöpfen:
+
+1. **Zielplatte** – der USB-Stick ist als „Installationsmedium“
+   markiert und nicht wählbar. Zu jeder Platte sieht man Partitionen
+   und freien Platz. Partitionen lassen sich löschen oder anlegen;
+   Löschen fragt immer vorher nach.
+2. **Art der Installation** – ganze Platte oder nur freier Platz.
+3. **Größe** – bei „freier Platz“: Größe in MB (mindestens 64).
+4. **Partitionierungsmethode** – eine FAT32-Partition für alles, oder
+   eine kleine EFI-Partition plus exFAT für System und Daten (ohne
+   4-GB-Dateigrenze).
+5. **Zusammenfassung** – zeigt, was geändert wird. **Ab „Jetzt
+   installieren“ ist nichts mehr rückgängig zu machen.**
+
+---
+
+## 4. Win95OS as the only system / Win95OS als einziges System
+
+Choose the disk and **"whole disk"**. Everything on that disk is
+deleted. Check the size and partitions in step 1 twice, so the
+right disk is chosen.
+
+Platte wählen und **„ganze Platte“**. Alles auf dieser Platte wird
+gelöscht. Größe und Partitionen in Schritt 1 lieber zweimal prüfen,
+damit es die richtige Platte ist.
+
+---
+
+## 5. Dual boot with Windows / Dual Boot mit Windows
+
+Win95OS does **not** shrink existing partitions. Free space is
+created in Windows first.
+
+Win95OS verkleinert **keine** vorhandenen Partitionen. Der freie
+Platz wird vorher unter Windows geschaffen.
+
+**In Windows / Unter Windows**
+
+1. **BitLocker:** if the Windows drive is encrypted, suspend BitLocker
+   or have the recovery key ready. Changes to the boot setup can make
+   Windows ask for it.
+2. **Fast Startup off:** Control Panel → Power Options → "Choose what
+   the power buttons do" → uncheck "Turn on fast startup". Otherwise
+   Windows leaves its drives in a half-closed state.
+3. **Make space:** Disk Management (`diskmgmt.msc`) → right-click the
+   Windows partition → "Shrink Volume". The space appears as
+   "Unallocated".
+
+1. **BitLocker:** Ist das Windows-Laufwerk verschlüsselt, BitLocker
+   anhalten oder den Wiederherstellungsschlüssel bereithalten.
+   Änderungen am Bootvorgang können dazu führen, dass Windows danach
+   fragt.
+2. **Schnellstart aus:** Systemsteuerung → Energieoptionen →
+   „Auswählen, was beim Drücken von Netzschaltern geschehen soll“ →
+   „Schnellstart aktivieren“ abwählen. Sonst hinterlässt Windows seine
+   Laufwerke halb geschlossen.
+3. **Platz schaffen:** Datenträgerverwaltung (`diskmgmt.msc`) →
+   Rechtsklick auf die Windows-Partition → „Volume verkleinern“. Der
+   Platz erscheint als „Nicht zugeordnet“.
+
+**In the installer / Im Installer**
+
+1. Choose the disk with the unallocated space.
+2. Choose **"free space"** – existing partitions stay untouched.
+3. Set the size and the partitioning method.
+4. In the summary, make sure that **no Windows partition** is listed
+   as deleted or changed. Then "Install now".
+
+1. Die Platte mit dem freien Platz wählen.
+2. **„Freier Platz“** wählen – vorhandene Partitionen bleiben
+   unverändert.
+3. Größe und Partitionierungsmethode festlegen.
+4. In der Zusammenfassung prüfen, dass **keine Windows-Partition** als
+   gelöscht oder geändert aufgeführt ist. Dann „Jetzt installieren“.
+
+If there is no free space, the installer says so and points to the
+Windows Disk Management or GParted. After making space, restart the
+installer.
+
+Ist kein freier Platz da, sagt der Installer das und verweist auf die
+Windows-Datenträgerverwaltung oder GParted. Danach den Installer neu
+starten.
+
+**Starting Windows / Windows starten**
+
+The Win95OS boot manager searches all drives for known boot loaders,
+including the Windows Boot Manager, and offers them in its menu. This
+has so far only been tested with a simulated boot loader, not with a
+real Windows. If Windows does not appear, it can always be started
+through the firmware boot menu (F8/F11/F12/Esc) or by changing the
+boot order in the firmware settings.
+
+Der Win95OS-Bootmanager sucht auf allen Laufwerken nach bekannten
+Bootladern, auch nach dem Windows Boot Manager, und bietet sie in
+seinem Menü an. Das ist bisher nur mit einem simulierten Bootlader
+getestet, nicht mit einem echten Windows. Erscheint Windows nicht,
+lässt es sich immer über das Bootmenü der Firmware (F8/F11/F12/Esc)
+oder über die Bootreihenfolge in den Firmware-Einstellungen starten.
+
+---
+
+## 6. Try in QEMU / In QEMU ausprobieren
+
+No risk for your PC. Unpack the image first (`xz -d win95os.img.xz`,
+on Windows e.g. with 7-Zip).
+
+Ganz ohne Risiko für den PC. Das Image vorher entpacken
+(`xz -d win95os.img.xz`, unter Windows z. B. mit 7-Zip).
+
+**Linux** (Debian/Ubuntu: `sudo apt install qemu-system-x86 ovmf`).
+The OVMF file names differ between distributions – check with
+`ls /usr/share/OVMF/` and adjust the paths.
+
+**Linux** (Debian/Ubuntu: `sudo apt install qemu-system-x86 ovmf`).
+Die Namen der OVMF-Dateien unterscheiden sich je nach Distribution –
+mit `ls /usr/share/OVMF/` nachsehen und die Pfade anpassen.
+
+```
+cp /usr/share/OVMF/OVMF_VARS_4M.fd ./OVMF_VARS.fd
+qemu-system-x86_64 \
+  -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
+  -drive if=pflash,format=raw,file=OVMF_VARS.fd \
+  -drive format=raw,file=win95os.img \
+  -m 2048M -vga std -machine q35,i8042=on \
+  -netdev user,id=net0 -device rtl8139,netdev=net0
+```
+
+**Windows** (QEMU from qemu.org, PowerShell). The UEFI firmware comes
+with QEMU in its `share` folder:
+
+**Windows** (QEMU von qemu.org, PowerShell). Die UEFI-Firmware liegt
+bei QEMU im Ordner `share`:
+
+```
+& "C:\Program Files\qemu\qemu-system-x86_64.exe" `
+  -drive if=pflash,format=raw,readonly=on,file="C:\Program Files\qemu\share\edk2-x86_64-code.fd" `
+  -drive format=raw,file=win95os.img `
+  -m 2048M -vga std -machine q35,i8042=on `
+  -netdev user,id=net0 -device rtl8139,netdev=net0
+```
+
+---
+
+## 7. Repair / Reparatur
+
+The third button at startup, **Repair**, checks an existing
+installation. Checks only read; every change asks first and says what
+will happen. Accounts, passwords and personal files are never changed
+by the repair.
+
+Der dritte Knopf beim Start, **Repair**, prüft eine vorhandene
+Installation. Prüfungen lesen nur; jede Änderung fragt vorher nach
+und sagt, was passiert. Konten, Passwörter und eigene Dateien ändert
+die Reparatur nie.

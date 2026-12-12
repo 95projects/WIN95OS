@@ -25,6 +25,17 @@ Die Installation kann Partitionen löschen. Eine Sicherung
 vorher verhindert Datenverlust, falls die falsche Partition
 gewählt wird.
 
+## Installation
+
+Win95OS starts from the USB stick as a live system – you can try it
+without installing. Step-by-step instructions for a single system,
+dual boot with Windows, Secure Boot and QEMU: [INSTALL.md](INSTALL.md)
+
+Win95OS startet vom USB-Stick als Live-System – ausprobieren geht
+auch ohne Installation. Schritt-für-Schritt-Anleitung für ein
+Einzelsystem, Dual Boot mit Windows, Secure Boot und QEMU:
+[INSTALL.md](INSTALL.md)
+
 ## Updates
 
 An installed Win95OS can be updated in two ways:
