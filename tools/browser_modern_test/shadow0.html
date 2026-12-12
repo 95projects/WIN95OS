@@ -1,0 +1,15 @@
+<!doctype html><html><head><meta charset="utf-8"><title>S0</title></head><body>
+<div id="h">Licht</div><pre id="log"></pre>
+<script>
+var L = document.getElementById('log'); function p(t) { L.textContent += t + '\n'; }
+var h = document.getElementById('h');
+var r = h.attachShadow({ mode: 'open' });
+p('root typ=' + r.nodeType + ' host=' + (r.host === h) + ' sr=' + (h.shadowRoot === r));
+r.innerHTML = '<b>fett</b><slot></slot><i>kursiv</i>';
+p('kids=' + r.childNodes.length + ' html=' + r.innerHTML);
+p('qsa=' + r.querySelectorAll('*').length + ' slot=' + !!r.querySelector('slot'));
+p('slot2=' + !!r.querySelector('slot:not([name])') + ' div=' + !!document.querySelector('div:not([name])') + ' sl3=' + !!r.querySelector('slot:not(.x)') + ' sl4=' + !!r.querySelector('slot[name]'));
+var st = document.createElement('style'); r.appendChild(st);
+st.textContent = ':host { display: block; border: 2px solid red; padding: 4px; } b { color: #0a0; } ::slotted(*) { color: #c00; }';
+p('style kids=' + r.childNodes.length);
+</script></body></html>

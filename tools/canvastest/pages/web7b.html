@@ -1,0 +1,53 @@
+<html><body><script>
+function eq(n,a,b){console.log((JSON.stringify(a)===JSON.stringify(b)?'ok  ':'FAIL')+' '+n+' '+JSON.stringify(a));}
+function pr(r){return new Promise(function(ok,err){r.onsuccess=function(){ok(r.result)};r.onerror=function(){err(r.error)};});}
+function tdone(t){return new Promise(function(ok,err){t.oncomplete=function(){ok('complete')};t.onabort=function(){ok('abort')};});}
+(async function(){
+try{
+var txt='Hallo Welt Hallo Welt Hallo Welt '.repeat(50);
+for (const f of ['gzip','deflate','deflate-raw']) {
+  var comp=new Uint8Array(await new Response(new Blob([txt]).stream().pipeThrough(new CompressionStream(f))).arrayBuffer());
+  var back=await new Response(new Blob([comp]).stream().pipeThrough(new DecompressionStream(f))).text();
+  eq('zip-'+f,[back===txt,comp.length<txt.length/3],[true,true]);
+}
+try{ await new Response(new Blob([new Uint8Array([1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20])]).stream().pipeThrough(new DecompressionStream('gzip'))).text(); eq('zbad',0,1);}catch(e){eq('zbad',e.name,'TypeError');}
+
+var bc1=new BroadcastChannel('k'), bc2=new BroadcastChannel('k'), got=[];
+bc2.onmessage=function(e){got.push(e.data)}; bc1.postMessage({a:1}); await new Promise(function(r){setTimeout(r,20)}); eq('bc',got,[{a:1}]);
+var order=[]; var p1=navigator.locks.request('L',async function(l){order.push('a'+l.mode); await new Promise(function(r){setTimeout(r,20)}); order.push('a-end'); return 5;});
+var p2=navigator.locks.request('L',function(){order.push('b');}); eq('lockv',await p1,5); await p2; eq('lock',order,['aexclusive','a-end','b']);
+eq('lockif',await navigator.locks.request('M',{ifAvailable:true},function(l){return l===null?'x':'y'}),'y');
+
+await cookieStore.set('ck','v1'); eq('cs',(await cookieStore.get('ck')).value,'v1'); await cookieStore.delete('ck'); eq('cs2',await cookieStore.get('ck'),null);
+
+var c=await caches.open('c1'); await c.put('http://x.test/a',new Response('body',{status:200})); var m=await c.match('http://x.test/a'); eq('cache',[await m.text(),m.status,(await c.keys()).length,await caches.has('c1')],['body',200,1,true]);
+eq('cache2',[await c.delete('http://x.test/a'),await c.match('http://x.test/a')],[true,undefined]);
+
+/* indexedDB */
+var open=indexedDB.open('db1',1), upg=[];
+open.onupgradeneeded=function(e){upg.push([e.oldVersion,e.newVersion]); var db=open.result; var s=db.createObjectStore('people',{keyPath:'id'}); s.createIndex('byAge','age'); s.createIndex('byName','name',{unique:true}); s.put({id:1,name:'A',age:30}); s.put({id:2,name:'B',age:20}); s.put({id:3,name:'C',age:30}); db.createObjectStore('log',{autoIncrement:true});};
+var db=await pr(open); eq('upg',[upg,db.version,[...db.objectStoreNames]],[[[0,1]],1,['log','people']]);
+var tx=db.transaction('people','readonly'), s=tx.objectStore('people');
+eq('get',(await pr(s.get(2))).name,'B'); eq('count',await pr(s.count()),3);
+eq('idx',(await pr(s.index('byAge').getAll(30))).map(function(x){return x.id}),[1,3]);
+eq('range',(await pr(s.getAll(IDBKeyRange.bound(2,3)))).map(function(x){return x.id}),[2,3]);
+var cur=[]; var r=s.openCursor(null,'prev'); await new Promise(function(ok){r.onsuccess=function(){var c=r.result; if(c){cur.push(c.key);c.continue();}else ok();};}); eq('cursor',cur,[3,2,1]);
+var cur2=[]; r=s.index('byAge').openCursor(); await new Promise(function(ok){r.onsuccess=function(){var c=r.result; if(c){cur2.push([c.key,c.primaryKey]);c.continue();}else ok();};}); eq('cursor-idx',cur2,[[20,2],[30,1],[30,3]]);
+eq('txdone',await tdone(tx),'complete');
+var tx2=db.transaction(['people','log'],'readwrite'); var lg=tx2.objectStore('log');
+var k1=await pr(lg.add('x')), k2=await pr(lg.add('y')); eq('auto',[k1,k2],[1,2]);
+try{ await pr(tx2.objectStore('people').add({id:1,name:'Z',age:1})); eq('dup',0,1);}catch(e){eq('dup',e.name,'ConstraintError');}
+eq('abort-after-err',await tdone(tx2),'abort');
+eq('rolledback',await pr(db.transaction('log').objectStore('log').count()),0);
+var tx3=db.transaction('people','readwrite'); tx3.objectStore('people').put({id:1,name:'A2',age:31}); tx3.objectStore('people').delete(3); eq('t3',await tdone(tx3),'complete');
+eq('after',(await pr(db.transaction('people').objectStore('people').getAll())).map(function(x){return x.name}),['A2','B']);
+try{ db.transaction('people').objectStore('people').put({id:9}); eq('ro',0,1);}catch(e){eq('ro',e.name,'ReadOnlyError');}
+eq('cmp',[indexedDB.cmp(1,2),indexedDB.cmp('a',1),indexedDB.cmp([1,2],[1,3])],[-1,1,-1]);
+eq('dbs',(await indexedDB.databases()).map(function(x){return x.name}),['db1']);
+db.close();
+var o2=indexedDB.open('db1',3); var up2=[]; o2.onupgradeneeded=function(e){up2.push(e.oldVersion);o2.transaction.objectStore('people').createIndex('x','age');}; var d2=await pr(o2); eq('v3',[up2,d2.version],[[1],3]); d2.close();
+try{ await pr(indexedDB.open('db1',2)); eq('verr',0,1);}catch(e){eq('verr',e.name,'VersionError');}
+await pr(indexedDB.deleteDatabase('db1')); eq('del',(await indexedDB.databases()).length,0);
+}catch(e){console.log('FAIL ausnahme '+(e&&e.name)+' '+(e&&e.message)+' '+(e&&e.stack));}
+})();
+</script></body></html>

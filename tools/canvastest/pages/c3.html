@@ -1,0 +1,43 @@
+<!doctype html><html><body>
+<canvas id="c" width="64" height="32"></canvas>
+<script>
+const log = (...a) => console.log(a.join(' '));
+const c = document.getElementById('c'), x = c.getContext('2d');
+log('ctx', x.canvas === c, c.getContext('2d') === x, c.getContext('webgl'));
+log('def', x.fillStyle, x.strokeStyle, x.lineWidth, x.lineCap, x.lineJoin, x.miterLimit, x.globalAlpha, x.globalCompositeOperation, x.textAlign, x.textBaseline, x.imageSmoothingEnabled);
+x.fillStyle = '#F00'; log(x.fillStyle); x.fillStyle = 'bogus'; log(x.fillStyle);
+x.save(); x.fillStyle = 'blue'; x.lineWidth = 5; x.globalAlpha = 0.5; log(x.fillStyle, x.lineWidth, x.globalAlpha); x.restore(); log(x.fillStyle, x.lineWidth, x.globalAlpha);
+x.fillStyle = '#102030'; x.fillRect(0, 0, 4, 4);
+const d = x.getImageData(0, 0, 2, 2); log(d.width, d.height, d.data.length, Array.from(d.data.slice(0, 8)).join(','), d.colorSpace);
+x.clearRect(0, 0, 64, 32); log(Array.from(x.getImageData(1, 1, 1, 1).data).join(','));
+x.fillStyle = 'rgba(255,0,0,0.5)'; x.fillRect(0, 0, 1, 1); log(Array.from(x.getImageData(0, 0, 1, 1).data).join(','));
+const im = x.createImageData(2, 1); im.data.set([1, 2, 3, 255, 9, 8, 7, 128]); x.putImageData(im, 10, 10); log(Array.from(x.getImageData(10, 10, 2, 1).data).join(','));
+log('out', Array.from(x.getImageData(-1, -1, 2, 1).data).join(','));
+x.setTransform(2, 0, 0, 2, 5, 6); const m = x.getTransform(); log(m.a, m.d, m.e, m.f); x.resetTransform(); log(x.getTransform().a);
+x.translate(10, 20); x.scale(2, 3); const m2 = x.getTransform(); log(m2.a, m2.d, m2.e, m2.f); x.resetTransform();
+x.beginPath(); x.rect(10, 10, 20, 20); log(x.isPointInPath(15, 15), x.isPointInPath(5, 5), x.isPointInPath(15, 15, 'evenodd'));
+const p = new Path2D(); p.rect(0, 0, 4, 4); log(x.isPointInPath(p, 2, 2), x.isPointInPath(p, 8, 8));
+x.font = '20px serif'; log(x.font); x.font = 'garbage'; log(x.font);
+log(x.measureText('abc').width > 0, typeof x.measureText('abc').actualBoundingBoxAscent);
+x.setLineDash([3, 4, 5]); log(x.getLineDash().join(','));
+try { x.arc(0, 0, -1, 0, 1); } catch (e) { log(e.name); }
+try { x.createLinearGradient(0, 0, NaN, 1); } catch (e) { log(e.name); }
+try { x.createImageData(0, 5); } catch (e) { log(e.name); }
+try { x.getImageData(0, 0, 0, 5); } catch (e) { log(e.name); }
+try { new ImageData(new Uint8ClampedArray(7), 2); } catch (e) { log(e.name); }
+try { x.drawImage(c, 0, 0, 1); } catch (e) { log(e.name); }
+const g = x.createLinearGradient(0, 0, 10, 0); try { g.addColorStop(2, 'red'); } catch (e) { log(e.name); }
+log(c.toDataURL().slice(0, 30), c.toDataURL('image/png').length > 100);
+c.width = 10; log(c.width, c.height, x.fillStyle, x.getImageData(0, 0, 1, 1).data.length, x.getTransform().a);
+c.height = 20; log(c.height);
+const o = new OffscreenCanvas(20, 10), ox = o.getContext('2d'); ox.fillStyle = '#00f'; ox.fillRect(0, 0, 20, 10);
+log(o.width, o.height, ox.getImageData(5, 5, 1, 1).data.join(','));
+x.drawImage(o, 0, 0); log(x.getImageData(5, 5, 1, 1).data.join(','));
+const pat = x.createPattern(o, 'no-repeat'); log(pat instanceof CanvasPattern);
+log(typeof createImageBitmap, x instanceof CanvasRenderingContext2D, c instanceof HTMLCanvasElement);
+const rr = new Path2D('M0 0 L10 0 L10 10 Z'); const r2 = new Path2D(rr); r2.addPath(rr, { a: 1, b: 0, c: 0, d: 1, e: 5, f: 5 }); log('p2d ok');
+x.beginPath(); x.roundRect(0, 0, 10, 10, [1, 2, 3, 4]); x.roundRect(0, 0, 10, 10, { x: 2, y: 3 }); log('rr ok');
+try { x.roundRect(0, 0, 5, 5, -1); } catch (e) { log(e.name); }
+const cc = document.createElement('canvas'); log(cc.width, cc.height, !!cc.getContext('2d')); cc.width = 5; log(cc.width, cc.getAttribute('width'));
+c.toBlob(b => log('blob', b.type, b.size > 50));
+</script></body></html>

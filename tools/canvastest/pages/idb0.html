@@ -1,0 +1,5 @@
+<html><body><script>
+console.log('a');
+try { var rq=indexedDB.open("d",1); console.log('b '+rq.readyState); rq.onupgradeneeded=function(e){console.log('upg');}; rq.onsuccess=function(){console.log('succ');}; rq.onerror=function(){console.log('err '+rq.error);};
+setTimeout(function(){console.log('t '+rq.readyState);},100); } catch(e){ console.log('EX '+e+' '+e.stack); }
+</script></body></html>

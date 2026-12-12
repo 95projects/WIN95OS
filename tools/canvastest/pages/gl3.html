@@ -1,0 +1,15 @@
+<!doctype html><html><body><canvas id="c" width="64" height="64"></canvas><script>
+const gl = document.getElementById('c').getContext('webgl', { preserveDrawingBuffer: true });
+const px = (x, y) => { const o = new Uint8Array(4); gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, o); return Array.from(o); };
+const mk = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); console.log('sh', gl.getShaderParameter(o, gl.COMPILE_STATUS), gl.getShaderInfoLog(o)); return o; };
+const p = gl.createProgram(); gl.attachShader(p, mk(gl.VERTEX_SHADER, 'attribute vec2 p; uniform vec2 off; uniform float sc; void main(){ gl_Position = vec4(p * sc + off, 0.0, 1.0); }'));
+gl.attachShader(p, mk(gl.FRAGMENT_SHADER, 'precision mediump float; uniform vec4 col; void main(){ gl_FragColor = col; }'));
+gl.bindAttribLocation(p, 0, 'p'); gl.linkProgram(p); console.log('link', gl.getProgramParameter(p, gl.LINK_STATUS), gl.getProgramInfoLog(p)); gl.useProgram(p);
+console.log('nuni', gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS), 'locs', ['col','off','sc'].map(n => { const l = gl.getUniformLocation(p, n); return l && l._id; }));
+const quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+gl.clearColor(0,0,0,1); gl.clear(gl.COLOR_BUFFER_BIT);
+gl.uniform4f(gl.getUniformLocation(p,'col'), 1,0,0,1); gl.uniform2f(gl.getUniformLocation(p,'off'), 0,0); gl.uniform1f(gl.getUniformLocation(p,'sc'), 1);
+console.log('u', gl.getUniform(p, gl.getUniformLocation(p,'col')), gl.getUniform(p, gl.getUniformLocation(p,'sc')));
+gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); console.log('err', gl.getError(), px(32,32), px(0,0), px(63,63), px(1,1));
+</script></body></html>

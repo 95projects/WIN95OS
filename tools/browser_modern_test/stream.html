@@ -1,0 +1,20 @@
+<html><body><h1>Stream-Test</h1><pre id="o">...</pre>
+<script>
+var out=[]; function L(s){ out.push(s); document.getElementById('o').innerHTML=out.join('\n'); }
+(async function(){
+  try {
+    var r=await fetch('/gross.html'); var rd=r.body.getReader(); var n=0,k=0; for(;;){ var x=await rd.read(); if(x.done) break; n+=x.value.length; k++; }
+    L('1 fetch body.getReader: '+n+' Bytes in '+k+' Stuecken, bodyUsed='+r.bodyUsed);
+    var r2=await fetch('/gz.html'); var t=''; var tr=r2.body.pipeThrough(new TextDecoderStream()); var l=tr.getReader(); for(;;){ var y=await l.read(); if(y.done) break; t+=y.value; }
+    L('2 TextDecoderStream: '+t.length+' Zeichen, enthaelt GZIP-Test='+(t.indexOf('GZIP-Test')>=0));
+    var rs=new ReadableStream({ start(c){ c.enqueue('a'); c.enqueue('b'); }, pull(c){ if(!this.n) this.n=0; this.n++; if(this.n>3) c.close(); else c.enqueue('p'+this.n); } });
+    var teile=[]; for await (var ch of rs) teile.push(ch); L('3 async-Iteration: '+teile.join(','));
+    var [a,b]=new ReadableStream({ start(c){ c.enqueue(1); c.enqueue(2); c.close(); } }).tee(); var ra=[],rb=[]; for await (var q of a) ra.push(q); for await (var q of b) rb.push(q); L('4 tee: '+ra+' / '+rb);
+    var ts=new TransformStream({ transform(c,k){ k.enqueue(c.toUpperCase()); } }); var w=ts.writable.getWriter(); w.write('abc'); w.write('def'); w.close(); var rr=ts.readable.getReader(); var u=''; for(;;){ var z=await rr.read(); if(z.done) break; u+=z.value; } L('5 TransformStream: '+u);
+    var bl=new Blob(['Hallo Welt, Umlaute: äöü']); var txt=await new Response(bl.stream()).text(); L('6 Blob.stream -> Response(stream).text(): '+txt);
+    var sunk=[]; var ws=new WritableStream({ write(c){ sunk.push(c); }, close(){ sunk.push('ENDE'); } }); await ReadableStream.from(['x','y','z']).pipeTo(ws); L('7 pipeTo WritableStream: '+sunk.join(','));
+    var te=new TextDecoder(); var s1=te.decode(new Uint8Array([0xC3]),{stream:true}); var s2=te.decode(new Uint8Array([0xA4]),{stream:true}); L('8 decode stream: '+s1.length+'+'+s2+'='+(s2==='ä'));
+    var cl=(await fetch('/gz.js')).clone(); L('9 clone: '+(await cl.text()).length);
+  } catch(e) { L('FEHLER '+e+' '+(e&&e.stack)); }
+})();
+</script></body></html>

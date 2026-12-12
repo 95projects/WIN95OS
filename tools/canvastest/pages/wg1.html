@@ -1,0 +1,59 @@
+<!doctype html><html><body><pre id="o">start</pre><script>
+const out = []; const log = (...a) => { out.push(a.join(' ')); console.log(...a); };
+let fails = 0; const ok = (c, m) => { if (!c) { fails++; log('FAIL', m); } };
+(async () => {
+  ok(!!navigator.gpu, 'navigator.gpu');
+  const adapter = await navigator.gpu.requestAdapter(); ok(adapter, 'adapter');
+  log('adapter', adapter.info.vendor, adapter.info.description, adapter.limits.maxBufferSize, [...adapter.features].length);
+  const device = await adapter.requestDevice({ label: 'dev' }); ok(device.queue, 'queue');
+  device.addEventListener('uncapturederror', e => { log('uncaptured:', e.error.constructor.name, e.error.message); });
+  const code = `
+    struct P { scale: f32, add: f32 };
+    @group(0) @binding(0) var<uniform> p: P;
+    @group(0) @binding(1) var<storage, read> src: array<f32>;
+    @group(0) @binding(2) var<storage, read_write> dst: array<f32>;
+    @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) {
+      if (id.x < arrayLength(&dst)) { dst[id.x] = src[id.x] * p.scale + p.add; }
+    }`;
+  const mod = device.createShaderModule({ code }); const info = await mod.getCompilationInfo(); ok(info.messages.length === 0, 'compile info');
+  const N = 1000;
+  const src = device.createBuffer({ size: N * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+  const dst = device.createBuffer({ size: N * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+  const uni = device.createBuffer({ size: 8, usage: GPUBufferUsage.UNIFORM, mappedAtCreation: true });
+  new Float32Array(uni.getMappedRange()).set([3, 0.5]); uni.unmap();
+  const read = device.createBuffer({ size: N * 4, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+  const input = new Float32Array(N).map((_, i) => i); device.queue.writeBuffer(src, 0, input);
+  const pipeline = device.createComputePipeline({ layout: 'auto', compute: { module: mod, entryPoint: 'main' } });
+  const bg = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: uni } }, { binding: 1, resource: { buffer: src } }, { binding: 2, resource: { buffer: dst } }] });
+  const enc = device.createCommandEncoder(); const pass = enc.beginComputePass(); pass.setPipeline(pipeline); pass.setBindGroup(0, bg); pass.dispatchWorkgroups(Math.ceil(N / 64)); pass.end();
+  enc.copyBufferToBuffer(dst, 0, read, 0, N * 4); device.queue.submit([enc.finish()]);
+  await read.mapAsync(GPUMapMode.READ); ok(read.mapState === 'mapped', 'mapState');
+  const res = new Float32Array(read.getMappedRange()); let bad = 0; for (let i = 0; i < N; i++) if (res[i] !== i * 3 + 0.5) bad++;
+  ok(bad === 0, 'values bad=' + bad); log('res[0..3]', res[0], res[1], res[2], res[999]); read.unmap(); ok(read.mapState === 'unmapped', 'unmapped');
+  ok(res.buffer.byteLength === 0, 'detached after unmap: ' + res.buffer.byteLength);
+
+  /* auto-Layout Reflexion, Overrides, Indirect, dynamische Offsets */
+  const m2 = device.createShaderModule({ code: `override K: u32 = 2u; override F: f32; @group(0) @binding(0) var<storage, read_write> o: array<u32>; @compute @workgroup_size(1) fn main(@builtin(workgroup_id) w: vec3u) { o[w.x] = K * 100u + u32(F); }` });
+  const outb = device.createBuffer({ size: 64, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.INDIRECT | GPUBufferUsage.COPY_DST });
+  const rd = device.createBuffer({ size: 64, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+  const p2 = await device.createComputePipelineAsync({ layout: 'auto', compute: { module: m2, entryPoint: 'main', constants: { K: 7, F: 9 } } });
+  const bg2 = device.createBindGroup({ layout: p2.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: outb } }] });
+  const ind = device.createBuffer({ size: 12, usage: GPUBufferUsage.INDIRECT | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(ind, 0, new Uint32Array([5, 1, 1]));
+  let e2 = device.createCommandEncoder(); let ps = e2.beginComputePass(); ps.setPipeline(p2); ps.setBindGroup(0, bg2); ps.dispatchWorkgroupsIndirect(ind, 0); ps.end(); e2.copyBufferToBuffer(outb, 0, rd, 0, 64); device.queue.submit([e2.finish()]);
+  await rd.mapAsync(GPUMapMode.READ, 0, 64); const r2 = new Uint32Array(rd.getMappedRange()); ok(r2[0] === 709 && r2[4] === 709 && r2[5] === 0, 'override/indirect ' + [...r2.slice(0, 6)]); rd.unmap();
+  /* Fehler: Fehlerbereiche */
+  device.pushErrorScope('validation');
+  device.createShaderModule({ code: '@compute @workgroup_size(1) fn main() { let x: f32 = 1u; }' });
+  const err = await device.popErrorScope(); ok(err instanceof GPUValidationError, 'validation error scope'); log('scope error:', err && err.message);
+  const bm = device.createShaderModule({ code: 'fn f( {' }); const ci = await bm.getCompilationInfo(); ok(ci.messages.length === 1 && ci.messages[0].type === 'error' && ci.messages[0].lineNum === 1, 'compilation info error');
+  device.pushErrorScope('validation'); device.createBuffer({ size: 16, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.STORAGE }); const e3 = await device.popErrorScope(); ok(e3 && /MAP_READ/.test(e3.message), 'buffer usage error: ' + (e3 && e3.message));
+  device.pushErrorScope('validation'); let e4 = device.createCommandEncoder(); let p4 = e4.beginComputePass(); p4.dispatchWorkgroups(1); p4.end(); e4.finish(); const er4 = await device.popErrorScope(); ok(er4 && /pipeline/.test(er4.message), 'dispatch without pipeline: ' + (er4 && er4.message));
+  /* unerfasster Fehler -> Ereignis */
+  device.createBuffer({ size: -0 + 4, usage: 0 });
+  await new Promise(r => setTimeout(r, 10));
+  /* destroy / lost */
+  device.destroy(); const li = await device.lost; ok(li.reason === 'destroyed', 'lost');
+  log(fails ? 'FAILED ' + fails : 'ALL OK');
+  document.getElementById('o').textContent = out.join('\n') + '\n' + (fails ? 'FAILED' : 'ALL OK');
+})().catch(e => { log('EXC', e && e.stack || e); document.getElementById('o').textContent = 'EXC ' + (e && e.stack || e); });
+</script></body></html>

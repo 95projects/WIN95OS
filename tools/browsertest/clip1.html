@@ -1,0 +1,21 @@
+<!doctype html><html><head><style>
+body{margin:10px;font:14px sans-serif;background:#fff}
+.row{display:flex;gap:12px;margin-bottom:12px}
+.b{width:120px;height:120px;background:linear-gradient(135deg,#e33,#38e);color:#fff;font-weight:bold;padding:6px;box-sizing:border-box}
+.c1{clip-path:circle(50%)}
+.c2{clip-path:inset(10px 20px 30px 5px round 14px)}
+.c3{clip-path:polygon(50% 0,100% 100%,0 100%)}
+.c4{clip-path:ellipse(50% 30% at 50% 50%)}
+.c5{clip-path:polygon(evenodd,50% 0%,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%)}
+.c6{clip-path:circle(30px at 20% 80%);transform:rotate(10deg)}
+.bg{position:relative;width:360px;height:130px;background:linear-gradient(90deg,#fc0,#0c8,#06f)}
+.m{position:absolute;top:15px;width:100px;height:100px;border-radius:50%;background:#e44}
+.m1{left:10px;mix-blend-mode:multiply}.m2{left:130px;mix-blend-mode:screen}.m3{left:250px;mix-blend-mode:difference}
+.bg2{background:repeating-linear-gradient(90deg,#444 0 20px,#ccc 20px 40px);height:60px;width:360px;position:relative}
+.t{position:absolute;left:10px;top:8px;font:bold 40px sans-serif;color:#f80;mix-blend-mode:overlay}
+.t2{left:190px;mix-blend-mode:luminosity;color:#08f}
+</style></head><body>
+<div class="row"><div class="b c1">circle</div><div class="b c2">inset round</div><div class="b c3">triangle</div><div class="b c4">ellipse</div><div class="b c5">star</div><div class="b c6">rot+clip</div></div>
+<div class="bg"><div class="m m1"></div><div class="m m2"></div><div class="m m3"></div></div>
+<div class="bg2"><div class="t">Blend</div><div class="t t2">Text</div></div>
+</body></html>

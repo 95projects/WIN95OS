@@ -1,0 +1,9 @@
+# Paketbeschreibung "Windows-Schicht" (Format: kernel/paketfmt.h). Die Datei winschicht.elf ist ein PE-Programm; Laufzeit=Windows startet es in der Windows-Schicht.
+Name=Windows-Schicht
+Version=1.0
+Hersteller=Win95OS
+Beschreibung=Windows-x64-Programme (.EXE) ausfuehren; Infoprogramm zur Windows-Schicht
+Laufzeit=Windows
+Programm=winschicht.elf|Windows-Schicht Info
+Rechte=Dateien, Netzwerk
+Daten=Ja

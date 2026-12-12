@@ -1,0 +1,32 @@
+<html><body><div id=a style="width:50px;height:20px">x</div><script>
+function eq(n,a,b){console.log((JSON.stringify(a)===JSON.stringify(b)?'ok  ':'FAIL')+' '+n+' '+JSON.stringify(a));}
+var r=new DOMRect(1,2,3,4); eq('rect',[r.left,r.right,r.top,r.bottom,r instanceof DOMRectReadOnly],[1,4,2,6,true]);
+var b=document.getElementById('a').getBoundingClientRect(); eq('gbcr',[b instanceof DOMRect,typeof b.width],[true,'number']);
+var m=new DOMMatrix().translate(10,20).scale(2); eq('mat',m.toString(),'matrix(2, 0, 0, 2, 10, 20)');
+eq('inv',m.inverse().toString(),'matrix(0.5, 0, 0, 0.5, -5, -10)');
+eq('pt',m.transformPoint(new DOMPoint(1,1)).toJSON(),{x:12,y:22,z:0,w:1});
+eq('parse',new DOMMatrix('translate(5px, 6px) rotate(90deg)').toString().replace(/-?\d\.\d+e-\d+/g,'0'),'matrix(0, 1, -1, 0, 5, 6)');
+eq('rot',new DOMMatrix().rotate(90).toString().replace(/-?\d\.\d+e-\d+/g,'0'),'matrix(0, 1, -1, 0, 0, 0)');
+eq('is2d',[new DOMMatrix().is2D,new DOMMatrix().isIdentity,new DOMMatrix().rotate(10,20,30).is2D],[true,true,false]);
+eq('klassen',[typeof CSSRule,typeof CSSStyleRule,typeof HTMLMediaElement,typeof Attr,typeof DocumentType,typeof FileList,typeof Crypto,crypto instanceof Crypto],['function','function','function','function','function','function','function',true]);
+eq('media',[document.createElement('video') instanceof HTMLMediaElement],[true]);
+eq('impl',document.implementation.createDocumentType('html','','').name,'html');
+eq('mm',[matchMedia('(min-width: 100px)').matches,matchMedia('(max-width: 10px)').matches,matchMedia('(prefers-color-scheme: dark)').matches,matchMedia('screen and (min-width: 1px), print').matches,matchMedia('(400px <= width)').matches,matchMedia('not print').matches],[true,false,false,true,true,true]);
+function hex(b){return Array.from(new Uint8Array(b),x=>('0'+x.toString(16)).slice(-2)).join('');}
+var te=s=>new TextEncoder().encode(s);
+(async()=>{
+ var s=crypto.subtle;
+ eq('sha1',hex(await s.digest('SHA-1',te('abc'))),'a9993e364706816aba3e25717850c26c9cd0d89d');
+ eq('sha256',hex(await s.digest('SHA-256',te('abc'))),'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+ eq('sha384',hex(await s.digest({name:'SHA-384'},te('abc'))),'cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7');
+ eq('sha512',hex(await s.digest('SHA-512',te('abc'))),'ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f');
+ eq('sha256long',hex(await s.digest('SHA-256',te('a'.repeat(1000)))),'41edece42d63e8d9bf515a9ba6932e1c20cbc9f5a5d134645adb5db1b9737ea3');
+ var k=await s.importKey('raw',te('key'),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+ eq('hmac',hex(await s.sign('HMAC',k,te('The quick brown fox jumps over the lazy dog'))),'f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8');
+ eq('verify',await s.verify('HMAC',k,await s.sign('HMAC',k,te('x')),te('x')),true);
+ var pk=await s.importKey('raw',te('password'),'PBKDF2',false,['deriveBits']);
+ eq('pbkdf2',hex(await s.deriveBits({name:'PBKDF2',hash:'SHA-1',salt:te('salt'),iterations:2},pk,160)),'ea6c014dc72d6f8ccd1ed92ace1d41f0d8de8957');
+ try{await s.encrypt({name:'AES-GCM'},k,new Uint8Array(1));}catch(e){eq('encrypt-err',e.name,'NotSupportedError');}
+ console.log('DONE');
+})();
+</script></body></html>

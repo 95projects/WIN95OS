@@ -1,0 +1,13 @@
+<html><body><h1 id=a>A</h1><p id=b>B</p>
+<script>
+const log=(...a)=>console.log('R',...a);
+let hc=0; addEventListener('hashchange',e=>{hc++;log('hashchange',e.newURL)});
+setTimeout(()=>{
+ location.href='#b'; log('1',location.href,location.hash,history.length);
+ setTimeout(()=>{ location.assign('#a'); log('2',location.hash,history.length);
+  setTimeout(()=>{ location.replace('#b'); log('3',location.hash,history.length);
+   setTimeout(()=>{ location.href='#b'; log('4 same',history.length);
+    setTimeout(()=>{ location.href='/other'; log('5');},20);},20);},20);},20);
+},20);
+setTimeout(()=>log('hc',hc),400);
+</script></body></html>

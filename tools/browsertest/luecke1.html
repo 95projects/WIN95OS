@@ -1,0 +1,17 @@
+<!doctype html><html><body style="margin:8px;font:14px sans-serif;color:#c00">
+<p>1 currentColor aus HTML in Inline-SVG:
+<svg width="40" height="24" viewBox="0 0 40 24"><rect x="2" y="2" width="36" height="20" fill="currentColor"/></svg>
+<span style="color:#00c"><svg width="40" height="24"><circle cx="12" cy="12" r="10" fill="currentColor" stroke="none"/></svg></span></p>
+<p style="font-size:20px">2 Text in SVG erbt Schrift:
+<svg width="200" height="30"><text x="2" y="22" fill="currentColor">Vererbt</text></svg></p>
+<p>3 CSS fill per Klasse und :hover-lose Regel:
+<style>.ic{fill:#0a0;stroke:#000;stroke-width:2}.ic2 path{fill:orange}</style>
+<svg width="40" height="24"><rect class="ic" x="2" y="2" width="36" height="20"/></svg>
+<svg width="40" height="24" class="ic2"><path d="M2 22 L20 2 L38 22Z"/></svg></p>
+<p>4 @keyframes im SVG:
+<style>@keyframes gr{from{fill:#f00}to{fill:#00f}}.an{animation:gr 1s linear infinite paused;animation-delay:-0.5s}</style>
+<svg width="40" height="24"><rect class="an" x="2" y="2" width="36" height="20"/></svg></p>
+<p>5 CSS-Variablen/use/symbol:
+<svg width="0" height="0" style="position:absolute"><symbol id="s" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="currentColor"/></symbol></svg>
+<svg width="24" height="24" style="color:#a0a"><use href="#s"/></svg></p>
+</body></html>

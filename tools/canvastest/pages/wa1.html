@@ -1,0 +1,77 @@
+<html><body><script>
+function ok(n,c,i){console.log((c?'ok  ':'FAIL')+' '+n+(i!==undefined?' '+JSON.stringify(i):''));}
+const SR=48000; const D_now=()=>performance.now();
+const off=(ch,len)=>new OfflineAudioContext(ch,len,SR);
+const rms=(a,s=0,e=a.length)=>{let t=0;for(let i=s;i<e;i++)t+=a[i]*a[i];return Math.sqrt(t/(e-s));};
+(async()=>{
+ // 1 oszillator
+ let c=off(1,SR); let o=c.createOscillator(); o.frequency.value=440; o.connect(c.destination); o.start();
+ let b=await c.startRendering(); let d=b.getChannelData(0), z=0; for(let i=1;i<d.length;i++) if(d[i-1]<0&&d[i]>=0) z++;
+ ok('sine-freq',Math.abs(z-440)<=1,z); ok('sine-amp',Math.abs(rms(d)-0.7071)<0.01,rms(d));
+ // wellenformen
+ for (const t of ['square','sawtooth','triangle']){ c=off(1,SR/4); o=c.createOscillator(); o.type=t; o.frequency.value=200; o.connect(c.destination); o.start(); b=await c.startRendering(); d=b.getChannelData(0); let mx=0;for(const v of d)mx=Math.max(mx,Math.abs(v)); const r=rms(d,2000); ok('wave-'+t,mx>0.9&&mx<1.2&&r>0.4&&r<1.05,[mx.toFixed(2),r.toFixed(2)]);}
+ // 2 gain + start/stop
+ c=off(1,SR); o=c.createOscillator(); let g=c.createGain(); g.gain.value=0.5; o.connect(g); g.connect(c.destination); o.start(0.25); o.stop(0.75); let ended=false; o.onended=()=>ended=true;
+ b=await c.startRendering(); d=b.getChannelData(0);
+ ok('gain',Math.abs(rms(d,15000,30000)-0.3536)<0.01,rms(d,15000,30000)); ok('start-stop',rms(d,0,11000)===0&&rms(d,37000)===0,[rms(d,0,11000),rms(d,37000)]); await new Promise(r=>setTimeout(r,20)); ok('ended',ended);
+ // 3 automation
+ c=off(1,SR); let k=c.createConstantSource(); k.offset.setValueAtTime(0,0); k.offset.linearRampToValueAtTime(1,1); k.connect(c.destination); k.start(); b=await c.startRendering(); d=b.getChannelData(0);
+ ok('lin-ramp',Math.abs(d[24000]-0.5)<1e-3&&Math.abs(d[12000]-0.25)<1e-3,[d[12000],d[24000]]);
+ c=off(1,SR); k=c.createConstantSource(); k.offset.setValueAtTime(1,0); k.offset.exponentialRampToValueAtTime(100,1); k.connect(c.destination); k.start(); b=await c.startRendering(); d=b.getChannelData(0);
+ ok('exp-ramp',Math.abs(d[24000]-10)<0.01,d[24000]);
+ c=off(1,SR); k=c.createConstantSource(); k.offset.setValueAtTime(0,0); k.offset.setTargetAtTime(1,0.1,0.1); k.connect(c.destination); k.start(); b=await c.startRendering(); d=b.getChannelData(0);
+ ok('target',Math.abs(d[Math.round(0.3*SR)]-(1-Math.exp(-2)))<1e-3,d[Math.round(0.3*SR)]);
+ c=off(1,SR); k=c.createConstantSource(); k.offset.setValueCurveAtTime([0,1,0],0.2,0.6); k.connect(c.destination); k.start(); b=await c.startRendering(); d=b.getChannelData(0);
+ ok('curve',Math.abs(d[Math.round(0.5*SR)]-1)<1e-3&&d[Math.round(0.35*SR)]>0.4&&d[Math.round(0.35*SR)]<0.6,d[Math.round(0.5*SR)]);
+ // 4 biquad
+ const filt=async(type,f,fr)=>{c=off(1,SR/2); o=c.createOscillator(); o.frequency.value=fr; const bq=c.createBiquadFilter(); bq.type=type; bq.frequency.value=f; bq.Q.value=0; o.connect(bq); bq.connect(c.destination); o.start(); b=await c.startRendering(); return rms(b.getChannelData(0),12000)/0.7071;};
+ let lo=await filt('lowpass',1000,100), hi=await filt('lowpass',1000,10000); ok('lowpass',lo>0.97&&hi<0.02,[lo,hi]);
+ let hp=await filt('highpass',1000,100), hp2=await filt('highpass',1000,10000); ok('highpass',hp<0.02&&hp2>0.97,[hp,hp2]);
+ let bp=await filt('bandpass',1000,1000); ok('bandpass-center',Math.abs(bp-1)<0.05,bp);
+ c=off(1,10); let bq=c.createBiquadFilter(); bq.frequency.value=1000; bq.Q.value=0; let fr=new Float32Array([1000]),mg=new Float32Array(1),ph=new Float32Array(1); bq.getFrequencyResponse(fr,mg,ph); ok('freqresp',Math.abs(mg[0]-1)<0.01,mg[0]);
+ // 5 buffer source
+ c=off(1,1000); let ab=c.createBuffer(1,100,SR); for(let i=0;i<100;i++)ab.getChannelData(0)[i]=i/100; let s=c.createBufferSource(); s.buffer=ab; s.playbackRate.value=2; s.connect(c.destination); s.start(); b=await c.startRendering(); d=b.getChannelData(0);
+ ok('bufsrc-rate',Math.abs(d[10]-0.2)<1e-3&&d[60]===0,[d[10],d[60]]);
+ c=off(1,500); ab=c.createBuffer(1,100,SR); for(let i=0;i<100;i++)ab.getChannelData(0)[i]=i/100; s=c.createBufferSource(); s.buffer=ab; s.loop=true; s.connect(c.destination); s.start(); b=await c.startRendering(); d=b.getChannelData(0);
+ ok('bufsrc-loop',Math.abs(d[250]-0.5)<1e-3&&Math.abs(d[499]-0.99)<1e-3,[d[250],d[499]]);
+ // 6 delay
+ c=off(1,2000); ab=c.createBuffer(1,10,SR); ab.getChannelData(0)[0]=1; s=c.createBufferSource(); s.buffer=ab; let dl=c.createDelay(); dl.delayTime.value=300/SR; s.connect(dl); dl.connect(c.destination); s.start(); b=await c.startRendering(); d=b.getChannelData(0);
+ let pk=d.indexOf(Math.max(...d)); ok('delay',pk===300,pk);
+ // 7 panner
+ c=off(2,SR/4); o=c.createOscillator(); let sp=c.createStereoPanner(); sp.pan.value=-1; o.connect(sp); sp.connect(c.destination); o.start(); b=await c.startRendering();
+ ok('stereo-pan',rms(b.getChannelData(1),1000)<1e-6&&rms(b.getChannelData(0),1000)>0.6,[rms(b.getChannelData(0),1000),rms(b.getChannelData(1),1000)]);
+ c=off(2,SR/4); o=c.createOscillator(); let pn=c.createPanner(); pn.positionX.value=5; o.connect(pn); pn.connect(c.destination); o.start(); b=await c.startRendering();
+ ok('panner',rms(b.getChannelData(1),1000)>rms(b.getChannelData(0),1000)*5&&rms(b.getChannelData(1),1000)<0.7071*0.4,[rms(b.getChannelData(0),1000),rms(b.getChannelData(1),1000)]);
+ // 8 splitter/merger
+ c=off(2,2000); o=c.createOscillator(); let mrg=c.createChannelMerger(2); o.connect(mrg,0,1); mrg.connect(c.destination); o.start(); b=await c.startRendering();
+ ok('merger',rms(b.getChannelData(0),500)===0&&rms(b.getChannelData(1),500)>0.6);
+ // 9 analyser
+ c=off(1,SR/2); o=c.createOscillator(); o.frequency.value=3000; let an=c.createAnalyser(); an.fftSize=2048; an.smoothingTimeConstant=0; o.connect(an); an.connect(c.destination); o.start();
+ let peak=-1,val; c.suspend(0.2).then(()=>{let f=new Float32Array(an.frequencyBinCount); an.getFloatFrequencyData(f); let m=0;for(let i=0;i<f.length;i++) if(f[i]>f[m])m=i; peak=m; val=f[m]; let by=new Uint8Array(an.frequencyBinCount); an.getByteFrequencyData(by); ok('analyser-byte',by[m]>150,by[m]); c.resume();});
+ await c.startRendering(); ok('analyser-peak',Math.abs(peak-Math.round(3000/SR*2048))<=1,[peak,val]);
+ // 10 compressor
+ c=off(1,SR/2); o=c.createOscillator(); let g2=c.createGain(); g2.gain.value=1; let cp=c.createDynamicsCompressor(); cp.threshold.value=-30; cp.ratio.value=10; o.connect(cp); cp.connect(c.destination); o.start(); b=await c.startRendering();
+ ok('compressor',rms(b.getChannelData(0),20000)<0.45,rms(b.getChannelData(0),20000));
+ // 11 iir
+ c=off(1,SR/4); o=c.createOscillator(); o.frequency.value=5000; let ii=c.createIIRFilter([0.5,0.5],[1]); o.connect(ii); ii.connect(c.destination); o.start(); b=await c.startRendering();
+ let th=Math.abs(Math.cos(Math.PI*5000/SR)); ok('iir',Math.abs(rms(b.getChannelData(0),2000)/0.7071-th)<0.02,[rms(b.getChannelData(0),2000)/0.7071,th]);
+ // 12 FM
+ c=off(1,SR/2); let car=c.createOscillator(); car.frequency.value=1000; let mod=c.createOscillator(); mod.frequency.value=10; let mg2=c.createGain(); mg2.gain.value=500; mod.connect(mg2); mg2.connect(car.frequency); car.connect(c.destination); car.start(); mod.start(); b=await c.startRendering(); d=b.getChannelData(0); let zc=0;for(let i=1;i<d.length;i++) if(d[i-1]<0&&d[i]>=0)zc++; ok('fm',Math.abs(zc-500)<8,zc);
+ // 13 decode
+ const wav=(sr,n)=>{const a=new ArrayBuffer(44+n*2),v=new DataView(a),w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i));};w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);for(let i=0;i<n;i++)v.setInt16(44+i*2,Math.round(Math.sin(i/10)*16000),true);return a;};
+ c=off(1,10); let dec=await c.decodeAudioData(wav(24000,2400)); ok('decode-wav',dec.sampleRate===SR&&Math.abs(dec.length-4800)<=1&&Math.abs(dec.getChannelData(0)[100]-Math.sin(50/10)*16000/32768)<0.01,[dec.sampleRate,dec.length]);
+ try{await c.decodeAudioData(new ArrayBuffer(100));ok('decode-err',false);}catch(e){ok('decode-err',e.name==='EncodingError',e.name);}
+ const st=new Uint8Array(100); st.set([83,84,85,66]); c=off(1,10); const db=await c.decodeAudioData(st.buffer); ok('decode-kern',db.numberOfChannels===2&&db.sampleRate===SR&&Math.abs(db.length-48000)<=1&&Math.abs(db.getChannelData(1)[1000]-db.getChannelData(0)[1000]/2)<0.01,[db.length,db.numberOfChannels]);
+ // 14 events / api
+ ok('api',typeof AudioContext==='function'&&typeof webkitAudioContext==='function'&&c.destination.maxChannelCount===1&&c.listener.positionX.value===0);
+ try{ new AudioWorkletNode(c,'x'); ok('worklet',false);}catch(e){ok('worklet',e.name==='InvalidStateError');}
+ c=off(1,10); g=c.createGain(); try{g.connect(c.createGain().gain);ok('param-connect',true);}catch(e){ok('param-connect',false,e.message);}
+ // 15 echtzeit
+ __fire(document.body,'click',0);
+ const rc=new AudioContext(); ok('rt-state',rc.state==='running',rc.state); o=rc.createOscillator(); o.connect(rc.destination); o.start();
+ await new Promise(r=>setTimeout(r,400)); ok('rt-hw-lebt',rc.currentTime>=0,rc.currentTime);
+ const r2=new AudioContext(); r2._hw=false; r2._t0=D_now(); o=r2.createOscillator(); o.connect(r2.destination); o.start(); await new Promise(r=>setTimeout(r,400)); ok('rt-time',r2.currentTime>0.2&&r2.currentTime<0.6,r2.currentTime); await r2.close();
+ await rc.suspend(); ok('rt-suspend',rc.state==='suspended'); await rc.close(); ok('rt-close',rc.state==='closed');
+ console.log('DONE');
+})().catch(e=>console.log('EXC '+e+' '+e.stack));
+</script></body></html>

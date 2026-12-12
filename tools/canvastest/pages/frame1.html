@@ -1,0 +1,28 @@
+<!doctype html><body style="margin:6px;font:14px sans-serif">
+<iframe id="f1" width="300" height="90" style="border:1px solid #888" srcdoc="<html><head><style>p{color:#c00;font-size:18px}</style></head><body><p id='a'>Inhalt im Frame</p><div class='k'>eins</div></body></html>"></iframe>
+<iframe id="f2" width="300" height="60" style="border:1px solid #888"></iframe>
+<iframe id="f3" width="300" height="40" style="border:1px solid #888" src="data:text/html,x"></iframe>
+<pre id="out"></pre>
+<script>
+const out = [];
+const f1 = document.getElementById('f1'), f2 = document.getElementById('f2'), f3 = document.getElementById('f3');
+const d = f1.contentDocument;
+out.push('doc ' + (d && d.nodeType));
+out.push('p ' + d.getElementById('a').textContent);
+out.push('qs ' + d.querySelectorAll('div.k').length + ' ' + d.body.tagName);
+d.getElementById('a').textContent = 'Von aussen geaendert';
+d.body.style.background = '#cfe';
+const nd = d.createElement('b'); nd.textContent = ' + neu'; d.getElementById('a').appendChild(nd);
+const w = f1.contentWindow;
+out.push('win ' + (w.document === d) + ' ' + (w.parent === window) + ' ' + w.location.href + ' ' + w.innerWidth);
+out.push('f3 ' + f3.contentDocument);
+try { f3.contentWindow.document; out.push('f3 doc ok?!'); } catch (e) { out.push('f3 ' + e.name); }
+const d2 = f2.contentDocument;
+out.push('f2 ' + (d2 ? 'ja' : 'nein'));
+d2.open(); d2.write('<html><body style="margin:4px"><h3 style="margin:0">Per write()</h3><span>zweiter Frame</span></body></html>'); d2.close();
+out.push('f2 body ' + (d2.body && d2.body.tagName) + ' ' + d2.querySelector('h3').textContent);
+let got = ''; w.addEventListener('message', e => { got = e.data; document.getElementById('out').textContent += '\nmsg ' + got; });
+w.postMessage('hallo');
+setTimeout(() => { document.getElementById('out').textContent = out.join('\n') + document.getElementById('out').textContent; }, 20);
+</script>
+</body>

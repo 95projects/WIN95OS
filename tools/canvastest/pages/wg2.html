@@ -1,0 +1,91 @@
+<!doctype html><html><body><pre id="o">start</pre><script>
+const out = []; const log = (...a) => { out.push(a.join(' ')); console.log(...a); };
+let fails = 0; const ok = (c, m) => { if (!c) { fails++; log('FAIL', m); } };
+const rd = async (dev, buf, n) => { const t = dev.createBuffer({ size: n, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }); const e = dev.createCommandEncoder(); e.copyBufferToBuffer(buf, 0, t, 0, n); dev.queue.submit([e.finish()]); await t.mapAsync(GPUMapMode.READ); const r = t.getMappedRange().slice(0); t.unmap(); t.destroy(); return r; };
+(async () => {
+  const adapter = await navigator.gpu.requestAdapter(); const device = await adapter.requestDevice();
+  device.onuncapturederror = e => log('uncaptured:', e.error.message);
+  /* 1. dynamische Offsets, explizite Layouts, zwei Bind-Gruppen */
+  const bgl0 = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform', hasDynamicOffset: true } }] });
+  const bgl1 = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } }, { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } }] });
+  const pl = device.createPipelineLayout({ bindGroupLayouts: [bgl0, bgl1] });
+  const mod = device.createShaderModule({ label: 'm', code: `
+    @group(0) @binding(0) var<uniform> mul: vec4f;
+    @group(1) @binding(0) var<storage, read_write> o: array<vec4f>;
+    @group(1) @binding(1) var<storage, read> i: array<vec4f>;
+    @compute @workgroup_size(4) fn scale(@builtin(global_invocation_id) id: vec3u) { o[id.x] = i[id.x] * mul; }
+    @compute @workgroup_size(1) fn fill() { o[0] = vec4f(9.0); }` });
+  const uni = device.createBuffer({ size: 512, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  device.queue.writeBuffer(uni, 0, new Float32Array([1, 2, 3, 4])); device.queue.writeBuffer(uni, 256, new Float32Array([10, 20, 30, 40]));
+  const inb = device.createBuffer({ size: 64, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(inb, 0, new Float32Array(16).fill(1));
+  const outb = device.createBuffer({ size: 128, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+  const pS = device.createComputePipeline({ layout: pl, compute: { module: mod, entryPoint: 'scale' } });
+  const bgA = device.createBindGroup({ layout: bgl0, entries: [{ binding: 0, resource: { buffer: uni, size: 16 } }] });
+  const bgB = device.createBindGroup({ layout: bgl1, entries: [{ binding: 0, resource: { buffer: outb, offset: 0, size: 64 } }, { binding: 1, resource: { buffer: inb } }] });
+  let enc = device.createCommandEncoder(); let ps = enc.beginComputePass({ label: 'p' }); ps.setPipeline(pS); ps.setBindGroup(0, bgA, [0]); ps.setBindGroup(1, bgB); ps.dispatchWorkgroups(1);
+  ps.setBindGroup(0, bgA, [256]); ps.dispatchWorkgroups(1); ps.end(); device.queue.submit([enc.finish()]);
+  let r = new Float32Array(await rd(device, outb, 64)); ok(r[0] === 10 && r[1] === 20 && r[3] === 40 && r[12] === 10, 'dynamic offset result ' + [...r.slice(0, 4)]);
+  try { device.createComputePipeline({ layout: pl, compute: { module: mod } }); } catch (e) { log('exc', e.message); }
+  device.pushErrorScope('validation'); device.createComputePipeline({ layout: pl, compute: { module: mod } }); let e1 = await device.popErrorScope(); ok(e1 && /entryPoint/.test(e1.message), 'entryPoint needed: ' + (e1 && e1.message));
+  device.pushErrorScope('validation'); device.createComputePipeline({ layout: pl, compute: { module: mod, entryPoint: 'nope' } }); e1 = await device.popErrorScope(); ok(e1 && /nope/.test(e1.message), 'unknown entry');
+  const pF = device.createComputePipeline({ layout: pl, compute: { module: mod, entryPoint: 'fill' } });
+  enc = device.createCommandEncoder(); ps = enc.beginComputePass(); ps.setPipeline(pF); ps.setBindGroup(0, bgA, [0]); ps.setBindGroup(1, bgB); ps.dispatchWorkgroups(1); ps.end(); device.queue.submit([enc.finish()]);
+  r = new Float32Array(await rd(device, outb, 64)); ok(r[0] === 9 && r[3] === 9 && r[4] === 10, 'second entry ' + [...r.slice(0, 5)]);
+  /* Fehler: falsche Dynamic Offsets / fehlende Gruppe / zerstoerter Puffer / doppeltes Submit */
+  device.pushErrorScope('validation'); enc = device.createCommandEncoder(); ps = enc.beginComputePass(); ps.setPipeline(pS); ps.setBindGroup(0, bgA, [128]); ps.end(); enc.finish(); e1 = await device.popErrorScope(); ok(e1 && /multiple of 256/.test(e1.message), 'dyn offset alignment: ' + (e1 && e1.message));
+  device.pushErrorScope('validation'); enc = device.createCommandEncoder(); ps = enc.beginComputePass(); ps.setPipeline(pS); ps.setBindGroup(0, bgA, [0]); ps.dispatchWorkgroups(1); ps.end(); enc.finish(); e1 = await device.popErrorScope(); ok(e1 && /bind group 1 is not set/.test(e1.message), 'missing group: ' + (e1 && e1.message));
+  device.pushErrorScope('validation'); enc = device.createCommandEncoder(); let cb = enc.finish(); device.queue.submit([cb]); device.queue.submit([cb]); e1 = await device.popErrorScope(); ok(e1 && /already submitted/.test(e1.message), 'double submit');
+  device.pushErrorScope('validation'); const tmp = device.createBuffer({ size: 16, usage: GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST }); enc = device.createCommandEncoder(); enc.copyBufferToBuffer(tmp, 0, device.createBuffer({ size: 16, usage: GPUBufferUsage.COPY_DST }), 0, 16); cb = enc.finish(); tmp.destroy(); device.queue.submit([cb]); e1 = await device.popErrorScope(); ok(e1 && /destroyed/.test(e1.message), 'destroyed buffer: ' + (e1 && e1.message));
+  device.pushErrorScope('validation'); device.createBindGroup({ layout: bgl1, entries: [{ binding: 0, resource: { buffer: outb } }] }); e1 = await device.popErrorScope(); ok(e1 && /missing/.test(e1.message), 'bind group missing entry');
+  device.pushErrorScope('validation'); device.createBindGroup({ layout: bgl0, entries: [{ binding: 0, resource: { buffer: inb } }] }); e1 = await device.popErrorScope(); ok(e1 && /UNIFORM/.test(e1.message), 'uniform usage');
+  /* 2. mapAsync WRITE + clearBuffer + CopyDst */
+  const up = device.createBuffer({ size: 32, usage: GPUBufferUsage.MAP_WRITE | GPUBufferUsage.COPY_SRC }); await up.mapAsync(GPUMapMode.WRITE); new Uint32Array(up.getMappedRange()).set([1, 2, 3, 4, 5, 6, 7, 8]); up.unmap();
+  const dst = device.createBuffer({ size: 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
+  enc = device.createCommandEncoder(); enc.copyBufferToBuffer(up, 0, dst, 0, 32); enc.clearBuffer(dst, 8, 8); device.queue.submit([enc.finish()]);
+  let u = new Uint32Array(await rd(device, dst, 32)); ok(u.join() === '1,2,0,0,5,6,7,8', 'copy+clear ' + u.join());
+  let thrown = false; try { up.getMappedRange(); } catch (e) { thrown = e.name === 'OperationError'; } ok(thrown, 'getMappedRange when unmapped throws OperationError');
+  let aborted = false; const up2 = device.createBuffer({ size: 16, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }); const pr = up2.mapAsync(GPUMapMode.READ).catch(e => { aborted = e.name === 'AbortError'; }); up2.unmap(); await pr; ok(aborted, 'unmap during pending map aborts');
+  /* 3. Parallele Reduktion in mehreren Durchlaeufen innerhalb eines Encoders */
+  const red = device.createShaderModule({ code: `
+    var<workgroup> sh: array<u32, 256>;
+    @group(0) @binding(0) var<storage, read> inp: array<u32>;
+    @group(0) @binding(1) var<storage, read_write> outp: array<u32>;
+    @compute @workgroup_size(256) fn main(@builtin(local_invocation_index) li: u32, @builtin(workgroup_id) wg: vec3u, @builtin(global_invocation_id) gid: vec3u) {
+      sh[li] = select(0u, inp[gid.x], gid.x < arrayLength(&inp)); workgroupBarrier();
+      for (var s = 128u; s > 0u; s >>= 1u) { if (li < s) { sh[li] += sh[li + s]; } workgroupBarrier(); }
+      if (li == 0u) { outp[wg.x] = sh[0]; } }` });
+  const rp = device.createComputePipeline({ layout: 'auto', compute: { module: red, entryPoint: 'main' } });
+  const N = 100000; const data = new Uint32Array(N).map((_, i) => i % 1000); let want = 0; for (const v of data) want += v;
+  const b0 = device.createBuffer({ size: N * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(b0, 0, data);
+  const n1 = Math.ceil(N / 256), n2 = Math.ceil(n1 / 256);
+  const b1 = device.createBuffer({ size: n1 * 4, usage: GPUBufferUsage.STORAGE }), b2 = device.createBuffer({ size: n2 * 4, usage: GPUBufferUsage.STORAGE }), b3 = device.createBuffer({ size: 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+  const mkbg = (a, b) => device.createBindGroup({ layout: rp.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: a } }, { binding: 1, resource: { buffer: b } }] });
+  enc = device.createCommandEncoder(); ps = enc.beginComputePass(); ps.setPipeline(rp);
+  ps.setBindGroup(0, mkbg(b0, b1)); ps.dispatchWorkgroups(n1); ps.setBindGroup(0, mkbg(b1, b2)); ps.dispatchWorkgroups(n2); ps.setBindGroup(0, mkbg(b2, b3)); ps.dispatchWorkgroups(1); ps.end(); device.queue.submit([enc.finish()]);
+  u = new Uint32Array(await rd(device, b3, 4)); ok(u[0] === want, 'reduction ' + u[0] + ' want ' + want);
+  /* 4. Teilchen-Simulation mit mappedAtCreation und Strukturen */
+  const sim = device.createShaderModule({ code: `
+    struct Particle { pos: vec2f, vel: vec2f, }
+    struct Params { dt: f32, g: f32, n: u32, }
+    @group(0) @binding(0) var<uniform> params: Params;
+    @group(0) @binding(1) var<storage, read_write> ps: array<Particle>;
+    @compute @workgroup_size(64) fn step(@builtin(global_invocation_id) id: vec3u) {
+      if (id.x >= params.n) { return; }
+      var p = ps[id.x]; p.vel.y -= params.g * params.dt; p.pos += p.vel * params.dt;
+      if (p.pos.y < 0.0) { p.pos.y = -p.pos.y; p.vel.y = -p.vel.y * 0.5; }
+      ps[id.x] = p; }` });
+  const NP = 500; const pb = device.createBuffer({ size: NP * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC, mappedAtCreation: true });
+  { const f = new Float32Array(pb.getMappedRange()); for (let i = 0; i < NP; i++) { f[i * 4] = i; f[i * 4 + 1] = 1; f[i * 4 + 2] = 1; f[i * 4 + 3] = 0; } pb.unmap(); }
+  const ub = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); { const ab = new ArrayBuffer(16); new Float32Array(ab, 0, 2).set([0.1, 10]); new Uint32Array(ab, 8, 1)[0] = NP; device.queue.writeBuffer(ub, 0, ab); }
+  const sp = device.createComputePipeline({ layout: 'auto', compute: { module: sim, entryPoint: 'step' } });
+  const sbg = device.createBindGroup({ layout: sp.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: ub } }, { binding: 1, resource: { buffer: pb } }] });
+  enc = device.createCommandEncoder(); ps = enc.beginComputePass(); ps.setPipeline(sp); ps.setBindGroup(0, sbg); for (let k = 0; k < 20; k++) ps.dispatchWorkgroups(Math.ceil(NP / 64)); ps.end(); device.queue.submit([enc.finish()]);
+  let f = new Float32Array(await rd(device, pb, NP * 16)); let px = 0, py = 1, vx = 1, vy = 0; { const Ff = Math.fround; px = Ff(0); vx = 1; py = 1; vy = 0; for (let k = 0; k < 20; k++) { vy = Ff(vy - Ff(10 * 0.1)); px = Ff(px + Ff(vx * 0.1)); py = Ff(py + Ff(vy * 0.1)); if (py < 0) { py = -py; vy = Ff(-vy * 0.5); } } }
+  ok(Math.abs(f[1] - py) < 1e-4 && Math.abs(f[0] - px) < 1e-5, 'particle0 ' + f[0] + ',' + f[1] + ' want ' + px + ',' + py); ok(f[(NP - 1) * 4] > NP - 1, 'last particle moved');
+  /* 5. Limits / Features / Info */
+  ok(device.limits.maxComputeInvocationsPerWorkgroup === 256 && device.limits.maxStorageBufferBindingSize === 134217728, 'limits'); ok(device.features.size === 0, 'features');
+  device.pushErrorScope('validation'); device.createShaderModule({ code: '@compute @workgroup_size(512) fn main() {}' }); device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code: '@compute @workgroup_size(256, 2) fn main() {}' }) } }); e1 = await device.popErrorScope(); ok(e1 && /exceeds/.test(e1.message), 'workgroup size limit: ' + (e1 && e1.message));
+  log(fails ? 'FAILED ' + fails : 'ALL OK');
+  document.getElementById('o').textContent = out.join('\n') + '\n' + (fails ? 'FAILED' : 'ALL OK');
+})().catch(e => { log('EXC', e && e.message, e && e.stack || e); document.getElementById('o').textContent = 'EXC ' + (e && e.stack || e); });
+</script></body></html>

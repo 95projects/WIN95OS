@@ -1,0 +1,7 @@
+<!doctype html><html><head><meta charset="utf-8"><title>S</title></head><body>
+<div id="h" class="a">x</div><span name="q">y</span><pre id="log"></pre>
+<script>
+var L = document.getElementById('log'); function p(t) { L.textContent += t + '\n'; }
+function t(s) { p(s + ' => ' + document.querySelectorAll(s).length); }
+t('div'); t('div:not(.b)'); t('div:not([name])'); t('div:not([id])'); t('span[name]'); t(':not(span)'); t('div:not(#zz)'); t('div:is(.a)');
+</script></body></html>

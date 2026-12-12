@@ -1,0 +1,8 @@
+<html><body><script>
+function eq(n,a,b){console.log((JSON.stringify(a)===JSON.stringify(b)?'ok  ':'FAIL')+' '+n+' '+JSON.stringify(a));}
+(async function(){ try{
+var md=navigator.mediaDevices; if(!md){eq('unsicher',typeof md,'undefined');return;}
+try{ await md.getUserMedia({audio:true}); eq('x',0,1);}catch(e){eq('fehler',e.name,window.__erw);}
+eq('perm',(await navigator.permissions.query({name:'microphone'})).state,window.__perm);
+}catch(e){console.log('FAIL exc '+e);} })();
+</script></body></html>

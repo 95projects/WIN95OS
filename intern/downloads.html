@@ -1,0 +1,14 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Downloads</title><style>body{font-family:sans-serif;margin:10px;background:#fff;color:#000}h1{font-size:20px;margin:0 0 8px}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #ccc;padding:3px 6px;text-align:left;font-size:13px}th{background:#eee}a{color:#00e}.g{color:#666}button{margin:2px}input{margin:2px}.nav a{margin-right:12px}</style></head><body><div class="nav"><a href="about:einstellungen">Uebersicht</a><a href="about:verlauf">Verlauf</a><a href="about:downloads">Downloads</a><a href="about:favoriten">Favoriten</a><a href="about:berechtigungen">Berechtigungen</a><a href="about:passkeys">Passkeys</a><a href="about:speicher">Gespeicherte Daten</a></div><h1>Downloads</h1><p><button id="alle">Liste leeren</button> <span class="g">Die Dateien selbst bleiben erhalten.</span></p>
+<table id="t"></table>
+<script>
+var W=window.__win95;
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');}
+function gr(b){b=+b;return b>=1048576?(b/1048576).toFixed(1)+' MB':b>=1024?(b/1024).toFixed(1)+' KB':b+' B';}
+function z(){var l=W.downloads(),h='<tr><th>Zeit</th><th>Datei</th><th>Groesse</th><th>Quelle</th><th>Zustand</th><th></th></tr>';
+for(var i=0;i<l.length;i++){var e=l[i];h+='<tr><td class="g">'+e.zeit+'</td><td>'+esc(e.name)+'<br><span class="g">'+esc(e.pfad)+'</span></td><td>'+gr(e.bytes)+'</td><td><a href="'+esc(e.url)+'">'+esc(e.url.length>50?e.url.slice(0,50)+'...':e.url)+'</a></td><td>'+(e.ok?'fertig':'fehlgeschlagen oder abgebrochen')+'</td><td>'+(e.ok?'<button data-o="'+e.i+'">Oeffnen</button>':'')+'<button data-i="'+e.i+'">Aus Liste</button></td></tr>';}
+document.getElementById('t').innerHTML=h;
+var b=document.getElementsByTagName('button');for(var k=0;k<b.length;k++){if(b[k].getAttribute('data-i')!==null)b[k].onclick=function(){W.dlLoeschen(+this.getAttribute('data-i'));z();};if(b[k].getAttribute('data-o')!==null)b[k].onclick=function(){W.dlOeffnen(+this.getAttribute('data-o'));};}}
+document.getElementById('alle').onclick=function(){W.dlLoeschen(-1);z();};
+z();
+</script>
+</body></html>

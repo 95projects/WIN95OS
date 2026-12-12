@@ -1,0 +1,14 @@
+# Paketbeschreibung "Virtuelle Maschine" (Format: kernel/paketfmt.h)
+Name=Virtuelle Maschine
+Version=0.1
+Hersteller=Win95OS
+Beschreibung=Software-PC fuer DOS und Boot-Disketten (Real Mode)
+Programm=VM.ELF|Virtuelle Maschine
+Endung=.IMA|VM.ELF
+Endung=.IMG|VM.ELF
+Endung=.FLP|VM.ELF
+Endung=.VFD|VM.ELF
+Endung=.HDD|VM.ELF
+Endung=.HDS|VM.ELF
+Rechte=Dateien
+Daten=Ja

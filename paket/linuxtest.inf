@@ -1,0 +1,10 @@
+# Testpaket der Linux-Laufzeit (Stufe 1): drei statisch gelinkte Linux-Programme (glibc).
+Name=Linux Test
+Version=1.0
+Hersteller=Win95OS Project
+Beschreibung=Testprogramme der Linux-Laufzeit (statisch gelinkt)
+Laufzeit=Linux
+Programm=hallo.elf|Linux Hallo (Test)
+Programm=eingabe.elf|Linux Eingabe (Test)
+Programm=selbsttest.elf|Linux Selbsttest
+Rechte=Dateien

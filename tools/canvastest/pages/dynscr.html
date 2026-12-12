@@ -1,0 +1,5 @@
+<html><body><script>
+const s=document.createElement('script'); s.src='data:text/javascript,window.dd=1'; s.onload=()=>console.log('R load', window.dd); s.onerror=()=>console.log('R err');
+document.body.appendChild(s);
+const t=document.createElement('script'); t.textContent='window.ee=2'; document.body.appendChild(t); console.log('R inline', window.ee);
+</script></body></html>

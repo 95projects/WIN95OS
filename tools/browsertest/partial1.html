@@ -1,0 +1,12 @@
+<!doctype html><style>
+@keyframes wand{from{transform:translateX(0)}to{transform:translateX(140px)}}
+@keyframes farbe{from{background:#c33}to{background:#38c}}
+@keyframes puls{from{opacity:.2}to{opacity:1}}
+@keyframes dreh{from{transform:rotate(0)}to{transform:rotate(90deg)}}
+body{margin:0;font:16px sans-serif;background:#eee}
+.a{position:absolute;left:10px;top:10px;width:60px;height:40px;background:#080;box-shadow:6px 6px 14px rgba(0,0,0,.6);animation:wand 2s linear infinite alternate}
+.b{position:absolute;left:60px;top:30px;width:200px;height:50px;background:#c33;animation:farbe 1s linear infinite alternate;color:#fff}
+.c{position:absolute;left:30px;top:100px;width:120px;height:60px;background:#f90;animation:puls 1.5s linear infinite alternate}
+.d{position:absolute;left:220px;top:110px;width:80px;height:50px;background:#639;border-radius:10px;animation:dreh 3s linear infinite alternate}
+.e{position:absolute;left:40px;top:60px;width:150px;height:30px;background:rgba(255,255,0,.5)}
+</style><div class=a>A</div><div class=b>Hintergrund</div><div class=c>Deckkraft</div><div class=d>Drehung</div><div class=e>fest</div><p style="margin:200px 10px">Text darunter, nicht animiert.</p>

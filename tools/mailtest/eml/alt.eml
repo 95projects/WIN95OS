@@ -1,0 +1,23 @@
+From: Max =?utf-8?q?M=C3=BCller?= <max@example.de>
+To: a@b.de, =?utf-8?q?=C3=9Cnal=2C_Z=C3=A9?= <u@x.de>
+Subject: alt
+Date: Tue, 03 Feb 2026 10:11:12 +0100
+Message-ID: <abc@x>
+MIME-Version: 1.0
+Content-Type: multipart/alternative;
+ boundary="===============0432600139110263853=="
+
+--===============0432600139110263853==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+Nur Text äöü
+
+--===============0432600139110263853==
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+MIME-Version: 1.0
+
+<html><body><p>HTML <b>fett</b> äöü</p></body></html>
+
+--===============0432600139110263853==--

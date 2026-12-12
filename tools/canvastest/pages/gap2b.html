@@ -1,0 +1,11 @@
+<html><body><input id=i value="abcdef"><textarea id=t>xyz</textarea><input id=c type=checkbox><script>
+function eq(n,a,b){console.log((JSON.stringify(a)===JSON.stringify(b)?'ok  ':'FAIL')+' '+n+' '+JSON.stringify(a));}
+var i=document.getElementById('i'); eq('def',[i.selectionStart,i.selectionEnd],[6,6]);
+i.setSelectionRange(1,3); eq('rng',[i.selectionStart,i.selectionEnd,i.value.slice(i.selectionStart,i.selectionEnd)],[1,3,'bc']);
+i.setRangeText('XY'); eq('rt',[i.value,i.selectionStart,i.selectionEnd],['aXYdef',1,3]);
+i.setRangeText('Q',0,1,'select'); eq('rt2',[i.value,i.selectionStart,i.selectionEnd],['QXYdef',0,1]);
+i.select(); eq('sel',[i.selectionStart,i.selectionEnd],[0,6]);
+i.value='ab'; eq('clamp',[i.selectionStart,i.selectionEnd],[2,2]);
+var t=document.getElementById('t'); t.setSelectionRange(1,2); eq('ta',t.selectionStart,1);
+var c=document.getElementById('c'); eq('cb',c.selectionStart,null); try{c.setSelectionRange(0,0);}catch(e){eq('cberr',e.name,'InvalidStateError');}
+</script></body></html>

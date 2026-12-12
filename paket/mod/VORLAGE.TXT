@@ -1,0 +1,28 @@
+# Vorlage fuer ein eigenes Fahrzeug. Kopieren, in NAME.FZG umbenennen, Werte aendern.
+# Alle Zeilen sind optional ausser Name. Was fehlt, uebernimmt den Kleinwagen.
+Name=Mein Auto
+# Proportionen (1.00 = Kleinwagen): Laenge, Hoehe, Breite
+Laenge=1.00
+Hoehe=1.00
+Breite=1.00
+# Gewicht in kg
+Masse=850
+# Antriebsmoment je angetriebenem Rad; Allrad=1 treibt alle vier Raeder an, 0 nur die hinteren
+Moment=650
+Allrad=0
+# Raeder und Fahrwerk
+Radradius=0.30
+Bodenhoehe=0.42
+Feder=42000
+Daempfung=2800
+Bremse=700
+# Hoechstgeschwindigkeit in km/h
+Spitze=122
+# Steifigkeit der Karosserie: kleiner = verformt sich leichter
+Steife=1.00
+# Lackfarbe als RRGGBB (hexadezimal)
+Farbe=C03030
+# Hoehe der Oberkante an fuenf Stellen von vorn nach hinten: Haube, Frontscheibe, Dach, Heckscheibe, Heck
+Oberkante=1.05,1.50,1.50,1.00,0.90
+# Fensterlage: Seite, Front, Heck (0 bis 3 = Abschnitt, -1 = kein Fenster)
+Fenster=1,2,0

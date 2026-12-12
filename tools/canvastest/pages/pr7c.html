@@ -1,0 +1,13 @@
+<html><body><dialog id=d>x</dialog><div id=p popover>pp</div><script>
+function w(n,v){console.log(n+': '+v);}
+var d=document.getElementById('d'); w('dlg', typeof HTMLDialogElement+' '+typeof d.showModal+' '+(d.open)+' '+(d instanceof HTMLElement)+' '+Object.getPrototypeOf(d).constructor.name);
+var p=document.getElementById('p'); w('pop', typeof p.showPopover+' '+typeof p.togglePopover+' '+p.popover);
+w('docfonts', typeof document.fonts+' '+typeof FontFace);
+w('adopt', typeof document.adoptedStyleSheets);
+w('css', typeof CSS+' '+(typeof CSS!=='undefined'&&[typeof CSS.supports,typeof CSS.registerProperty,typeof CSS.highlights,typeof CSS.escape,typeof CSS.px].join(',')));
+w('internals', typeof document.createElement('div').attachInternals);
+w('sel', typeof getSelection+' '+typeof Selection);
+w('fs', typeof document.documentElement.requestFullscreen+' '+typeof document.exitFullscreen+' '+document.fullscreenEnabled);
+w('pc', typeof d.setPointerCapture+' '+typeof d.requestPointerLock);
+w('hl', typeof Highlight);
+w('amap', typeof d.attributeStyleMap+' '+typeof d.computedStyleMap);

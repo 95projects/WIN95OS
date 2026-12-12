@@ -1,0 +1,36 @@
+<html><body><div id=a>x</div><div id=h style="display:none">y</div><script>
+function eq(n,a,b){console.log((JSON.stringify(a)===JSON.stringify(b)?'ok  ':'FAIL')+' '+n+' '+JSON.stringify(a));}
+eq('secure',typeof isSecureContext,'boolean'); eq('coi',crossOriginIsolated,false);
+var s=AbortSignal.timeout(20); eq('to0',s.aborted,false);
+var c=new AbortController(), an=AbortSignal.any([c.signal,new AbortController().signal]); c.abort('r'); eq('any',[an.aborted,an.reason],[true,'r']);
+setTimeout(function(){eq('to1',[s.aborted,s.reason.name],[true,'TimeoutError']);},80);
+scheduler.postTask(function(){return 7;},{priority:'background'}).then(function(v){eq('post',v,7);});
+scheduler.yield().then(function(){eq('yield',1,1);});
+var tc=new TaskController({priority:'user-blocking'}); eq('prio',tc.signal.priority,'user-blocking'); tc.setPriority('background'); eq('prio2',tc.signal.priority,'background');
+eq('vv',[visualViewport.scale,visualViewport instanceof EventTarget],[1,true]);
+setTimeout(function(){eq('cv',[document.getElementById('a').checkVisibility(),document.getElementById('h').checkVisibility()],[true,false]);},50);
+var sg=[...new Intl.Segmenter('de',{granularity:'word'}).segment('Hallo Welt!')].filter(function(x){return x.isWordLike}).map(function(x){return x.segment}); eq('seg',sg,['Hallo','Welt']);
+eq('seg2',[...new Intl.Segmenter().segment('ab')].length,2);
+eq('dn',new Intl.DisplayNames('en',{type:'region'}).of('DE'),'Germany'); eq('loc',new Intl.Locale('en-us').region,'US');
+navigator.permissions.query({name:'geolocation'}).then(function(p){eq('perm',[p.name,p.state],['geolocation','denied']);});
+navigator.permissions.query({name:'bogus'}).catch(function(e){eq('perm2',e.name,'TypeError');});
+eq('notif',Notification.permission,'denied'); Notification.requestPermission().then(function(r){eq('notif2',r,'denied');});
+eq('uad',[navigator.userAgentData.mobile,navigator.userAgentData.brands.length],[false,1]);
+navigator.userAgentData.getHighEntropyValues(['architecture']).then(function(r){eq('he',r.architecture,'x86');});
+eq('conn',[navigator.connection.effectiveType,navigator.connection instanceof EventTarget],['4g',true]);
+navigator.mediaSession.metadata=new MediaMetadata({title:'t'}); eq('ms',navigator.mediaSession.metadata.title,'t'); navigator.mediaSession.setActionHandler('play',function(){});
+eq('plug',[navigator.plugins.length,navigator.mimeTypes.length,navigator.deviceMemory,navigator.javaEnabled()],[0,0,4,false]);
+navigator.geolocation.getCurrentPosition(function(){},function(e){eq('geo',e.code,1);});
+navigator.getBattery().then(function(b){eq('bat',[b.level,b.charging],[1,true]);});
+eq('gp',navigator.getGamepads().length,4);
+var t=new Touch({identifier:1,target:document.body,clientX:5}); eq('touch',[t.identifier,t.clientX,t.pageX],[1,5,5]);
+performance.mark('a'); performance.mark('b'); var m=performance.measure('ab','a','b'); eq('meas',[m.entryType,m.duration>=0,m instanceof PerformanceMeasure],['measure',true,true]);
+eq('ebt',[performance.getEntriesByType('mark').length,performance.getEntriesByName('a')[0].name],[2,'a']);
+var got=[]; var po=new PerformanceObserver(function(l){got=got.concat(l.getEntries().map(function(e){return e.name}));}); po.observe({entryTypes:['mark']}); performance.mark('c');
+setTimeout(function(){eq('obs',got,['c']);},40);
+eq('navent',performance.getEntriesByType('navigation').length,1); eq('sup',PerformanceObserver.supportedEntryTypes.indexOf('resource')>=0,true);
+performance.clearMarks(); eq('clr',performance.getEntriesByType('mark').length,0);
+eq('mem',typeof performance.memory.usedJSHeapSize,'number'); eq('now',typeof performance.now(),'number');
+try{new PerformanceObserver();}catch(e){eq('poerr',e.name,'TypeError');}
+reportError; eq('re',typeof reportError,'function');
+</script></body></html>

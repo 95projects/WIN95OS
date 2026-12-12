@@ -1,0 +1,33 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Strom-Test</title></head><body>
+<h3>Netzstrom-Test</h3><pre id="log">starte...</pre>
+<script>
+var L = document.getElementById('log'); function p(t) { L.textContent += '\n' + t; }
+var base = location.host;
+// 1. WebSocket
+var ws = new WebSocket('ws://' + base + '/ws', 'chat');
+ws.onopen = function () { p('WS open, Protokoll=' + ws.protocol); ws.send('hallo'); ws.binaryType = 'arraybuffer'; };
+var wsn = 0;
+ws.onmessage = function (e) {
+  wsn++;
+  if (typeof e.data === 'string') { p('WS Text: ' + e.data); if (wsn === 1) ws.send('gross'); else ws.send('ende'); }
+  else { var u = new Uint8Array(e.data); p('WS binaer angekommen ' + u.length); var ok = u.length === 102400; for (var i = 0; i < u.length; i += 7) if (u[i] !== i % 256) { ok = false; break; } p('WS binaer ' + u.length + ' Byte, Inhalt ' + (ok ? 'OK' : 'FALSCH')); ws.send('zwei'); }
+};
+ws.onclose = function (e) { p('WS close code=' + e.code + ' reason=' + e.reason + ' clean=' + e.wasClean); };
+ws.onerror = function () { p('WS Fehler'); };
+// 2. EventSource
+var es = new EventSource('/sse'), esn = 0;
+es.onopen = function () { p('SSE open'); };
+es.onmessage = function (e) { p('SSE msg id=' + e.lastEventId + ' data=' + JSON.stringify(e.data)); if (++esn >= 6) { es.close(); p('SSE fertig (geschlossen)'); } };
+es.addEventListener('spezial', function (e) { p('SSE spezial ' + e.data); });
+es.onerror = function () { p('SSE error, readyState=' + es.readyState); };
+// 3. fetch: Weiterleitung, langsamer Strom, grosser Download
+fetch('/umleitung').then(function (r) { p('fetch umleitung: ' + r.status + ' url=' + r.url + ' redirected=' + r.redirected); return r.text(); }).then(function (t) { p('  Text=' + JSON.stringify(t)); });
+fetch('/langsam').then(function (r) {
+  p('fetch langsam: Kopf da (' + r.status + ')'); var rd = r.body.getReader(), dec = new TextDecoder(), t0 = Date.now();
+  (function s() { rd.read().then(function (x) { if (x.done) { p('  langsam fertig nach ' + (Date.now() - t0) + ' ms'); return; } p('  +' + (Date.now() - t0) + 'ms ' + JSON.stringify(dec.decode(x.value))); s(); }); })();
+});
+fetch('/gross').then(function (r) {
+  var rd = r.body.getReader(), n = 0, ok = true, t0 = Date.now();
+  (function s() { rd.read().then(function (x) { if (x.done) { p('fetch gross: ' + n + ' Byte in ' + (Date.now() - t0) + ' ms, Inhalt ' + (ok ? 'OK' : 'FALSCH')); return; } var u = x.value; for (var i = 0; i < u.length; i += 997) if (u[i] !== ((((n + i) % 65536) * 7) & 255)) ok = false; n += u.length; s(); }); })();
+});
+</script></body></html>

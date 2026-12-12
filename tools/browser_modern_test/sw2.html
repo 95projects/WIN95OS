@@ -1,0 +1,18 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>SW2</title>
+<style>body{font:14px monospace;background:#fff;color:#000}</style></head>
+<body><h3>Service Worker: Seitenaufruf + Unterressourcen</h3><div id="r">registriere ...</div>
+<script>
+var out = document.getElementById('r');
+function warten(f, ms) { return new Promise(function (ok) { var t0 = Date.now(); (function p() { var v = f(); if (v) return ok(v); if (Date.now() - t0 > ms) return ok(null); setTimeout(p, 100); })(); }); }
+(async function () {
+  try {
+    var regs = await navigator.serviceWorker.getRegistrations(); for (var i = 0; i < regs.length; i++) await regs[i].unregister();
+    var reg = await navigator.serviceWorker.register('sw2.js');
+    await navigator.serviceWorker.ready;
+    var c = await warten(function () { return navigator.serviceWorker.controller; }, 8000);
+    out.textContent = 'aktiv, controller=' + !!c + ' -> navigiere zu /sw2_weiter.html (Weiterleitung im SW)';
+    setTimeout(function () { location.href = '/sw2_weiter.html'; }, 600);
+  } catch (e) { out.textContent = 'FEHLER ' + (e && e.stack || e); }
+})();
+</script></body></html>

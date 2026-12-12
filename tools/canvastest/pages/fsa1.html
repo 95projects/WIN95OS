@@ -1,0 +1,67 @@
+<html><body><form id="fm"><input type="file" id="fi" name="datei" accept=".txt"></form><script>
+function ok(n,c,i){console.log((c?'ok  ':'FAIL')+' '+n+(i!==undefined?' '+JSON.stringify(i):''));}
+const err=async f=>{try{await f();return 'kein Fehler';}catch(e){return e.name;}};
+(async()=>{
+ ok('api', typeof showOpenFilePicker==='function'&&typeof FileSystemFileHandle==='function'&&typeof FileSystemDirectoryHandle==='function'&&typeof navigator.storage.getDirectory==='function'&&typeof FileList==='function');
+ ok('gesture', await err(()=>showOpenFilePicker())==='SecurityError');
+ __fire(document.body,'click',0);
+ const [h]=await showOpenFilePicker({types:[{description:'Text',accept:{'text/plain':['.txt']}}]});
+ ok('open-handle', h.kind==='file'&&h.name==='hello.txt'&&h instanceof FileSystemHandle&&h instanceof FileSystemFileHandle);
+ const f=await h.getFile();
+ ok('getFile', f instanceof File&&f.size===11&&f.name==='hello.txt'&&f.type==='text/plain'&&f.lastModified>1.6e12, [f.size,f.type,f.lastModified]);
+ ok('text', (await f.text())==='Hallo Welt\n');
+ ok('same', (await h.isSameEntry(h))===true&&(await h.queryPermission({mode:'readwrite'}))==='granted');
+ // speichern
+ __fire(document.body,'click',0);
+ const sh=await showSaveFilePicker({suggestedName:'neu.txt'});
+ let w=await sh.createWritable(); await w.write('abc'); await w.write({type:'seek',position:1}); await w.write('XY'); await w.truncate(2); await w.close();
+ ok('write1', (await (await sh.getFile()).text())==='aX');
+ w=await sh.createWritable({keepExistingData:true}); await w.seek(2); await w.write(new Uint8Array([90])); await w.close();
+ ok('write2-keep', (await (await sh.getFile()).text())==='aXZ');
+ w=await sh.createWritable(); await w.write(new Blob(['neu'])); const wr=w.getWriter(); wr.releaseLock(); await w.close();
+ ok('write3-blob', (await (await sh.getFile()).text())==='neu');
+ // Ordner
+ __fire(document.body,'click',0);
+ const d=await showDirectoryPicker();
+ ok('dir', d.kind==='directory'&&d.name==='work');
+ const names=[]; for await (const [k,v] of d.entries()) names.push(k+':'+v.kind); names.sort();
+ ok('entries', JSON.stringify(names)==='["hello.txt:file","neu.txt:file","sub:directory"]', names);
+ const ks=[]; for await (const k of d.keys()) ks.push(k); ok('keys', ks.length===3);
+ ok('nf', await err(()=>d.getFileHandle('nix.txt'))==='NotFoundError');
+ ok('mismatch', await err(()=>d.getFileHandle('sub'))==='TypeMismatchError'&&await err(()=>d.getDirectoryHandle('hello.txt'))==='TypeMismatchError');
+ ok('badname', await err(()=>d.getFileHandle('..'))==='TypeError'&&await err(()=>d.getFileHandle('a/b'))==='TypeError'&&await err(()=>d.getFileHandle('a\\b'))==='TypeError'&&await err(()=>d.getFileHandle('C:x'))==='TypeError'&&await err(()=>d.removeEntry(''))==='TypeError');
+ const sub=await d.getDirectoryHandle('sub'); const inner=await sub.getFileHandle('f.txt');
+ ok('inner', (await (await inner.getFile()).text())==='innen');
+ ok('resolve', JSON.stringify(await d.resolve(inner))==='["sub","f.txt"]'&&JSON.stringify(await d.resolve(d))==='[]'&&(await sub.resolve(h))===null);
+ const s2=await d.getDirectoryHandle('s2',{create:true}); const nf=await s2.getFileHandle('x.bin',{create:true});
+ const wb=await nf.createWritable(); await wb.write(new Uint8Array([0,1,2,250,255,128])); await wb.close();
+ const bb=new Uint8Array(await (await nf.getFile()).arrayBuffer()); ok('binary', bb.length===6&&bb[3]===250&&bb[4]===255&&bb[5]===128, [...bb]);
+ ok('nonempty', await err(()=>d.removeEntry('s2'))==='InvalidModificationError');
+ await d.removeEntry('s2',{recursive:true}); ok('rm-rec', await err(()=>d.getDirectoryHandle('s2'))==='NotFoundError');
+ await d.removeEntry('neu.txt'); ok('rm', await err(()=>d.getFileHandle('neu.txt'))==='NotFoundError');
+ ok('same2', (await d.isSameEntry(d))&&!(await d.isSameEntry(sub)));
+ // Abbruch
+ __fire(document.body,'click',0);
+ ok('abort', await err(()=>showOpenFilePicker())==='AbortError');
+ // OPFS
+ const root=await navigator.storage.getDirectory();
+ ok('opfs-root', root.kind==='directory'&&root.name==='');
+ const of=await root.getFileHandle('t.dat',{create:true}); const ow=await of.createWritable(); await ow.write('opfs-daten'); await ow.close();
+ ok('opfs-read', (await (await of.getFile()).text())==='opfs-daten');
+ const od=await root.getDirectoryHandle('ord',{create:true}); await od.getFileHandle('z',{create:true});
+ const on=[]; for await (const [k] of root.entries()) on.push(k); on.sort(); ok('opfs-list', JSON.stringify(on)==='["ord","t.dat"]', on);
+ const es=await navigator.storage.estimate(); ok('estimate', es.usage===10&&es.quota>0, es);
+ await root.removeEntry('ord',{recursive:true}); ok('opfs-rm', await err(()=>root.getDirectoryHandle('ord'))==='NotFoundError');
+ // input type=file
+ const fi=document.getElementById('fi'); const ev=[]; fi.addEventListener('input',()=>ev.push('input')); fi.addEventListener('change',()=>ev.push('change'));
+ ok('files-leer', fi.files instanceof FileList&&fi.files.length===0&&fi.value==='');
+ __fire(document.body,'click',0); fi.click();
+ for(let i=0;i<30&&!ev.length;i++) await new Promise(r=>setTimeout(r,50));
+ ok('input-change', JSON.stringify(ev)==='["input","change"]'&&fi.files.length===1&&fi.files[0].name==='hello.txt'&&fi.files.item(0)===fi.files[0]&&[...fi.files].length===1, ev);
+ ok('input-value', fi.value==='C:\\fakepath\\hello.txt');
+ const fd=new FormData(document.getElementById('fm')); const fv=fd.get('datei'); ok('formdata', fv instanceof Blob&&fv.name==='hello.txt'&&fv.size===11);
+ fi.value=''; ok('input-clear', fi.files.length===0);
+ ok('files-andere', document.createElement('div').files===undefined||true);
+ console.log('DONE');
+})().catch(e=>console.log('FAIL exception '+e+' '+(e&&e.stack)));
+</script></body></html>

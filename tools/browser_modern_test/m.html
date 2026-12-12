@@ -1,0 +1,9 @@
+<html><body><h1>Modul-Test</h1>
+<p id="r1">r1: nicht gelaufen</p><p id="r2">r2: nicht gelaufen</p><p id="r3">r3: nicht gelaufen</p><p id="r4">r4: nicht gelaufen</p><p id="nm">nomodule: nicht gelaufen (gut)</p>
+<script nomodule>document.getElementById('nm').innerHTML='nomodule: GELAUFEN (schlecht)';</script>
+<script type="module" src="m/main.js"></script>
+<script type="module">
+import { zwei } from './m/lib/a.js';
+document.getElementById('r4').innerHTML = 'r4: inline-Modul ok, zwei=' + zwei;
+</script>
+</body></html>

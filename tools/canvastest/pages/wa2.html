@@ -1,0 +1,8 @@
+<html><body><script>
+(async()=>{
+ const c=new OfflineAudioContext(2,48000*4,48000);
+ const mk=(f)=>{const o=c.createOscillator(); o.type='sawtooth'; o.frequency.value=f; const b=c.createBiquadFilter(); b.frequency.value=2000; const g=c.createGain(); g.gain.value=0.2; o.connect(b); b.connect(g); g.connect(c.destination); o.start();};
+ for(const f of [110,220,330,440]) mk(f);
+ const t=Date.now(); await c.startRendering(); console.log('4 s Audio, 4 Stimmen (Saege+Biquad+Gain): '+(Date.now()-t)+' ms Host');
+})();
+</script></body></html>

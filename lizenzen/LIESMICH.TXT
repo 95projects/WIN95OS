@@ -1,0 +1,49 @@
+Win95OS - Lizenzen der enthaltenen Fremdteile
+==============================================
+
+Win95OS enthaelt neben eigenem Code Teile anderer Urheber. Ihre Lizenzen verlangen, dass Hinweis und Lizenztext
+mitgeliefert werden. Das geschieht mit diesem Ordner (C:\WIN95OS\Lizenzen). Die Aufstellung mit Fundstellen im
+Quellcode steht in HERKUNFT.md im Quellcode.
+
+Der eigene Teil von Win95OS steht unter der Mozilla Public License 2.0 (WIN95OS-MPL-2.0.TXT),
+Copyright (c) 2026 Quadrat. Die Lizenz gilt fuer Dateien mit dem MPL-Hinweis in der Kopfzeile;
+Fremdteile behalten ihre eigene Lizenz (Liste unten).
+
+Datei                               Teil                                                    Lizenz
+----------------------------------  ------------------------------------------------------  -----------------------------
+WIN95OS-MPL-2.0.TXT                 Win95OS selbst (eigener Code)                            MPL-2.0
+MBEDTLS-APACHE-2.0.TXT              mbedTLS 4.2.0 / TF-PSA-Crypto 1.2.0 (TLS, Kryptografie)  Apache-2.0
+QUICKJS-MIT.TXT                     QuickJS-ng (JavaScript im Browser)                      MIT
+OPUS-BSD.TXT                        Opus (Audio)                                            BSD-3-Clause
+LIBVPX-BSD.TXT                      VP9-Video: Tabellen/Rechenwege nach libvpx              BSD-3-Clause + Patentzusage
+RTW88-TABELLEN-BSD-3-CLAUSE.TXT     Realtek-RTL8822BE-Tabellen aus rtw88                    BSD-3-Clause
+GNU-EFI.TXT                         gnu-efi (nur BOOTX64.EFI, BOOTMGR.EFI)                  BSD
+MOZILLA-ZERTIFIKATE-MPL-2.0.TXT     Wurzelzertifikate (Kernel und Linux-Dateisystem)        MPL-2.0
+UNIFONT-OFL-1.1.TXT                 GNU Unifont (Sonderzeichen der Systemschrift)           SIL OFL 1.1
+LIBERATION-OFL-1.1.TXT              Liberation-Schriften                                    SIL OFL 1.1
+DEJAVU.TXT                          DejaVu-Schriften                                        Bitstream-Vera-Lizenz
+DROID-APACHE-2.0.TXT                Droid Sans Fallback (CJK-Schrift im Browser)            Apache-2.0
+NOTO-EMOJI-OFL-1.1.TXT              Noto Emoji (Emoji-Schrift im Browser, einfarbig)        SIL OFL 1.1
+NANUM-OFL-1.1.TXT                   Nanum Gothic (koreanische Schrift im Browser)           SIL OFL 1.1
+WAYLAND-MIT.TXT                     Wayland-Protokollcode (Linux-Hilfsprogramme)            MIT
+FIRMWARE-MEDIATEK.TXT               Firmware MediaTek MT7922 (WLAN, Bluetooth)              LICENCE.mediatek
+FIRMWARE-REALTEK.TXT                Firmware Realtek (WLAN RTL8822BE, Bluetooth)            LICENCE.rtlwifi_firmware
+FIRMWARE-INTEL-IWLWIFI.TXT          Firmware Intel WLAN (AX200/AX201/AX210/AX211)           LICENCE.iwlwifi_firmware
+LINUX\                              Linux-Dateisystem (LINUX.000 ...): Programme und        je Paket, siehe PAKETE.TXT
+                                    Bibliotheken aus Ubuntu 24.04 (u. a. GPL, LGPL, MIT)
+
+Linux-Dateisystem
+-----------------
+Die Dateien im Linux-Dateisystem sind unveraenderte Dateien aus Ubuntu-24.04-Paketen. LINUX\PAKETE.TXT nennt jedes
+Paket mit Version, Quellpaket und Quellversion, LINUX\<Paket>.TXT ist die Copyright-Datei des Pakets. Die Texte von
+GPL und LGPL liegen als LINUX\GPL-2.0.TXT, GPL-3.0.TXT, LGPL-2.1.TXT und LGPL-3.0.TXT bei.
+
+Der Quellcode dieser Pakete in genau diesen Versionen liegt im Ubuntu-Archiv (https://launchpad.net/ubuntu/+source/<Quellpaket>/<Quellversion>).
+
+Firmware
+--------
+Die Firmware-Dateien sind unveraendert aus dem linux-firmware-Archiv
+(https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git).
+Realtek und Intel: Weitergabe in Binaerform ohne Aenderung, Zurueckentwickeln, Dekompilieren und Disassemblieren untersagt.
+MediaTek: Nutzung und Weitergabe fuer Geraete mit MediaTek-Chips, nicht als Teil des Linux-Kernels oder in einer
+Form, die die Dateien unter GPL/LGPL stellen wuerde.

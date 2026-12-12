@@ -1,0 +1,58 @@
+<!doctype html><html><body style="margin:0;background:#334">
+<canvas id="a" width="190" height="190" style="border:1px solid #fff"></canvas>
+<canvas id="b" width="190" height="190" style="border:1px solid #fff"></canvas>
+<script>
+function prog(gl, vs, fs) {
+  const mk = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) console.log('SHADER: ' + gl.getShaderInfoLog(o)); return o; };
+  const p = gl.createProgram(); gl.attachShader(p, mk(gl.VERTEX_SHADER, vs)); gl.attachShader(p, mk(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) console.log('LINK: ' + gl.getProgramInfoLog(p));
+  return p;
+}
+/* 1: farbiges Dreieck */
+{
+  const gl = document.getElementById('a').getContext('webgl');
+  console.log('gl1', !!gl, gl && gl.getParameter(gl.VERSION));
+  const p = prog(gl, 'attribute vec2 pos; attribute vec3 col; varying vec3 c; void main(){ c = col; gl_Position = vec4(pos, 0.0, 1.0); }',
+                     'precision mediump float; varying vec3 c; void main(){ gl_FragColor = vec4(c, 1.0); }');
+  gl.useProgram(p);
+  const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-0.8,-0.8, 1,0,0,  0.8,-0.8, 0,1,0,  0,0.8, 0,0,1]), gl.STATIC_DRAW);
+  const lp = gl.getAttribLocation(p, 'pos'), lc = gl.getAttribLocation(p, 'col');
+  gl.enableVertexAttribArray(lp); gl.vertexAttribPointer(lp, 2, gl.FLOAT, false, 20, 0);
+  gl.enableVertexAttribArray(lc); gl.vertexAttribPointer(lc, 3, gl.FLOAT, false, 20, 8);
+  gl.clearColor(0.1, 0.15, 0.3, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  console.log('err1', gl.getError());
+}
+/* 2: Wuerfel mit Textur, Licht, Tiefe */
+{
+  const cv = document.getElementById('b'), gl = cv.getContext('webgl', { antialias: false });
+  const p = prog(gl,
+    'attribute vec3 pos; attribute vec3 nor; attribute vec2 uv; uniform mat4 mvp; uniform mat4 rot; varying vec2 t; varying float l;' +
+    'void main(){ t = uv; vec3 n = (rot * vec4(nor, 0.0)).xyz; l = max(dot(normalize(n), normalize(vec3(0.4, 0.7, 0.6))), 0.0) * 0.8 + 0.2; gl_Position = mvp * vec4(pos, 1.0); }',
+    'precision mediump float; uniform sampler2D tex; varying vec2 t; varying float l; void main(){ gl_FragColor = vec4(texture2D(tex, t).rgb * l, 1.0); }');
+  gl.useProgram(p);
+  const F = [[0,0,1,[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]],[0,0,-1,[1,-1,-1],[-1,-1,-1],[-1,1,-1],[1,1,-1]],[1,0,0,[1,-1,1],[1,-1,-1],[1,1,-1],[1,1,1]],
+             [-1,0,0,[-1,-1,-1],[-1,-1,1],[-1,1,1],[-1,1,-1]],[0,1,0,[-1,1,1],[1,1,1],[1,1,-1],[-1,1,-1]],[0,-1,0,[-1,-1,-1],[1,-1,-1],[1,-1,1],[-1,-1,1]]];
+  const v = [], idx = []; const UV = [[0,0],[1,0],[1,1],[0,1]];
+  F.forEach((f, i) => { for (let k = 0; k < 4; k++) v.push(...f[3 + k], f[0], f[1], f[2], ...UV[k]); idx.push(i*4, i*4+1, i*4+2, i*4, i*4+2, i*4+3); });
+  const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW);
+  const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW);
+  const at = (n, s, o) => { const l = gl.getAttribLocation(p, n); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, s, gl.FLOAT, false, 32, o); };
+  at('pos', 3, 0); at('nor', 3, 12); at('uv', 2, 24);
+  const px = new Uint8Array(8 * 8 * 4); for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const c = ((x >> 1) + (y >> 1)) & 1 ? 240 : 40; const o = (y * 8 + x) * 4; px[o] = c; px[o+1] = x * 30; px[o+2] = 255 - y * 30; px[o+3] = 255; }
+  const tx = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tx); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 8, 8, 0, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.uniform1i(gl.getUniformLocation(p, 'tex'), 0);
+  const ax = 0.6, ay = 0.8, cx = Math.cos(ax), sx = Math.sin(ax), cy = Math.cos(ay), sy = Math.sin(ay);
+  const mul = (a, b) => { const r = new Float32Array(16); for (let c = 0; c < 4; c++) for (let rr = 0; rr < 4; rr++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k*4+rr] * b[c*4+k]; r[c*4+rr] = s; } return r; };
+  const RX = [1,0,0,0, 0,cx,sx,0, 0,-sx,cx,0, 0,0,0,1], RY = [cy,0,-sy,0, 0,1,0,0, sy,0,cy,0, 0,0,0,1];
+  const rot = mul(RX, RY), f = 1 / Math.tan(0.5), n = 0.5, fa = 20;
+  const P = [f,0,0,0, 0,f,0,0, 0,0,(fa+n)/(n-fa),-1, 0,0,2*fa*n/(n-fa),0], T = [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,-5,1];
+  gl.uniformMatrix4fv(gl.getUniformLocation(p, 'mvp'), false, mul(P, mul(T, rot))); gl.uniformMatrix4fv(gl.getUniformLocation(p, 'rot'), false, rot);
+  gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.viewport(0, 0, cv.width, cv.height);
+  gl.clearColor(0.9, 0.9, 0.7, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.drawElements(gl.TRIANGLES, idx.length, gl.UNSIGNED_SHORT, 0);
+  const o = new Uint8Array(4); gl.readPixels(95, 95, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, o); console.log('mitte', o[0], o[1], o[2], o[3], 'err2', gl.getError());
+}
+</script></body></html>

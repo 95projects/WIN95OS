@@ -1,0 +1,25 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>WebAssembly 2</title>
+<style>body{font:14px monospace;background:#fff;color:#000}#r{white-space:pre-wrap}</style></head>
+<body><h3>WebAssembly: Worker, Streaming, Zeitgrenze</h3><div id="r">laeuft ...</div>
+<script>
+var out = document.getElementById('r'), L = [];
+function p(s) { L.push(s); out.textContent = L.join('\n'); }
+var base = location.href.replace(/[^\/]*$/, '');
+fetch('wasm_t.wasm').then(function (r) { return WebAssembly.instantiateStreaming(Promise.resolve(r), {}); }).then(function (m) {
+  p('streaming: fib=' + m.instance.exports.t_fib() + ' (' + (m.instance instanceof WebAssembly.Instance) + ')');
+  var w = new Worker('wasm_w.js');
+  w.onmessage = function (e) { p('worker: ' + JSON.stringify(e.data)); schleife(); };
+  w.onerror = function (e) { p('worker fehler: ' + (e.message || e)); schleife(); };
+  w.postMessage({ url: base + 'wasm_t.wasm' });
+}).catch(function (e) { p('FEHLER ' + (e && e.stack || e)); });
+function schleife() {
+  fetch('wasm_imp.wasm').then(function (r) { return r.arrayBuffer(); }).then(function (b) {
+    var mem = new WebAssembly.Memory({ initial: 1, maximum: 4 }), tbl = new WebAssembly.Table({ element: 'anyfunc', initial: 2 });
+    var i = new WebAssembly.Instance(new WebAssembly.Module(b), { env: { log: function () {}, mem: mem, g: new WebAssembly.Global({ value: 'i32' }, 1), tbl: tbl, add64: function (a, b) { return a + b; } } });
+    var t0 = Date.now();
+    try { i.exports.forever(); p('forever kehrte zurueck?!'); } catch (e) { p('forever: ' + (e && e.name) + ' ' + (e && e.message) + ' nach ' + (Date.now() - t0) + ' ms'); }
+    setTimeout(function () { p('Seite lebt weiter (Zeitgeber ok)'); }, 100);
+  });
+}
+</script></body></html>

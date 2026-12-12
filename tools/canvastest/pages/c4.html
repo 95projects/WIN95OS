@@ -1,0 +1,30 @@
+<!doctype html><html><body><canvas id="c" width="300" height="200"></canvas><canvas id="z" width="0" height="0"></canvas><canvas id="big" width="5000" height="5000"></canvas>
+<script>
+const log = (...a) => console.log(a.join(' '));
+const x = document.getElementById('c').getContext('2d');
+log('zero', !!document.getElementById('z').getContext('2d'), 'big', document.getElementById('big').getContext('2d'));
+x.fillRect(-1e9, -1e9, 2e9, 2e9); x.fillRect(1e30, 0, 5, 5); x.fillRect(NaN, 0, 5, 5); x.fillRect(Infinity, 0, 5, 5);
+x.lineWidth = 1e9; x.beginPath(); x.moveTo(0, 0); x.lineTo(300, 200); x.stroke();
+x.lineWidth = 0.0001; x.stroke(); x.lineWidth = 3;
+x.setLineDash([0, 0]); x.stroke(); x.setLineDash([1e-5, 1e-5]); x.stroke(); x.setLineDash([]);
+x.beginPath(); x.arc(150, 100, 1e7, 0, 10); x.fill(); x.arc(0, 0, 0, 0, 1); x.arc(50, 50, 20, 0, 1e9); x.stroke();
+x.beginPath(); for (let i = 0; i < 20000; i++) x.lineTo(Math.random() * 300, Math.random() * 200); x.stroke(); x.fill();
+for (let i = 0; i < 100; i++) x.save(); for (let i = 0; i < 200; i++) x.restore();
+x.scale(0, 0); x.fillRect(0, 0, 10, 10); x.setTransform(1e9, 0, 0, 1e9, 0, 0); x.fillRect(0, 0, 10, 10); x.setTransform(1, 0, 0, 1, 0, 0);
+x.scale(1e-9, 1e-9); x.fillRect(0, 0, 1e9, 1e9); x.resetTransform();
+const g = x.createRadialGradient(0, 0, 0, 0, 0, 0); g.addColorStop(0, 'red'); x.fillStyle = g; x.fillRect(0, 0, 300, 200);
+const g2 = x.createLinearGradient(5, 5, 5, 5); g2.addColorStop(0, 'red'); g2.addColorStop(1, 'blue'); x.fillStyle = g2; x.fillRect(0, 0, 300, 200);
+const g3 = x.createLinearGradient(0, 0, 1, 1); for (let i = 0; i < 100; i++) g3.addColorStop(i / 99, i % 2 ? '#fff' : '#000'); x.fillStyle = g3; x.fillRect(0, 0, 300, 200);
+x.beginPath(); x.roundRect(0, 0, 1e6, 1e6, 1e6); x.fill(); x.beginPath(); x.ellipse(5, 5, 1e5, 1, 1, 0, 6, true); x.stroke();
+x.font = '1000px serif'; x.fillText('W'.repeat(2000), 0, 100); x.font = '0px serif'; x.fillText('a', 1, 1);
+x.measureText(''); x.fillText('', 1, 1); x.fillText('€äö', 10, 10);
+x.clip(); x.beginPath(); x.rect(0, 0, 0, 0); x.clip(); x.fillRect(0, 0, 300, 200);
+try { x.getImageData(0, 0, 1e6, 1e6); } catch (e) { log(e.name); }
+try { x.getImageData(-1e9, -1e9, 10, 10); log('ok'); } catch (e) { log(e.name); }
+x.putImageData(new ImageData(3, 3), -5, -5); x.putImageData(new ImageData(3, 3), 1e9, 1e9);
+x.drawImage(document.getElementById('c'), -100, -100, 1e6, 1e6, 0, 0, 1e6, 1e6); x.drawImage(document.getElementById('c'), 0, 0, 1e-6, 1e-6, 0, 0, 100, 100);
+const p = new Path2D('M 1e999 0 L 5 5 A 1e9 1e9 0 1 1 20 20 Z M'); x.fill(p);
+const p2 = new Path2D('M0 0 L10 0'.repeat(1000)); x.stroke(p2);
+const o = new OffscreenCanvas(100, 100); o.width = 0; o.width = 2000; o.height = 2000; log(!!o.getContext('2d'));
+log('done');
+</script></body></html>

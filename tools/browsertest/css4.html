@@ -1,0 +1,28 @@
+<html><head><style>
+@layer basis, theme;
+@layer theme { .k { background: #9c9; } .t { color: #090 !important; } }
+@layer basis { .k { background: #c99; padding: 6px; } .t { color: #c00 !important; } .only { background:#cc9 } }
+.u { background: #99c; }
+body { margin: 0; font: 14px sans-serif; }
+.card { border: 2px solid #333; margin: 6px; padding: 6px; width: 300px; background:#eee;
+  h4 { margin: 0 0 4px; color: #06c; }
+  &:hover { background: #fff; }
+  .inner { background: #fd8; padding: 3px;
+    & > span { color: #a0a; }
+    &.x { background: #8df; }
+  }
+  @media (min-width: 100px) { color: #a00; }
+}
+.wrap { container-type: inline-size; container-name: box; margin: 6px; border: 1px solid #000; }
+.wrap.s { width: 200px; } .wrap.b { width: 420px; }
+.item { background: #ccc; padding: 4px; }
+@container box (min-width: 300px) { .item { background: #8c8; } .item::after { content: " breit"; } }
+@container (max-width: 299px) { .item { background: #c88; } }
+</style></head><body>
+<div class="card"><h4>Nesting</h4><div class="inner"><span>span lila</span> text</div><div class="inner x">x blau</div></div>
+<div class="k t">layer: theme gewinnt (gruen), !important: basis gewinnt (rot Text)</div>
+<div class="k u">u: ohne Ebene gewinnt (blau)</div>
+<div class="only">nur basis</div>
+<div class="wrap s"><div class="item">schmal (rot)</div></div>
+<div class="wrap b"><div class="item">breit (gruen)</div></div>
+</body></html>

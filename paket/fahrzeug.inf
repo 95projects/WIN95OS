@@ -1,0 +1,8 @@
+# Paketbeschreibung "Fahrzeug 3D" (Format: kernel/paketfmt.h)
+Name=Fahrzeug 3D
+Version=1.0
+Hersteller=Win95OS
+Beschreibung=3D-Weichkoerper-Fahrphysik im Stil von BeamNG.drive
+Programm=FAHRZEUG.ELF|Fahrzeug 3D
+Rechte=Keine (eigener Datenordner fuer Rekorde)
+Daten=Ja

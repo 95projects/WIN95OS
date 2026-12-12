@@ -1,0 +1,5 @@
+#!/bin/sh
+/usr/bin/Xwayland -ac :0 2>/dev/null &
+sleep 45
+/usr/bin/vulkaninfo --summary
+/usr/bin/vkcube

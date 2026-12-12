@@ -1,0 +1,18 @@
+<!doctype html><body style="margin:0;background:#fff"><canvas id=c width=400 height=260></canvas><script>
+const c=document.getElementById('c').getContext('2d');
+c.fillStyle='#eef';c.fillRect(0,0,400,260);
+c.shadowColor='rgba(0,0,0,.6)';c.shadowBlur=10;c.shadowOffsetX=6;c.shadowOffsetY=6;
+c.fillStyle='#e33';c.fillRect(20,20,80,60);
+c.font='24px sans-serif';c.fillStyle='#036';c.fillText('Schatten',120,60);
+c.shadowColor='#0a0';c.shadowBlur=0;c.shadowOffsetX=5;c.shadowOffsetY=5;
+c.strokeStyle='#000';c.lineWidth=3;c.strokeRect(220,20,60,60);
+c.shadowColor='transparent';
+c.filter='blur(3px)';c.fillStyle='#f80';c.beginPath();c.arc(60,150,30,0,7);c.fill();
+c.filter='grayscale(1)';c.fillStyle='#0a0';c.fillRect(120,120,60,60);
+c.filter='sepia(1)';c.fillStyle='#08f';c.fillRect(200,120,60,60);
+c.filter='invert(1) hue-rotate(90deg)';c.fillStyle='#f00';c.fillRect(280,120,60,60);
+c.filter='drop-shadow(4px 4px 4px #000)';c.fillStyle='#fc0';c.fillRect(20,200,50,40);
+c.filter='brightness(1.5) contrast(2)';c.fillStyle='#668';c.fillRect(120,200,50,40);
+c.filter='bogus(3)';console.log('filter='+c.filter);
+c.filter='none';console.log('ok '+c.shadowBlur+' '+c.shadowColor);
+</script></body>

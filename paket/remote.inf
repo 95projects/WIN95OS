@@ -1,0 +1,9 @@
+# Paketbeschreibung "Remote Desktop" (Format: kernel/paketfmt.h)
+Name=Remote Desktop
+Version=1.0
+Hersteller=Win95OS
+Beschreibung=Fernzugriff auf andere Rechner per VNC
+Programm=REMOTE.ELF|Remote Desktop
+Endung=.VNC|REMOTE.ELF
+Rechte=Netzwerk, Dateien
+Daten=Ja

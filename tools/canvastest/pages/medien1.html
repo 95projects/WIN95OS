@@ -1,0 +1,34 @@
+<html><body><video id=v></video><canvas id=c width=32 height=24></canvas><script>
+function eq(n,a,b){console.log((JSON.stringify(a)===JSON.stringify(b)?'ok  ':'FAIL')+' '+n+' '+JSON.stringify(a));}
+function tick(ms){return new Promise(function(r){setTimeout(r,ms||80)});}
+(async function(){ try{
+eq('md',[typeof navigator.mediaDevices, typeof MediaStream, typeof MediaRecorder, typeof ImageCapture],['object','function','function','function']);
+var dv=await navigator.mediaDevices.enumerateDevices(); eq('enum',dv.map(function(d){return [d.kind,d.label]}),[['audioinput',''],['videoinput','']]);
+try{ await navigator.mediaDevices.getUserMedia({}); eq('leer',0,1);}catch(e){eq('leer',e.name,'TypeError');}
+eq('perm0',(await navigator.permissions.query({name:'camera'})).state,'prompt');
+var st=await navigator.mediaDevices.getUserMedia({video:{width:32,height:24},audio:true});
+eq('strom',[st.active,st.getVideoTracks().length,st.getAudioTracks().length,st.getVideoTracks()[0].label],[true,1,1,'Testkamera']);
+eq('perm1',(await navigator.permissions.query({name:'camera'})).state,'granted');
+var vt=st.getVideoTracks()[0], at=st.getAudioTracks()[0];
+eq('settings',[vt.getSettings().width,vt.getSettings().height,at.getSettings().sampleRate>0],[32,24,true]);
+dv=await navigator.mediaDevices.enumerateDevices(); eq('enum2',dv.map(function(d){return d.label}),['Testmikrofon','Testkamera']);
+var v=document.getElementById('v'); v.srcObject=st; await v.play(); await tick(150);
+eq('video',[v.videoWidth,v.videoHeight,v.srcObject===st],[32,24,true]);
+var c=document.getElementById('c'),x=c.getContext('2d'); x.drawImage(v,0,0); var px=x.getImageData(5,5,1,1).data; eq('draw',[px[3],px[1]],[255,50]);
+var ic=new ImageCapture(vt); var bm=await ic.grabFrame(); eq('grab',[bm.width,bm.height],[32,24]);
+var bl=await ic.takePhoto(); eq('foto',[bl instanceof Blob,bl.size>0],[true,true]);
+// Aufnahme
+try{ new MediaRecorder(st); eq('rec-video',0,1);}catch(e){eq('rec-video',e.name,'NotSupportedError');}
+eq('typ',[MediaRecorder.isTypeSupported('audio/wav'),MediaRecorder.isTypeSupported('video/webm')],[true,false]);
+var as=new MediaStream([at]); var rec=new MediaRecorder(as,{mimeType:'audio/wav'}); var got=[],ev=[];
+rec.ondataavailable=function(e){got.push(e.data)}; rec.onstop=function(){ev.push('stop')}; rec.onstart=function(){ev.push('start')};
+rec.start(); eq('state',rec.state,'recording'); await tick(300); rec.stop(); await tick(100);
+eq('rec',[ev,got.length>0,got[0]&&got[0].size>1000,rec.state],[['start','stop'],true,true,'inactive']);
+var hd=new Uint8Array(await got[got.length-1].slice(0,12).arrayBuffer()); eq('riff',String.fromCharCode(hd[0],hd[1],hd[2],hd[3],hd[8],hd[9],hd[10],hd[11]),'RIFFWAVE');
+// Web Audio
+var ac=new (window.AudioContext||window.webkitAudioContext)(); var src=ac.createMediaStreamSource(st); eq('wa',src.mediaStream===st,true);
+// Beenden
+vt.stop(); at.stop(); eq('ende',[vt.readyState,at.readyState,st.active],['ended','ended',false]);
+// zweite Anfrage + Blockieren
+}catch(e){console.log('FAIL exc '+e+' '+(e&&e.stack));} })();
+</script></body></html>

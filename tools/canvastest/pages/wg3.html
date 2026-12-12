@@ -1,0 +1,71 @@
+<!doctype html><html><body><canvas id="cv" width="64" height="64"></canvas><pre id="o">start</pre><script>
+const out = []; const log = (...a) => { out.push(a.join(' ')); console.log(...a); };
+let fails = 0; const ok = (c, m) => { if (!c) { fails++; log('FAIL', m); } };
+(async () => {
+  const adapter = await navigator.gpu.requestAdapter(); ok([...adapter.features].includes('float32-filterable'), 'features');
+  const device = await adapter.requestDevice({ requiredFeatures: ['depth32float-stencil8'] }); ok(device.features.has('depth32float-stencil8'), 'device feature');
+  device.addEventListener('uncapturederror', e => { fails++; log('uncaptured:', e.error.constructor.name, e.error.message); });
+  const W = 64, H = 64;
+  const rd = async (tex, x, y, w, h, bpt = 4) => {
+    const bpr = 256; const b = device.createBuffer({ size: bpr * H, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    const e = device.createCommandEncoder(); e.copyTextureToBuffer({ texture: tex }, { buffer: b, bytesPerRow: bpr }, [W, H]); device.queue.submit([e.finish()]);
+    await b.mapAsync(GPUMapMode.READ); const u = new Uint8Array(b.getMappedRange().slice(0)); b.unmap(); return (px, py) => Array.from(u.subarray(py * bpr + px * bpt, py * bpr + px * bpt + bpt));
+  };
+  const code = `
+    struct VO { @builtin(position) p: vec4f, @location(0) c: vec3f, @location(1) uv: vec2f };
+    @vertex fn vs(@location(0) pos: vec2f, @location(1) col: vec3f) -> VO { var o: VO; o.p = vec4f(pos, 0.5, 1.0); o.c = col; o.uv = pos * 0.5 + 0.5; return o; }
+    @fragment fn fs(v: VO) -> @location(0) vec4f { return vec4f(v.c, 1.0); }
+    @group(0) @binding(0) var t: texture_2d<f32>;
+    @group(0) @binding(1) var s: sampler;
+    @fragment fn fs_tex(v: VO) -> @location(0) vec4f { return textureSample(t, s, vec2f(v.uv.x, 1.0 - v.uv.y)); }
+  `;
+  const mod = device.createShaderModule({ code }); ok((await mod.getCompilationInfo()).messages.length === 0, 'compile');
+  const vb = device.createBuffer({ size: 3 * 20, usage: GPUBufferUsage.VERTEX, mappedAtCreation: true });
+  new Float32Array(vb.getMappedRange()).set([-1, -1, 1, 0, 0,  3, -1, 1, 0, 0,  -1, 3, 1, 0, 0]); vb.unmap();
+  const vbl = { arrayStride: 20, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x2' }, { shaderLocation: 1, offset: 8, format: 'float32x3' }] };
+  /* 1. Dreieck -> Textur */
+  const tex = device.createTexture({ size: [W, H], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC | GPUTextureUsage.TEXTURE_BINDING });
+  const pipe = device.createRenderPipeline({ layout: 'auto', vertex: { module: mod, entryPoint: 'vs', buffers: [vbl] }, fragment: { module: mod, entryPoint: 'fs', targets: [{ format: 'rgba8unorm' }] }, primitive: { topology: 'triangle-list' } });
+  let enc = device.createCommandEncoder();
+  let pass = enc.beginRenderPass({ colorAttachments: [{ view: tex.createView(), clearValue: { r: 0, g: 0, b: 1, a: 1 }, loadOp: 'clear', storeOp: 'store' }] });
+  pass.setPipeline(pipe); pass.setVertexBuffer(0, vb); pass.draw(3); pass.end(); device.queue.submit([enc.finish()]);
+  let px = await rd(tex); log('px', px(5, 5), px(60, 60));
+  ok(px(5, 5)[0] === 255 && px(5, 5)[1] === 0 && px(5, 5)[2] === 0, 'red triangle');
+  /* 2. Textur-Quad mit Sampler, queue.writeTexture */
+  const small = device.createTexture({ size: [2, 2], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+  device.queue.writeTexture({ texture: small }, new Uint8Array([255,0,0,255, 0,255,0,255, 0,0,255,255, 255,255,255,255]), { bytesPerRow: 8 }, [2, 2]);
+  const smp = device.createSampler({ magFilter: 'nearest', minFilter: 'nearest' });
+  const pipeT = device.createRenderPipeline({ layout: 'auto', vertex: { module: mod, entryPoint: 'vs', buffers: [vbl] }, fragment: { module: mod, entryPoint: 'fs_tex', targets: [{ format: 'rgba8unorm' }] } });
+  const bg = device.createBindGroup({ layout: pipeT.getBindGroupLayout(0), entries: [{ binding: 0, resource: small.createView() }, { binding: 1, resource: smp }] });
+  enc = device.createCommandEncoder(); pass = enc.beginRenderPass({ colorAttachments: [{ view: tex.createView(), loadOp: 'clear', clearValue: [0, 0, 0, 0], storeOp: 'store' }] });
+  pass.setPipeline(pipeT); pass.setBindGroup(0, bg); pass.setVertexBuffer(0, vb); pass.draw(3); pass.end(); device.queue.submit([enc.finish()]);
+  px = await rd(tex); log('tex', px(10, 10), px(50, 10), px(10, 50), px(50, 50));
+  ok(px(10, 10)[0] === 255 && px(10, 10)[1] === 0, 'tex tl red'); ok(px(50, 10)[1] === 255 && px(50, 10)[0] === 0, 'tex tr green'); ok(px(10, 50)[2] === 255 && px(10, 50)[0] === 0, 'tex bl blue'); ok(px(50, 50)[0] === 255 && px(50, 50)[2] === 255, 'tex br white');
+  /* 3. Tiefe + MSAA + Resolve + Bundle + Indirect */
+  const msaa = device.createTexture({ size: [W, H], format: 'rgba8unorm', sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT });
+  const dep = device.createTexture({ size: [W, H], format: 'depth24plus-stencil8', sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT });
+  const pipeM = device.createRenderPipeline({ layout: 'auto', vertex: { module: mod, entryPoint: 'vs', buffers: [vbl] }, fragment: { module: mod, entryPoint: 'fs', targets: [{ format: 'rgba8unorm' }] },
+    depthStencil: { format: 'depth24plus-stencil8', depthWriteEnabled: true, depthCompare: 'less' }, multisample: { count: 4 } });
+  const be = device.createRenderBundleEncoder({ colorFormats: ['rgba8unorm'], depthStencilFormat: 'depth24plus-stencil8', sampleCount: 4 });
+  be.setPipeline(pipeM); be.setVertexBuffer(0, vb); be.draw(3); const bundle = be.finish();
+  const ind = device.createBuffer({ size: 16, usage: GPUBufferUsage.INDIRECT | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(ind, 0, new Uint32Array([3, 1, 0, 0]));
+  enc = device.createCommandEncoder();
+  pass = enc.beginRenderPass({ colorAttachments: [{ view: msaa.createView(), resolveTarget: tex.createView(), loadOp: 'clear', clearValue: [0, 0, 0, 1], storeOp: 'discard' }],
+    depthStencilAttachment: { view: dep.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard', stencilClearValue: 0, stencilLoadOp: 'clear', stencilStoreOp: 'discard' } });
+  pass.executeBundles([bundle]); pass.setPipeline(pipeM); pass.setVertexBuffer(0, vb); pass.drawIndirect(ind, 0); pass.end(); device.queue.submit([enc.finish()]);
+  px = await rd(tex); log('msaa', px(32, 32)); ok(px(32, 32)[0] === 255 && px(32, 32)[1] === 0, 'msaa resolve red');
+  /* 4. Canvas-Kontext */
+  const cv = document.getElementById('cv'); const ctx = cv.getContext('webgpu'); ok(ctx && cv.getContext('2d') === null, 'webgpu context');
+  ctx.configure({ device, format: navigator.gpu.getPreferredCanvasFormat(), alphaMode: 'opaque' });
+  const pipeC = device.createRenderPipeline({ layout: 'auto', vertex: { module: mod, entryPoint: 'vs', buffers: [vbl] }, fragment: { module: mod, entryPoint: 'fs', targets: [{ format: navigator.gpu.getPreferredCanvasFormat() }] } });
+  enc = device.createCommandEncoder(); pass = enc.beginRenderPass({ colorAttachments: [{ view: ctx.getCurrentTexture().createView(), loadOp: 'clear', clearValue: [0, 1, 0, 1], storeOp: 'store' }] });
+  pass.setPipeline(pipeC); pass.setVertexBuffer(0, vb); pass.draw(3); pass.end(); device.queue.submit([enc.finish()]);
+  const c2 = document.createElement('canvas'); c2.width = 64; c2.height = 64; const g2 = c2.getContext('2d'); g2.drawImage(cv, 0, 0); const id = g2.getImageData(32, 32, 1, 1).data;
+  log('canvas px', id[0], id[1], id[2], id[3]); ok(id[0] === 255 && id[1] === 0 && id[2] === 0 && id[3] === 255, 'canvas shows rendered red (bgra->rgba)');
+  /* 5. Validierung */
+  device.pushErrorScope('validation'); device.createTexture({ size: [0, 4], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING }); const e1 = await device.popErrorScope(); ok(e1 instanceof GPUValidationError, 'zero-size texture error');
+  device.pushErrorScope('validation'); device.createRenderPipeline({ layout: 'auto', vertex: { module: mod, entryPoint: 'vs', buffers: [] }, fragment: { module: mod, entryPoint: 'fs', targets: [{ format: 'rgba8unorm' }] } }); const e2 = await device.popErrorScope(); ok(e2 && /no matching vertex attribute/.test(e2.message), 'missing vertex attribute: ' + (e2 && e2.message));
+  log(fails ? 'FAILED ' + fails : 'ALL OK');
+  document.getElementById('o').textContent = out.join('\n') + '\n' + (fails ? 'FAILED' : 'ALL OK');
+})().catch(e => { log('EXC', e && e.stack || e); document.getElementById('o').textContent = 'EXC ' + (e && e.stack || e); });
+</script></body></html>

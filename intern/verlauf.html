@@ -1,0 +1,15 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Verlauf</title><style>body{font-family:sans-serif;margin:10px;background:#fff;color:#000}h1{font-size:20px;margin:0 0 8px}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #ccc;padding:3px 6px;text-align:left;font-size:13px}th{background:#eee}a{color:#00e}.g{color:#666}button{margin:2px}input{margin:2px}.nav a{margin-right:12px}</style></head><body><div class="nav"><a href="about:einstellungen">Uebersicht</a><a href="about:verlauf">Verlauf</a><a href="about:downloads">Downloads</a><a href="about:favoriten">Favoriten</a><a href="about:berechtigungen">Berechtigungen</a><a href="about:passkeys">Passkeys</a><a href="about:speicher">Gespeicherte Daten</a></div><h1>Verlauf</h1><p><input id="q" placeholder="Verlauf durchsuchen" size="30"> <button id="alle">Gesamten Verlauf loeschen</button> <span id="s" class="g"></span></p>
+<table id="t"></table>
+<script>
+var W=window.__win95,armed=false;
+function z(){var q=document.getElementById('q').value.toLowerCase(),l=W.verlauf(),h='<tr><th>Zeit</th><th>Titel</th><th>Adresse</th><th></th></tr>',n=0;
+for(var i=0;i<l.length;i++){var e=l[i];if(q&&(e.titel+' '+e.url).toLowerCase().indexOf(q)<0)continue;n++;
+h+='<tr><td class="g">'+e.zeit+'</td><td>'+esc(e.titel||'(ohne Titel)')+'</td><td><a href="'+esc(e.url)+'">'+esc(e.url)+'</a></td><td><button data-i="'+e.i+'">Loeschen</button></td></tr>';}
+document.getElementById('t').innerHTML=h;document.getElementById('s').textContent=n+' Eintraege';
+var b=document.getElementsByTagName('button');for(var k=0;k<b.length;k++){if(b[k].getAttribute('data-i')!==null)b[k].onclick=function(){W.verlaufLoeschen(+this.getAttribute('data-i'));z();};}}
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');}
+document.getElementById('q').oninput=z;
+document.getElementById('alle').onclick=function(){if(!armed){armed=true;this.textContent='Wirklich alles loeschen? Nochmal klicken';return;}W.verlaufLoeschen(-1);armed=false;this.textContent='Gesamten Verlauf loeschen';z();};
+z();
+</script>
+</body></html>

@@ -1,0 +1,28 @@
+# Textverarbeitung (TEXTVERARB.ELF) — Status
+
+Userspace-Programm, steht neben Notepad (reiner Text) und WordPad (kleine Briefe). Rechenkern: userlib/textkern.h (am PC getestet, mit Zufallstest ueber 20000 Bearbeitungen und vollstaendigem Rueckgaengig), Oberflaeche: userprog/textverarb.c.
+
+## Funktionen
+- Seitenansicht (A4-Verhaeltnis 640x905 px), automatischer Umbruch und Seitenumbruch, Bildlaufleiste.
+- Cursor, Markierung (Shift+Pfeile, Maus ziehen, Shift+Klick, Doppelklick = Wort, Strg+A), wortweise Bewegung (Strg+Pfeil), Bild hoch/runter.
+- Format nachtraeglich auf Markierung oder fuer den naechsten Text: Fett, Kursiv, Unterstrichen, Gross (16x24-Schrift).
+- Absatz: links, zentriert, rechts, Blocksatz, Aufzaehlung.
+- Rueckgaengig/Wiederholen (Tippen, Rueckschritt, Entf werden gebuendelt), Ausschneiden/Kopieren/Einfuegen, Suchen (ohne Gross/Klein), Weitersuchen, Ersetzen (alle Treffer in einem Schritt, ein Rueckgaengig).
+- Statusleiste: Seite, Woerter, Zeichen, Markierung, Dateiname.
+- Dateien: .DOK (eigenes Format: Kopf "W95DOK1", Laenge, Text, Formatbytes), Import .WPD (altes WordPad, Absatzausrichtung/Fett/Kursiv/Gross) und .TXT (UTF-8 ae/oe/ue/ss), Speichern als .TXT (reiner Text).
+- PDF-Export: Courier-Familie mit gleicher Zeichenbreite wie auf dem Bildschirm, Seitenaufteilung identisch zur Ansicht; Fett/Kursiv/Unterstreichen/Gross/Blocksatz/Aufzaehlung (Bild gegen pdftoppm geprueft).
+- Doppelklick auf .DOK im Explorer (in explorer_datei_oeffnen() + "Bekannt:"-Hinweis eingetragen).
+
+## Tasten (alle auch als Knopf, siehe UI_KONVENTION.md)
+Strg+ N Neu, O Oeffnen, S Speichern, W Speichern unter, P PDF, Z Rueck, Y Wieder, X/C/V, A Alles, F Suchen, G Weiter, H Ersetzen, B Fett, I Kursiv, U Unterstr., T Gross, L Links, E Mitte, R Rechts, J Block, M Liste, Pos1/Ende Dokumentanfang/-ende.
+Sonst: Pfeile, Pos1/Ende (Shift = markieren), Bild hoch/runter, Entf, Rueckschritt, Tab = 4 Leerzeichen, Esc hebt die Markierung auf.
+
+## Grenzen (ehrlich)
+- Nur ASCII (32-126): keine Umlaute im Dokument (die Systemschrift hat keine); Import aus .TXT wandelt ae/oe/ue/ss um.
+- Dicktengleiche Schrift in zwei Groessen (normal, gross); keine Farben, Tabellen, Bilder, Kopf-/Fusszeilen, Seitenraender einstellen oder Zoom.
+- Max. 300000 Zeichen; Layout wird bei jeder Aenderung komplett neu berechnet (bei sehr langen Dokumenten spuerbar langsamer, auf echter Hardware nicht gemessen).
+- Zwischenablage nur innerhalb des Programms (kein Austausch mit anderen Programmen).
+- Rueckgaengig-Speicher 4 MB je Richtung; ist er voll, geht der Verlauf verloren (Dokument bleibt korrekt).
+- Kein Drucken direkt; PDF exportieren und anderswo drucken. PDF: max. 1500 Seiten, Zeichensatz Courier.
+- Beim Speichern als .TXT geht die Formatierung verloren (Hinweis in der Statusleiste); .WPD-Import wird nur als neue .DOK gespeichert, das Original bleibt unveraendert.
+- Nur in QEMU getestet (Eingaben per Testcode), nicht auf echter Hardware.

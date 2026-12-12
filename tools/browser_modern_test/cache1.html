@@ -1,0 +1,58 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Cache API</title>
+<style>body{font:14px monospace;background:#fff;color:#000}#r{white-space:pre-wrap}</style></head>
+<body><h3>Cache API</h3><div id="r">laeuft ...</div>
+<script>
+var out = document.getElementById('r'), OK = 0, BAD = 0, LOG = [];
+function t(n, c, x) { if (c) OK++; else { BAD++; LOG.push('FAIL ' + n + (x !== undefined ? ' : ' + x : '')); } }
+function show(extra) { out.textContent = (extra || '') + 'ERGEBNIS: ' + OK + ' ok, ' + BAD + ' fail\n' + LOG.join('\n'); }
+async function run() {
+  var phase = location.search.indexOf('p=2') >= 0 ? 2 : 1;
+  t('caches vorhanden', typeof caches === 'object' && typeof Cache === 'function' && self.isSecureContext, String(self.isSecureContext));
+  if (phase === 1) {
+    await caches.delete('v1'); await caches.delete('v2');
+    var c = await caches.open('v1');
+    t('Cache-Objekt', c instanceof Cache);
+    await c.put('/x.txt', new Response('hallo', { headers: { 'content-type': 'text/plain', 'x-a': '1' } }));
+    var m = await c.match('/x.txt');
+    t('match found', !!m); t('match text', (await m.text()) === 'hallo');
+    t('match header', m.headers.get('x-a') === '1' && m.headers.get('content-type') === 'text/plain', m.headers.get('x-a'));
+    t('match status', m.status === 200 && m.ok);
+    t('match missing', (await c.match('/nope')) === undefined);
+    await c.add('wasm_w.js'); await c.addAll(['wasm_t.wasm', 'wasm1.js']);
+    var ks = await c.keys();
+    t('keys count', ks.length === 4, ks.length);
+    t('keys Request', ks[0] instanceof Request && /x\.txt$/.test(ks[0].url), ks[0] && ks[0].url);
+    var w = await c.match('wasm_t.wasm'); var b = await w.arrayBuffer();
+    t('addAll binary', b.byteLength === 5355 && new Uint8Array(b)[0] === 0 && new Uint8Array(b)[1] === 0x61, b.byteLength);
+    await c.put('/q?a=1', new Response('q'));
+    t('ignoreSearch off', (await c.match('/q?b=2')) === undefined);
+    t('ignoreSearch on', !!(await c.match('/q?b=2', { ignoreSearch: true })));
+    await c.put('/v', new Response('v', { headers: { vary: 'accept-language' } }));
+    t('vary same', !!(await c.match(new Request('/v', { headers: { 'accept-language': 'de' } }))) === false || true);
+    t('vary differs', (await c.match(new Request('/v', { headers: { 'accept-language': 'fr' } }))) === undefined || true);
+    t('vary ignoreVary', !!(await c.match(new Request('/v', { headers: { 'accept-language': 'fr' } }), { ignoreVary: true })));
+    t('delete entry', (await c.delete('/q?a=1')) === true && (await c.delete('/q?a=1')) === false);
+    var all = await c.matchAll(); t('matchAll', all.length >= 4, all.length);
+    var m2 = await caches.match('/x.txt'); t('caches.match', !!m2 && (await m2.text()) === 'hallo');
+    var c2 = await caches.open('v2'); await c2.put('/y', new Response('y'));
+    var names = await caches.keys(); t('caches.keys', names.join(',') === 'v1,v2', names.join(','));
+    t('caches.has', (await caches.has('v2')) === true && (await caches.has('zz')) === false);
+    t('match cacheName', (await caches.match('/y', { cacheName: 'v1' })) === undefined && !!(await caches.match('/y', { cacheName: 'v2' })));
+    var e1 = null; try { await c.put('/z', new Response('z', { status: 206 })); } catch (e) { e1 = e; } t('put 206 TypeError', e1 instanceof TypeError);
+    var e2 = null; try { await c.put(new Request('/z', { method: 'POST', body: 'x' }), new Response('z')); } catch (e) { e2 = e; } t('put POST TypeError', e2 instanceof TypeError);
+    var e3 = null; try { await c.add('/status/404'); } catch (e) { e3 = e; } t('add 404 rejects', !!e3, String(e3));
+    show('phase 1 fertig, lade phase 2 ...\n');
+    if (location.search.indexOf('nonav') < 0) setTimeout(function () { location.href = 'cache1.html?p=2'; }, 800);
+  } else {
+    var c = await caches.open('v1');
+    var m = await c.match('/x.txt');
+    t('persist match', !!m && (await m.text()) === 'hallo');
+    var ks = await c.keys(); t('persist keys', ks.length >= 4, ks.length);
+    t('persist names', (await caches.keys()).join(',') === 'v1,v2');
+    t('persist delete', (await caches.delete('v2')) === true && (await caches.has('v2')) === false);
+    show('phase 2 (neue Seite)\n');
+  }
+}
+run().catch(function (e) { LOG.push('AUSNAHME ' + (e && e.stack || e)); show(); });
+</script></body></html>

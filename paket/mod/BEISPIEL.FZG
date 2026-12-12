@@ -1,0 +1,20 @@
+# Beispiel-Fahrzeug fuer Fahrzeug 3D - wird beim Start automatisch geladen.
+# Aenderungen hier gehen beim Aktualisieren des Programms verloren: eigene Fahrzeuge besser
+# in den Datenordner legen (siehe LIESMICH.TXT).
+Name=Buggy
+Laenge=0.92
+Hoehe=0.95
+Breite=1.12
+Masse=620
+Moment=720
+Allrad=1
+Radradius=0.40
+Bodenhoehe=0.50
+Feder=52000
+Daempfung=3600
+Bremse=900
+Spitze=118
+Steife=0.85
+Farbe=E07818
+Oberkante=0.80,1.10,1.30,0.95,0.80
+Fenster=-1,-1,-1

@@ -1,0 +1,15 @@
+<!doctype html><html><body><canvas id="a" width="64" height="64"></canvas><script>
+const gl = document.getElementById('a').getContext('webgl'); let n=0;
+const e = (s) => { const v = gl.getError(); if (v) console.log('ERR', s, v); };
+e('start');
+const o = gl.createShader(gl.VERTEX_SHADER); e('createShader');
+gl.shaderSource(o, 'attribute vec2 pos; void main(){ gl_Position = vec4(pos,0.0,1.0);}'); e('source');
+gl.compileShader(o); e('compile'); console.log(gl.getShaderParameter(o, gl.COMPILE_STATUS)); e('param');
+const f = gl.createShader(gl.FRAGMENT_SHADER); gl.shaderSource(f,'precision mediump float; void main(){gl_FragColor=vec4(1.0);}'); gl.compileShader(f); e('f');
+const p = gl.createProgram(); gl.attachShader(p,o); gl.attachShader(p,f); e('attach'); gl.linkProgram(p); e('link'); console.log(gl.getProgramParameter(p, gl.LINK_STATUS)); e('lp');
+gl.useProgram(p); e('use');
+const b = gl.createBuffer(); e('cb'); gl.bindBuffer(gl.ARRAY_BUFFER, b); e('bind');
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0,0,1,0,0,1]), gl.STATIC_DRAW); e('bd');
+const l = gl.getAttribLocation(p,'pos'); e('gal'); gl.enableVertexAttribArray(l); e('en'); gl.vertexAttribPointer(l,2,gl.FLOAT,false,0,0); e('vap');
+gl.clearColor(0,0,0,1); e('cc'); gl.clear(gl.COLOR_BUFFER_BIT); e('clear'); gl.drawArrays(gl.TRIANGLES,0,3); e('draw');
+</script></body></html>

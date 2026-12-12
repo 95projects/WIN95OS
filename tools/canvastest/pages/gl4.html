@@ -1,0 +1,10 @@
+<!doctype html><html><body style="margin:0"><canvas id="g" width="40" height="40"></canvas><canvas id="d" width="80" height="40"></canvas><script>
+const g = document.getElementById('g'), gl = g.getContext('webgl');
+gl.clearColor(0, 1, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+console.log('2d nach gl:', g.getContext('2d'));
+const c = document.getElementById('d').getContext('2d'); c.fillStyle = '#00f'; c.fillRect(0, 0, 80, 40); c.drawImage(g, 20, 0);
+const p = c.getImageData(40, 20, 1, 1).data; console.log('drawImage(gl)', p[0], p[1], p[2], p[3]);
+console.log('dataURL', g.toDataURL().slice(0, 30));
+g.width = 60; console.log('resize', gl.drawingBufferWidth, gl.drawingBufferHeight);
+gl.clearColor(1, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+</script></body></html>

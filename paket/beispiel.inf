@@ -1,0 +1,10 @@
+# Beispielpaket mit zwei Programmen und einer Dateiendung (zum Ausprobieren der Installation)
+Name=Beispielpaket
+Version=0.1
+Hersteller=Win95OS
+Beschreibung=Zwei Beispielprogramme, .HLO-Dateien oeffnen Hello
+Programm=HELLO.ELF|Hello
+Programm=WIDGETTEST.ELF|Widgettest
+Endung=.HLO|HELLO.ELF
+Rechte=Keine
+Daten=Ja

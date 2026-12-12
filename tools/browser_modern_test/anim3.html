@@ -1,0 +1,22 @@
+<!doctype html><html><head><meta charset="utf-8"><title>WA</title>
+<style>
+body { margin: 8px; font: 13px sans-serif; }
+.k { width: 60px; height: 30px; margin: 8px; background: #3a7; color: #fff; }
+#log { font: 11px monospace; white-space: pre; }
+</style></head><body>
+<div class="k" id="a">gleiten</div><div class="k" id="b">faerben</div><div class="k" id="c">abbrechen</div><div class="k" id="d">pause</div>
+<div id="log"></div>
+<script>
+var L = document.getElementById('log'); function p(t) { L.textContent += t + '\n'; }
+p('animate: ' + (typeof document.getElementById('a').animate));
+var a = document.getElementById('a').animate([{ transform: 'translateX(0px)' }, { transform: 'translateX(150px)' }], { duration: 1200, iterations: 2, direction: 'alternate', fill: 'forwards', easing: 'ease-in-out' });
+a.finished.then(function () { p('a finished state=' + a.playState); });
+a.onfinish = function () { p('a onfinish'); };
+var b = document.getElementById('b').animate({ backgroundColor: ['#3a7', '#c33', '#33c'], width: ['60px', '160px', '60px'] }, 1500);
+b.finished.then(function () { p('b finished'); });
+var c = document.getElementById('c').animate([{ opacity: 1 }, { opacity: 0.1 }], { duration: 3000, fill: 'forwards' });
+setTimeout(function () { c.cancel(); p('c cancel -> ' + c.playState); }, 800);
+var d = document.getElementById('d').animate([{ marginLeft: '0px' }, { marginLeft: '200px' }], { duration: 2000 });
+setTimeout(function () { d.pause(); p('d pause -> ' + d.playState); }, 700);
+setTimeout(function () { d.play(); p('d play -> ' + d.playState); }, 2000);
+</script></body></html>

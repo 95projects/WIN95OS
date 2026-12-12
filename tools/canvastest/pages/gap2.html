@@ -1,0 +1,49 @@
+<html><body><input id=i value="hallo welt"><script>
+function eq(n,a,b){console.log((JSON.stringify(a)===JSON.stringify(b)?'ok  ':'FAIL')+' '+n+' '+JSON.stringify(a));}
+var log=[];
+window.addEventListener('popstate',e=>log.push('pop:'+JSON.stringify(e.state)));
+window.addEventListener('hashchange',e=>log.push('hash:'+e.newURL.split('#')[1]));
+navigation.addEventListener('currententrychange',e=>log.push('cec:'+e.navigationType));
+navigation.addEventListener('navigate',e=>log.push('nav:'+e.navigationType+(e.canIntercept?'+':'-')));
+(async()=>{
+ // Clipboard
+ try{await navigator.clipboard.writeText('x');eq('clip-ohne-aktion',1,0);}catch(e){eq('clip-ohne-aktion',e.name,'NotAllowedError');}
+ __fire(document.body,'click',0);
+ await navigator.clipboard.writeText('Hallo');
+ eq('readText',await navigator.clipboard.readText(),'Hallo');
+ await navigator.clipboard.write([new ClipboardItem({'text/plain':new Blob(['Blob-Text'],{type:'text/plain'})})]);
+ var it=await navigator.clipboard.read(); eq('read',[it.length,it[0].types,await (await it[0].getType('text/plain')).text()],[1,['text/plain'],'Blob-Text']);
+ eq('supports',[ClipboardItem.supports('text/plain'),ClipboardItem.supports('image/png')],[true,false]);
+ var inp=document.getElementById('i'); inp.focus(); inp.setSelectionRange(0,5);
+ eq('execCopy',document.execCommand('copy'),true); eq('readCopy',await navigator.clipboard.readText(),'hallo');
+ document.addEventListener('copy',e=>{e.clipboardData.setData('text/plain','eigen');e.preventDefault();});
+ document.execCommand('copy'); eq('copyEvent',await navigator.clipboard.readText(),'eigen');
+ // History
+ eq('len0',history.length,1);
+ history.pushState({a:1},'', '/seite2'); history.pushState({a:2},'','/seite3?x=1');
+ eq('push',[history.length,location.pathname,history.state],[3,'/seite3',{a:2}]);
+ history.back(); await new Promise(r=>setTimeout(r,10));
+ eq('back',[location.pathname,history.state,navigation.currentEntry.index,navigation.canGoForward],['/seite2',{a:1},1,true]);
+ history.forward(); await new Promise(r=>setTimeout(r,10)); eq('fwd',location.pathname,'/seite3');
+ history.go(-2); await new Promise(r=>setTimeout(r,10)); eq('go-2',[history.state,location.pathname===new URL(navigation.entries()[0].url).pathname],[null,true]);
+ history.replaceState({r:1},''); eq('replace',history.state,{r:1});
+ location.hash='#abc'; await new Promise(r=>setTimeout(r,10)); eq('hash',[location.hash,history.length],['#abc',2]);
+ eq('log',log.filter(x=>x.startsWith('pop')||x.startsWith('hash')),['pop:{"a":1}','pop:{"a":2}','pop:null','hash:abc']);
+ try{history.pushState(0,'','https://evil.example/x');eq('xorigin',1,0);}catch(e){eq('xorigin',e.name,'SecurityError');}
+ // Navigation API abfangen
+ var ran=0;
+ navigation.addEventListener('navigate',e=>{ if(e.destination.url.endsWith('/spa')) e.intercept({handler:async()=>{await 0;ran++;}}); });
+ var okn=0; navigation.addEventListener('navigatesuccess',()=>okn++);
+ var r=navigation.navigate('/spa',{state:{s:1}}); await r.finished;
+ eq('intercept',[location.pathname,ran,okn,navigation.currentEntry.getState(),navigation.transition],['/spa',1,1,{s:1},null]);
+ await navigation.back().finished; eq('navback',navigation.canGoForward,true);
+ var ab=navigation.addEventListener('navigate',e=>{if(e.destination.url.endsWith('/nein'))e.preventDefault();});
+ try{await navigation.navigate('/nein').finished;eq('abort',1,0);}catch(e){eq('abort',e.name,'AbortError');}
+ // Trusted Types
+ var p=trustedTypes.createPolicy('x',{createHTML:s=>s.replace(/</g,'&lt;')});
+ var h=p.createHTML('<b>'); eq('tt',[String(h),trustedTypes.isHTML(h),h instanceof TrustedHTML,trustedTypes.getPropertyType('div','innerHTML'),trustedTypes.getAttributeType('a','onclick')],['&lt;b>',true,true,'TrustedHTML','TrustedScript']);
+ try{p.createScript('1');eq('ttno',1,0);}catch(e){eq('ttno',e.name,'TypeError');}
+ eq('ua',[navigator.userActivation.isActive,typeof navigator.userActivation.hasBeenActive],[true,'boolean']);
+ console.log('DONE');
+})().catch(e=>console.log('EXC '+e+' '+e.stack));
+</script></body></html>

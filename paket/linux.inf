@@ -1,0 +1,13 @@
+# Paketbeschreibung "Linux-Schicht" (Format: kernel/paketfmt.h)
+# Startet die Linux-Welt (gemeinsame Wurzel \LINUX mit Abbild \LINUX.000 ...) und installiert .deb-Pakete hinein.
+Name=Linux-Schicht
+Version=1.0
+Hersteller=Win95OS
+Beschreibung=Linux-Terminal und .deb-Pakete installieren (Linux-Programme laufen nativ, Systemaufrufe werden uebersetzt)
+Laufzeit=Linux
+Wurzel=Gemeinsam
+Programm=lsh.elf|Linux-Terminal
+Programm=debinst.elf|Linux-Paket (.deb) installieren
+Endung=.DEB|debinst.elf
+Rechte=Dateien, Netzwerk
+Daten=Ja

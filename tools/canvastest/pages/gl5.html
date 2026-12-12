@@ -1,0 +1,94 @@
+<!doctype html><html><body><canvas id="a" width="16" height="16"></canvas><script>
+let fehl = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c ? '' : '  ' + x)); if (!c) fehl++; };
+const gl = document.getElementById('a').getContext('webgl2');
+ok('webgl2 ctx', !!gl && gl instanceof WebGL2RenderingContext, '');
+ok('version', gl.getParameter(gl.VERSION).indexOf('WebGL 2.0') === 0, gl.getParameter(gl.VERSION));
+ok('v1 nicht auf webgl2-Canvas', document.getElementById('a').getContext('webgl') === null, '');
+const mk = (vs, fs, tf, tfm) => {
+  const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) console.log('SHADER: ' + gl.getShaderInfoLog(o)); gl.attachShader(p, o); }
+  if (tf) gl.transformFeedbackVaryings(p, tf, tfm || gl.INTERLEAVED_ATTRIBS);
+  gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) console.log('LINK: ' + gl.getProgramInfoLog(p)); return p;
+};
+const px = (x, y, w = 1, h = 1) => { const d = new Uint8Array(4 * w * h); gl.readPixels(x, y, w, h, gl.RGBA, gl.UNSIGNED_BYTE, d); return Array.from(d); };
+const near = (a, b, t = 2) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= t);
+const quad = () => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW); return b; };
+const VSQ = '#version 300 es\nlayout(location=0) in vec2 p; out vec2 uv; void main(){ uv = p*0.5+0.5; gl_Position = vec4(p,0.0,1.0); }';
+const vao = gl.createVertexArray(); gl.bindVertexArray(vao); quad(); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+gl.viewport(0, 0, 16, 16);
+const full = () => gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+/* 1: einfache ES-3.00-Farbe */
+{ const p = mk(VSQ, '#version 300 es\nprecision mediump float; in vec2 uv; out vec4 c; void main(){ c = vec4(uv, 0.5, 1.0); }'); gl.useProgram(p); full();
+  ok('es300 farbe', near(px(8, 8), [136, 136, 128, 255], 10), px(8, 8)); ok('kein fehler', gl.getError() === 0, gl.getError()); }
+/* 2: Uniform-Block */
+{ const p = mk(VSQ, '#version 300 es\nprecision mediump float; uniform Farbe { vec4 a; vec4 b; }; in vec2 uv; out vec4 c; void main(){ c = a + b; }'); gl.useProgram(p);
+  const bi = gl.getUniformBlockIndex(p, 'Farbe'); ok('block index', bi === 0, bi);
+  ok('block size', gl.getActiveUniformBlockParameter(p, bi, gl.UNIFORM_BLOCK_DATA_SIZE) === 32, gl.getActiveUniformBlockParameter(p, bi, gl.UNIFORM_BLOCK_DATA_SIZE));
+  const ub = gl.createBuffer(); gl.bindBuffer(gl.UNIFORM_BUFFER, ub); gl.bufferData(gl.UNIFORM_BUFFER, new Float32Array([0.2, 0.0, 0.0, 0.5, 0.0, 0.4, 0.0, 0.5]), gl.DYNAMIC_DRAW);
+  gl.uniformBlockBinding(p, bi, 3); gl.bindBufferBase(gl.UNIFORM_BUFFER, 3, ub); full();
+  ok('ubo wirkt', near(px(8, 8), [51, 102, 0, 255], 3), px(8, 8)); }
+/* 3: Instanzierung + gl_VertexID/gl_InstanceID + flat */
+{ const p = mk('#version 300 es\nflat out int id; void main(){ float x = -0.75 + 0.5*float(gl_InstanceID); vec2 o = vec2(float(gl_VertexID & 1), float((gl_VertexID>>1)&1)); id = gl_InstanceID; gl_Position = vec4(x + o.x*0.4 - 0.2, o.y*1.8-0.9, 0.0, 1.0); }',
+    '#version 300 es\nprecision mediump float; flat in int id; out vec4 c; void main(){ c = vec4(float(id==0), float(id==1), float(id==2), 1.0); }'); gl.useProgram(p);
+  gl.bindVertexArray(null); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 3);
+  ok('inst 0', near(px(2, 8), [255, 0, 0, 255]), px(2, 8)); ok('inst 1', near(px(6, 8), [0, 255, 0, 255]), px(6, 8)); ok('inst 2', near(px(10, 8), [0, 0, 255, 255]), px(10, 8)); gl.bindVertexArray(vao); }
+/* 4: Textur 3D + 2DArray + texelFetch + R8 */
+{ const t3 = gl.createTexture(); gl.bindTexture(gl.TEXTURE_3D, t3); gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, 2, 2, 2, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255]));
+  gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  const p = mk(VSQ, '#version 300 es\nprecision mediump float; precision mediump sampler3D; uniform sampler3D t; uniform float z; in vec2 uv; out vec4 c; void main(){ c = texture(t, vec3(uv, z)); }'); gl.useProgram(p);
+  gl.uniform1i(gl.getUniformLocation(p, 't'), 0); gl.uniform1f(gl.getUniformLocation(p, 'z'), 0.25); full(); ok('3d slice 0', near(px(8, 8), [255, 0, 0, 255]), px(8, 8));
+  gl.uniform1f(gl.getUniformLocation(p, 'z'), 0.75); full(); ok('3d slice 1', near(px(8, 8), [0, 0, 255, 255]), px(8, 8));
+  const ta = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D_ARRAY, ta); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, 1, 1, 3);
+  gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 1, 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 200, 0, 255]));
+  console.log('err storage', gl.getError()); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  const p2 = mk(VSQ, '#version 300 es\nprecision mediump float; precision mediump sampler2DArray; uniform sampler2DArray t; in vec2 uv; out vec4 c; void main(){ c = texelFetch(t, ivec3(0,0,1), 0); }'); gl.useProgram(p2); full();
+  ok('2darray texelfetch', near(px(8, 8), [0, 200, 0, 255]), px(8, 8)); ok('immutable', gl.getTexParameter(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_IMMUTABLE_FORMAT) === true, '');
+  gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA8, 1, 1, 3, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); ok('texImage3D auf immutable -> Fehler', gl.getError() === gl.INVALID_OPERATION, ''); }
+/* 5: MRT + drawBuffers + Integer-Textur + Float-Farbpuffer */
+{ gl.getExtension('EXT_color_buffer_float');
+  const mkt = (ifmt, w = 4, h = 4) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, ifmt, w, h); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST); return t; };
+  const t0 = mkt(gl.RGBA8), t1 = mkt(gl.RGBA32F), t2 = mkt(gl.R32UI);
+  const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t0, 0); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, t1, 0); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT2, gl.TEXTURE_2D, t2, 0);
+  ok('fb komplett', gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE, gl.checkFramebufferStatus(gl.FRAMEBUFFER).toString(16));
+  gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.COLOR_ATTACHMENT2]); gl.viewport(0, 0, 4, 4);
+  const p = mk(VSQ, '#version 300 es\nprecision highp float; layout(location=0) out vec4 a; layout(location=1) out vec4 b; layout(location=2) out uvec4 c; in vec2 uv; void main(){ a = vec4(1.0,0.5,0.0,1.0); b = vec4(2.5,-1.0,100.0,0.25); c = uvec4(4000000000u,0u,0u,1u); }'); gl.useProgram(p); full();
+  gl.readBuffer(gl.COLOR_ATTACHMENT1); const f = new Float32Array(4); gl.readPixels(1, 1, 1, 1, gl.RGBA, gl.FLOAT, f); ok('float-MRT', f[0] === 2.5 && f[1] === -1 && f[2] === 100 && f[3] === 0.25, Array.from(f));
+  gl.readBuffer(gl.COLOR_ATTACHMENT2); const u = new Uint32Array(4); gl.readPixels(1, 1, 1, 1, gl.RED_INTEGER, gl.UNSIGNED_INT, u); ok('uint-MRT', u[0] === 4000000000, u[0]);
+  gl.readBuffer(gl.COLOR_ATTACHMENT0); ok('rgba8-MRT', near(px(1, 1), [255, 128, 0, 255]), px(1, 1));
+  ok('getFramebufferAttachmentParameter', gl.getFramebufferAttachmentParameter(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.FRAMEBUFFER_ATTACHMENT_OBJECT_NAME) === t1, '');
+  ok('component type float', gl.getFramebufferAttachmentParameter(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE) === gl.FLOAT, '');
+  gl.clearBufferfv(gl.COLOR, 1, [0.5, 0.25, 0.125, 1]); gl.readBuffer(gl.COLOR_ATTACHMENT1); gl.readPixels(2, 2, 1, 1, gl.RGBA, gl.FLOAT, f); ok('clearBufferfv', f[0] === 0.5 && f[1] === 0.25 && f[2] === 0.125, Array.from(f));
+  gl.clearBufferuiv(gl.COLOR, 2, [7, 0, 0, 1]); gl.readBuffer(gl.COLOR_ATTACHMENT2); gl.readPixels(0, 0, 1, 1, gl.RED_INTEGER, gl.UNSIGNED_INT, u); ok('clearBufferuiv', u[0] === 7, u[0]);
+  /* blit mit Skalierung: fb0 (RGBA8 4x4) -> Standard-FB */
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null); gl.readBuffer(gl.COLOR_ATTACHMENT0); gl.viewport(0, 0, 16, 16);
+  gl.blitFramebuffer(0, 0, 4, 4, 0, 0, 16, 16, gl.COLOR_BUFFER_BIT, gl.NEAREST); gl.bindFramebuffer(gl.FRAMEBUFFER, null); ok('blit skaliert', near(px(10, 10), [255, 128, 0, 255]), px(10, 10)); gl.drawBuffers([gl.BACK]); }
+/* 6: Transform Feedback */
+{ const p = mk('#version 300 es\nlayout(location=0) in vec2 p; out vec2 o1; out float o2; void main(){ o1 = p*2.0; o2 = p.x + p.y; gl_Position = vec4(p,0.0,1.0); }', '#version 300 es\nprecision mediump float; out vec4 c; void main(){ c = vec4(1.0); }', ['o1', 'o2']);
+  gl.useProgram(p); const tb = gl.createBuffer(); gl.bindBuffer(gl.TRANSFORM_FEEDBACK_BUFFER, tb); gl.bufferData(gl.TRANSFORM_FEEDBACK_BUFFER, 3 * 3 * 4 * 2, gl.STATIC_READ);
+  const tf = gl.createTransformFeedback(); gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, tf); gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, tb);
+  const q = gl.createQuery(); gl.beginQuery(gl.TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN, q);
+  gl.enable(gl.RASTERIZER_DISCARD); gl.beginTransformFeedback(gl.TRIANGLES); full(); gl.endTransformFeedback(); gl.disable(gl.RASTERIZER_DISCARD); gl.endQuery(gl.TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN);
+  gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, null);
+  const o = new Float32Array(18); gl.bindBuffer(gl.ARRAY_BUFFER, tb); gl.getBufferSubData(gl.ARRAY_BUFFER, 0, o); gl.bindBuffer(gl.ARRAY_BUFFER, null);
+  ok('tf daten', o[0] === -2 && o[1] === -2 && o[2] === -2 && o[3] === 2 && o[4] === -2 && o[5] === 0, Array.from(o).slice(0, 6));
+  ok('tf prims', gl.getQueryParameter(q, gl.QUERY_RESULT) === 2, gl.getQueryParameter(q, gl.QUERY_RESULT)); ok('tf varying info', gl.getTransformFeedbackVarying(p, 1).name === 'o2', '');
+  gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, null); }
+/* 7: Sampler-Objekt, textureLod, implizite Ableitung (Mip) */
+{ const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); const d = new Uint8Array(4 * 4 * 4); for (let i = 0; i < 16; i++) { const v = ((i & 1) ^ ((i >> 2) & 1)) * 255; d.set([v, v, v, 255], i * 4); }
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 4, 4, 0, gl.RGBA, gl.UNSIGNED_BYTE, d); gl.generateMipmap(gl.TEXTURE_2D);
+  const p = mk(VSQ, '#version 300 es\nprecision mediump float; uniform sampler2D t; uniform float l; in vec2 uv; out vec4 c; void main(){ c = textureLod(t, uv, l); }'); gl.useProgram(p); gl.uniform1i(gl.getUniformLocation(p, 't'), 0);
+  const s = gl.createSampler(); gl.samplerParameteri(s, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_NEAREST); gl.samplerParameteri(s, gl.TEXTURE_MAG_FILTER, gl.NEAREST); gl.bindSampler(0, s);
+  gl.uniform1f(gl.getUniformLocation(p, 'l'), 2); full(); ok('textureLod mip2 grau', near(px(3, 3), [128, 128, 128, 255], 3), px(3, 3));
+  gl.uniform1f(gl.getUniformLocation(p, 'l'), 0); full(); ok('textureLod mip0 schach', px(2, 2)[0] !== px(6, 2)[0] || px(2, 2)[0] !== px(2, 6)[0], px(2, 2));
+  ok('sampler param', gl.getSamplerParameter(s, gl.TEXTURE_MIN_FILTER) === gl.NEAREST_MIPMAP_NEAREST, ''); gl.bindSampler(0, null); gl.deleteSampler(s); }
+/* 8: Sync, Fehler, getUniform, transpose, Parameter */
+{ const sy = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); ok('sync', gl.clientWaitSync(sy, 0, 0) === gl.ALREADY_SIGNALED && gl.getSyncParameter(sy, gl.SYNC_STATUS) === gl.SIGNALED, ''); gl.deleteSync(sy);
+  const p = mk(VSQ, '#version 300 es\nprecision mediump float; uniform mat3 m; uniform uvec2 u; uniform bool b; in vec2 uv; out vec4 c; void main(){ c = vec4(m[0][0] + float(u.x) + float(b)); }'); gl.useProgram(p);
+  gl.getError(); gl.uniformMatrix3fv(gl.getUniformLocation(p, 'm'), true, new Float32Array(9)); ok('transpose=true -> INVALID_VALUE', gl.getError() === gl.INVALID_VALUE, '');
+  gl.uniform2ui(gl.getUniformLocation(p, 'u'), 5, 6); const u = gl.getUniform(p, gl.getUniformLocation(p, 'u')); ok('getUniform uvec2', u instanceof Uint32Array && u[0] === 5 && u[1] === 6, u);
+  gl.uniform1i(gl.getUniformLocation(p, 'b'), 1); ok('getUniform bool', gl.getUniform(p, gl.getUniformLocation(p, 'b')) === true, '');
+  ok('MAX_DRAW_BUFFERS', gl.getParameter(gl.MAX_DRAW_BUFFERS) === 4, ''); ok('MAX_3D_TEXTURE_SIZE', gl.getParameter(gl.MAX_3D_TEXTURE_SIZE) === 256, '');
+  ok('internalformat samples', gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA8, gl.SAMPLES).length > 0, '');
+  ok('extensions', gl.getExtension('EXT_color_buffer_float') !== null && gl.getExtension('OES_vertex_array_object') === null, ''); ok('kein fehler am Ende', gl.getError() === 0, gl.getError()); }
+console.log('FEHLER GESAMT: ' + fehl);
+</script></body></html>

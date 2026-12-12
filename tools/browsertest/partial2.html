@@ -1,0 +1,31 @@
+<!doctype html><html><head><meta name=viewport content="width=device-width"><style>
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.4 Arial,sans-serif;color:#222}
+.top{position:fixed;top:0;left:0;right:0;height:48px;background:#111;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 16px;z-index:10}
+.top .logo{font-weight:bold;font-size:18px}
+main{padding-top:64px;max-width:960px;margin:0 auto}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.tile{height:100px;border-radius:8px;color:#fff;padding:10px;font-weight:bold}
+.t1{background:#e11d48}.t2{background:radial-gradient(circle at 30% 30%,#fde68a,#f59e0b);color:#000}.t3{background:#0ea5e9;opacity:.5}
+.fl{float:left;width:120px;height:80px;background:#34d399;margin:0 12px 8px 0;border:3px dashed #065f46}
+p{margin:12px 0}
+.rel{position:relative;height:120px;background:#eee;margin:16px 0;overflow:hidden}
+.abs{position:absolute;right:-20px;top:-20px;width:100px;height:100px;border-radius:50%;background:#6366f1}
+.abs2{position:absolute;left:20px;bottom:10px;background:#fff;padding:6px 10px;border:1px solid #999;box-shadow:2px 2px 0 #999}
+.bs div{height:30px;margin:6px 0;border-width:4px;border-color:#2563eb #dc2626 #16a34a #ca8a04;border-style:solid}
+.dbl{border:6px double #333!important}.gr{border:6px groove #999!important}.in{border:4px inset #888!important}
+.inl{background:#fef08a;padding:2px 6px;border-radius:4px}
+.clear{clear:both}
+</style></head><body>
+<div class="top"><span class="logo">Brand</span><span>Menü &middot; Suche</span></div>
+<main>
+<div class="grid"><div class="tile t1">Rot</div><div class="tile t2">Verlauf</div><div class="tile t3">Halbdurchsichtig</div></div>
+<div class="fl"></div>
+<p>Text neben einem Float. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. <span class="inl">Inline mit Hintergrund</span> und weiter im Text.</p>
+<div class="clear"></div>
+<div class="rel"><div class="abs"></div><div class="abs2">Absolut</div></div>
+<div class="bs"><div></div><div class="dbl"></div><div class="gr"></div><div class="in"></div></div>
+<p style="text-align:center">Zentriert <a href="#" style="color:#c00">Link</a></p>
+<p style="text-align:justify">Blocksatz Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit.</p>
+</main></body></html>
+<style>@keyframes dr{from{transform:rotate(0)}to{transform:rotate(360deg)}}.sp{position:absolute;right:20px;top:20px;width:40px;height:40px;background:#c33;border-radius:8px;animation:dr 2s linear infinite}</style><div class="sp"></div>

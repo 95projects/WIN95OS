@@ -1,0 +1,42 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Shadow</title>
+<style>
+body { margin: 8px; font: 13px sans-serif; }
+p { color: #00c; }
+my-card { margin: 6px; }
+my-card h2 { background: #fe9; }
+#log { font: 11px monospace; white-space: pre; margin-top: 6px; }
+</style></head><body>
+<my-card title="Karte A"><h2 slot="kopf">Kopf (Licht-DOM)</h2><p>Licht-Absatz im Standard-Slot (blau, global)</p></my-card>
+<div id="dsdhost"><template shadowrootmode="open"><b style="color:#080">Deklarativer Schatten-DOM</b><slot></slot></template>Slot-Inhalt</div>
+<div id="log"></div>
+<script>
+var L = document.getElementById('log'); function p(t) { L.textContent += t + '\n'; }
+class MyCard extends HTMLElement {
+  static get observedAttributes() { return ['title']; }
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' });
+    this.shadowRoot.innerHTML = '<style>:host { display: block; border: 2px solid #a00; padding: 6px; background: #eef; } :host([hot]) { background: #fdd; } ::slotted(h2) { color: #c00; margin: 0; } p { color: #080; } .t { font-weight: bold; }</style><div class="t"></div><slot name="kopf"></slot><p>Schatten-Absatz (gruen)</p><slot></slot>';
+    this.shadowRoot.addEventListener('click', function (e) { p('im Schatten: target=' + e.target.tagName); });
+    p('constructor ' + this.localName);
+  }
+  attributeChangedCallback(n, a, b) { p('attr ' + n + ': ' + a + ' -> ' + b); this.shadowRoot.querySelector('.t').textContent = b; }
+  connectedCallback() { p('connected ' + this.isConnected); }
+  disconnectedCallback() { p('disconnected'); }
+}
+customElements.define('my-card', MyCard);
+p('defined: ' + (customElements.get('my-card') === MyCard));
+var a = document.querySelector('my-card');
+p('upgraded: ' + (a instanceof MyCard) + ' shadowRoot: ' + !!a.shadowRoot);
+document.addEventListener('click', function (e) { p('Dokument-Klick: target=' + e.target.tagName + ' pfad=' + e.composedPath().length); });
+a.shadowRoot.querySelector('p').dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }));
+var b = document.createElement('my-card'); b.setAttribute('title', 'Karte B'); b.setAttribute('hot', '');
+b.innerHTML = '<span>Eingefuegt per Skript</span>';
+document.body.insertBefore(b, document.getElementById('log'));
+var slot = a.shadowRoot.querySelector('slot:not([name])');
+p('assignedNodes: ' + slot.assignedNodes().length + ' assignedSlot: ' + (a.querySelector('p').assignedSlot === slot));
+slot.addEventListener('slotchange', function () { p('slotchange'); });
+a.appendChild(document.createTextNode(' + Text'));
+a.setAttribute('title', 'Karte A neu');
+setTimeout(function () { p('dsd: ' + !!document.getElementById('dsdhost').shadowRoot); b.remove(); }, 400);
+</script></body></html>

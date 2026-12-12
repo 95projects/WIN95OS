@@ -1,0 +1,6 @@
+<html><body><h1>innerHTML-Test</h1><div id="a"></div><p id="erg">?</p>
+<script>
+var a=document.getElementById('a');
+for(var i=0;i<400;i++){ var d=document.createElement('div'); a.appendChild(d); d.innerHTML='<b>Zeile '+i+'</b>'; }
+document.getElementById('erg').innerHTML='fertig: '+a.childNodes.length+' Zeilen';
+</script></body></html>

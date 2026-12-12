@@ -1,0 +1,12 @@
+<!doctype html><html><body style="margin:0;background:#fff">
+<canvas id="c" width="200" height="150" style="display:block"></canvas>
+<script>
+const c = document.getElementById('c'); const x = c.getContext('2d');
+x.fillStyle = '#3366cc'; x.fillRect(10, 10, 80, 50);
+x.fillStyle = 'rgba(255,0,0,0.5)'; x.fillRect(50, 30, 80, 60);
+const g = x.createLinearGradient(0, 100, 200, 100); g.addColorStop(0, '#ff0'); g.addColorStop(1, '#0a0');
+x.fillStyle = g; x.fillRect(10, 100, 180, 30);
+x.beginPath(); x.arc(150, 50, 30, 0, Math.PI * 2); x.strokeStyle = '#000'; x.lineWidth = 4; x.stroke();
+x.save(); x.translate(100, 75); x.rotate(0.5); x.fillStyle = '#fff'; x.fillRect(-5, -5, 10, 10); x.restore();
+console.log('ok', c.width, c.height, x.fillStyle, typeof c.toDataURL());
+</script></body></html>

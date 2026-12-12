@@ -1,0 +1,14 @@
+Firmware MediaTek MT7922 (WLAN und Bluetooth), im Kernel eingebunden, unveraendert:
+  WIFI_MT7922_patch_mcu_1_1_hdr.bin, WIFI_RAM_CODE_MT7922_1.bin, BT_RAM_CODE_MT7922_1_1_hdr.bin
+Quelle: linux-firmware, Ordner mediatek/. Lizenz laut WHENCE: "Redistributable. See LICENCE.mediatek".
+Wortlaut von LICENCE.mediatek (linux-firmware, Stand Thu Nov 26 10:06:39 2026 +0000):
+
+MediaTek Inc. grants permission to use and redistribute aforementioned firmware
+files for the use with devices containing MediaTek chipsets, but not as part of
+the Linux kernel or in any other form which would require these files themselves
+to be covered by the terms of the GNU General Public License or the GNU Lesser
+General Public License.
+
+These firmware files are distributed in the hope that they will be useful, but
+are provided WITHOUT ANY WARRANTY, INCLUDING BUT NOT LIMITED TO IMPLIED WARRANTY
+OF MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.

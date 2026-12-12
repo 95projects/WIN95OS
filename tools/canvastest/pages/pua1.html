@@ -1,0 +1,4 @@
+<html><head><meta charset="utf-8"><style>
+.a:before{content:""} .b:after{content:"\e000"} .c:before{content:"€ä"} p{font-size:20px}
+</style></head><body><p class="a">A</p><p class="b">B</p><p class="c">C</p><p>x</p><p id="t">x</p>
+<script>console.log('cc '+[...getComputedStyle(document.querySelector('.a'),'::before').content].map(c=>c.charCodeAt(0).toString(16)).join(',')); document.getElementById('t').textContent=' €';</script></body></html>

@@ -1,0 +1,53 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Service Worker</title>
+<style>body{font:14px monospace;background:#fff;color:#000}#r{white-space:pre-wrap}</style></head>
+<body><h3>Service Worker</h3><div id="r">laeuft ...</div>
+<script>
+var out = document.getElementById('r'), OK = 0, BAD = 0, LOG = [];
+function t(n, c, x) { if (c) OK++; else { BAD++; LOG.push('FAIL ' + n + (x !== undefined ? ' : ' + x : '')); } }
+function show(e) { out.textContent = (e || '') + 'ERGEBNIS: ' + OK + ' ok, ' + BAD + ' fail\n' + LOG.join('\n'); }
+function warten(f, ms) { return new Promise(function (ok) { var t0 = Date.now(); (function p() { var v = f(); if (v) return ok(v); if (Date.now() - t0 > ms) return ok(null); setTimeout(p, 100); })(); }); }
+async function run() {
+  var phase2 = location.search.indexOf('p=2') >= 0;
+  t('serviceWorker in navigator', 'serviceWorker' in navigator && typeof ServiceWorkerRegistration === 'function', String(navigator.serviceWorker));
+  if (!phase2) {
+    var regs0 = await navigator.serviceWorker.getRegistrations(); for (var i = 0; i < regs0.length; i++) await regs0[i].unregister();
+    var changes = 0; navigator.serviceWorker.addEventListener('controllerchange', function () { changes++; });
+    var reg = await navigator.serviceWorker.register('sw1.js');
+    t('register Typ', reg instanceof ServiceWorkerRegistration);
+    t('scope', /\/$/.test(reg.scope), reg.scope);
+    var sw = reg.installing || reg.waiting || reg.active;
+    t('Worker-Objekt', !!sw && /sw1\.js$/.test(sw.scriptURL), sw && sw.scriptURL);
+    var states = []; if (reg.installing) reg.installing.addEventListener('statechange', function () { states.push(this.state); });
+    var rdy = await navigator.serviceWorker.ready;
+    t('ready', rdy === reg || rdy.scope === reg.scope);
+    t('active', !!reg.active && (reg.active.state === 'activating' || reg.active.state === 'activated'), reg.active && reg.active.state);
+    var c = await warten(function () { return navigator.serviceWorker.controller; }, 8000);
+    t('controller nach claim', !!c);
+    t('statechange-Folge', states.join(',').indexOf('installed') >= 0, states.join(','));
+    t('controllerchange-Ereignis', changes >= 1, changes);
+    var r1 = await fetch('sw_virtual.txt'); t('virtuelle Antwort', (await r1.text()) === 'virtuell vom SW' && r1.headers.get('x-sw') === 'v1');
+    var r2 = await fetch('sw_data.json'); var j = await r2.json(); t('aus Cache', j.hello === 'cache');
+    var r3 = await fetch('hallo.txt'); t('Netz (unbehandelt)', (await r3.text()) === 'Hallo\n');
+    var r4 = await fetch('zaehler'); var z = await r4.text(); t('SW holt aus dem Netz', /^SW\(Netz \d+\)$/.test(z), z);
+    var e5 = null; try { await fetch('sw_fehler'); } catch (e) { e5 = e; } t('Fehler im SW = Netzwerkfehler', e5 instanceof TypeError, String(e5));
+    var msgs = []; navigator.serviceWorker.addEventListener('message', function (e) { msgs.push(e.data); });
+    navigator.serviceWorker.controller.postMessage('ping');
+    navigator.serviceWorker.controller.postMessage({ a: [1, 2, 3], s: 'x' });
+    await warten(function () { return msgs.length >= 2; }, 5000);
+    t('Nachricht ping', msgs[0] && msgs[0].pong === true, JSON.stringify(msgs));
+    t('Nachricht echo', msgs[1] && msgs[1].echo && msgs[1].echo.a[2] === 3, JSON.stringify(msgs[1]));
+    var cs = await caches.keys(); t('Cache vom SW angelegt', cs.indexOf('sw-v1') >= 0, cs.join(','));
+    show('phase 1 fertig' + (location.search.indexOf('nonav') < 0 ? ', lade phase 2 ...' : '') + '\n');
+    if (location.search.indexOf('nonav') < 0) setTimeout(function () { location.href = 'sw1.html?p=2'; }, 800);
+  } else {
+    var c2 = navigator.serviceWorker.controller; t('controller beim Laden', !!c2);
+    var rr = await fetch('sw_virtual.txt'); t('phase2 virtuell', (await rr.text()) === 'virtuell vom SW');
+    var regs = await navigator.serviceWorker.getRegistrations(); t('phase2 Registrierung', regs.length === 1 && !!regs[0].active, regs.length);
+    var ok = await regs[0].unregister(); t('unregister', ok === true);
+    var rr2 = await fetch('sw_virtual.txt'); var tx = await rr2.text(); t('nach unregister: Netz', tx !== 'virtuell vom SW', tx.slice(0, 30));
+    show('phase 2 (neue Seite)\n');
+  }
+}
+run().catch(function (e) { LOG.push('AUSNAHME ' + (e && e.stack || e)); show(); });
+</script></body></html>

@@ -1,0 +1,9 @@
+SBTEST
+SecureBoot=0000000000000001
+SetupMode=0000000000000000
+LoadImage unsigned.efi = 800000000000001a
+LoadImage signed.efi = 0000000000000000
+LoadImage badsigned.efi = 800000000000001a
+LoadImage tampered.efi = 800000000000001a
+LoadImage ok.efi = 800000000000001a
+ENDE

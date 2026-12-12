@@ -1,0 +1,11 @@
+<!doctype html><html><head><meta charset="utf-8"><title>bd</title>
+<style>
+body { margin: 0; font: 13px sans-serif; }
+#bg { height: 200px; background: repeating-linear-gradient(90deg, #e33 0 20px, #3e3 20px 40px, #33e 40px 60px); position: relative; }
+#glas { position: absolute; left: 40px; top: 30px; width: 200px; height: 100px; border-radius: 16px; background: rgba(255,255,255,.25); backdrop-filter: blur(5px); padding: 10px; color: #000; }
+#log { padding: 6px; font: 11px monospace; white-space: pre; }
+</style></head><body><div id="bg"><div id="glas">Milchglas (backdrop-filter: blur)</div></div><div id="log"></div>
+<script>
+var t = ['position','sticky'], u = ['transform','x'], w = ['foo','bar'];
+document.getElementById('log').textContent = 'sticky=' + CSS.supports('position', 'sticky') + ' transform=' + CSS.supports('(transform: rotate(5deg))') + ' foo=' + CSS.supports('foo', 'bar');
+</script></body></html>

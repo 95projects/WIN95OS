@@ -1,0 +1,24 @@
+Microsoft Teams (neues Teams, MSIX) unter Win95OS - Stand 12.12.2026
+=====================================================================
+
+Umgesetzt (userlib/windows_helfer/*.c, kernel/windows_*.c)
+- Windows-Runtime-Klassen (winrt.c): Uri, PropertyValue, LimitedAccessFeatures, NetworkInformation,
+  GlobalizationPreferences, UISettings (mit schwachen Verweisen), PackageManager, ApplicationActivationManager,
+  OnlineIdServiceTicketRequest, OnlineIdSystemAuthenticator (Ticketanfrage endet mit Dienstverbindungsfehler),
+  DispatcherQueue (CreateDispatcherQueueController).
+- COM-Klassen (shelllink.c): ShellLink, NetworkListManager, GlobalOptions.
+- Ordinal-Importe (OLEAUT32, SHELL32, SHLWAPI): aufgeloest; SHLWAPI #633 ist unbenannt und liefert 0.
+- Rund 80 weitere Funktionen (WinINet, NETAPI32, CRYPT32, Secur32, GDI+, Media Foundation, HID, CredUI, dbghelp, Wlan, WinHTTP-Erweiterungen);
+  was nicht umsetzbar ist, meldet ehrlich einen Fehler.
+
+Nicht vorhanden (Teams kommt trotzdem bis in den Hauptthread)
+- WebView2-Laufzeit (Edge/Chromium). Teams zeichnet seine Oberflaeche damit. Ohne sie gibt es kein Teams-Fenster mit Inhalt.
+  Das ist keine Frage fehlender Funktionen und laesst sich nicht mit Funktionsstuebe loesen.
+- Rund 100 weitere Windows.*-Klassen (ApplicationData, AppInstance, Package, StartupTask, Toast*/Badge*, Launcher, AnalyticsInfo,
+  PasswordVault, WebAccount*, Geolocator, Radio, Bluetooth*, DeviceInformation, Composition*, JumpList, TaskbarManager,
+  Graphics.Capture u. a.): werden erst benoetigt, wenn Teams sie aufruft.
+
+Offener Befund
+- Der Hauptthread (ms-teams.exe) wartet unbegrenzt auf zwei Ereignisse (Rueckkehr bei ms-teams+0xEC59D9, aufgerufen ueber
+  die Weiterleitung ms-teams+0xED1FF0). Kein Thread setzt diese Ereignisse. Die Ursache ist nicht geklaert.
+  Teams schreibt Protokollzeilen mit fwrite (Standardausgabe); fuer die Fehlersuche lassen sie sich auf die serielle Konsole spiegeln.

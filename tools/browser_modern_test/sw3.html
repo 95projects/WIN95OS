@@ -1,0 +1,49 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>SW3</title>
+<style>body{font:14px monospace;background:#fff;color:#000}#r{white-space:pre-wrap}</style></head>
+<body><h3>Service Worker: Aktualisierung</h3><div id="r">laeuft ...</div>
+<script>
+var out = document.getElementById('r'), OK = 0, BAD = 0, LOG = [];
+function t(n, c, x) { if (c) OK++; else { BAD++; LOG.push('FAIL ' + n + (x !== undefined ? ' : ' + x : '')); } }
+function show() { out.textContent = 'ERGEBNIS: ' + OK + ' ok, ' + BAD + ' fail\n' + LOG.join('\n'); }
+function warten(f, ms) { return new Promise(function (ok) { var t0 = Date.now(); (function p() { var v = f(); if (v) return ok(v); if (Date.now() - t0 > ms) return ok(null); setTimeout(p, 100); })(); }); }
+(async function () {
+  try {
+    var regs = await navigator.serviceWorker.getRegistrations(); for (var i = 0; i < regs.length; i++) await regs[i].unregister();
+    var reg = await navigator.serviceWorker.register('sw3a.js');
+    await navigator.serviceWorker.ready;
+    await warten(function () { return navigator.serviceWorker.controller; }, 8000);
+    t('A kontrolliert', !!navigator.serviceWorker.controller && /sw3a\.js$/.test(navigator.serviceWorker.controller.scriptURL));
+    t('A virtuell', (await (await fetch('sw3_v.txt')).text()) === 'version A');
+    var reg2 = await navigator.serviceWorker.register('sw3b.js');
+    t('gleiche Registrierung', reg2 === reg || reg2.scope === reg.scope);
+    var u = await warten(function () { return reg.installing || reg.waiting; }, 4000);
+    t('neue Version vorhanden', !!u, String(u));
+    var w = await warten(function () { return reg.waiting; }, 8000);
+    t('B wartet', !!w && /sw3b\.js$/.test(w.scriptURL), w && w.scriptURL);
+    t('A noch aktiv', !!reg.active && /sw3a\.js$/.test(reg.active.scriptURL), reg.active && reg.active.scriptURL);
+    t('A liefert weiter', (await (await fetch('sw3_v.txt')).text()) === 'version A');
+    var changed = 0; navigator.serviceWorker.addEventListener('controllerchange', function () { changed++; });
+    var msgs = []; navigator.serviceWorker.addEventListener('message', function (e) { msgs.push(e.data); });
+    var states = []; if (reg.active) reg.active.addEventListener('statechange', function () { states.push(this.state); });
+    var wstates = []; w.addEventListener('statechange', function () { wstates.push(this.state); });
+    w.postMessage('skip');
+    await warten(function () { return reg.active && /sw3b\.js$/.test(reg.active.scriptURL) && reg.active.state === 'activated'; }, 8000);
+    t('B aktiv nach skipWaiting', !!reg.active && /sw3b\.js$/.test(reg.active.scriptURL), reg.active && reg.active.scriptURL);
+    await warten(function () { return changed > 0; }, 3000);
+    t('controllerchange (Ersatz)', changed >= 1, changed);
+    t('B virtuell', (await (await fetch('sw3_v.txt')).text()) === 'version B');
+    t('Zustaende von B', wstates.join(',') === 'activating,activated' || wstates.indexOf('activated') >= 0, wstates.join(','));
+    t('A redundant', states.indexOf('redundant') >= 0, states.join(','));
+    t('Nachricht B skippt', msgs.indexOf('B skippt') >= 0, JSON.stringify(msgs));
+    navigator.serviceWorker.controller.postMessage('hallo');
+    await warten(function () { return msgs.indexOf('B hat: hallo') >= 0; }, 4000);
+    t('B antwortet', msgs.indexOf('B hat: hallo') >= 0, JSON.stringify(msgs));
+    var same = await navigator.serviceWorker.register('sw3b.js');   // unveraendert: keine neue Version
+    await new Promise(function (r) { setTimeout(r, 500); });
+    t('identisches Skript: keine neue Version', !reg.installing && !reg.waiting);
+    await reg.unregister();
+    show();
+  } catch (e) { LOG.push('AUSNAHME ' + (e && e.stack || e)); show(); }
+})();
+</script></body></html>

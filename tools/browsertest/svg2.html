@@ -1,0 +1,31 @@
+<html><body style="margin:6px;background:#fff">
+<svg width="620" height="330" viewBox="0 0 620 330">
+<defs>
+<pattern id="p1" width="20" height="20" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill="#c33"/><rect x="10" y="10" width="10" height="10" fill="#36c"/></pattern>
+<pattern id="p2" width="0.25" height="0.25"><circle cx="0.125" cy="0.125" r="0.1" fill="green"/></pattern>
+<marker id="m1" markerWidth="8" markerHeight="8" refX="4" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#d60"/></marker>
+<marker id="m2" markerWidth="6" markerHeight="6" refX="3" refY="3"><circle cx="3" cy="3" r="2.5" fill="#06c"/></marker>
+<linearGradient id="lg" x1="0" x2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>
+<mask id="mk"><rect width="100%" height="100%" fill="url(#lg)"/></mask>
+<filter id="blur"><feGaussianBlur stdDeviation="4"/></filter>
+<filter id="sh" x="-20%" y="-20%" width="150%" height="150%"><feGaussianBlur in="SourceAlpha" stdDeviation="3"/><feOffset dx="4" dy="4" result="o"/><feMerge><feMergeNode in="o"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+<filter id="gray"><feColorMatrix type="saturate" values="0"/></filter>
+<filter id="hue"><feColorMatrix type="hueRotate" values="120"/></filter>
+<filter id="ds"><feDropShadow dx="3" dy="3" stdDeviation="2" flood-color="#000" flood-opacity="0.6"/></filter>
+<filter id="turb" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="3" seed="3"/></filter>
+<filter id="morph"><feMorphology operator="dilate" radius="2"/></filter>
+<filter id="lit"><feDiffuseLighting in="SourceGraphic" surfaceScale="4" diffuseConstant="1" lighting-color="#fff"><fePointLight x="30" y="10" z="40"/></feDiffuseLighting></filter>
+</defs>
+<rect x="10" y="10" width="100" height="80" fill="url(#p1)" stroke="#000"/>
+<rect x="120" y="10" width="100" height="80" fill="url(#p2)" stroke="#000"/>
+<path d="M240,80 L280,20 L320,80 L360,20" fill="none" stroke="#333" stroke-width="2" marker-start="url(#m2)" marker-mid="url(#m1)" marker-end="url(#m1)"/>
+<line x1="380" y1="30" x2="470" y2="70" stroke="#000" marker-end="url(#m1)" stroke-width="2"/>
+<rect x="490" y="10" width="110" height="80" fill="#e60" mask="url(#mk)"/>
+<g transform="translate(10,110)"><circle cx="40" cy="40" r="30" fill="#c22" filter="url(#blur)"/></g>
+<g transform="translate(110,110)"><rect x="10" y="10" width="60" height="50" fill="#27a" filter="url(#sh)"/></g>
+<g transform="translate(210,110)"><rect x="5" y="5" width="40" height="40" fill="#e22"/><rect x="45" y="5" width="40" height="40" fill="#2a2" filter="url(#gray)"/><rect x="85" y="5" width="40" height="40" fill="#e22" filter="url(#hue)"/></g>
+<g transform="translate(360,110)"><circle cx="35" cy="35" r="28" fill="#fc0" stroke="#930" stroke-width="3" filter="url(#ds)"/></g>
+<g transform="translate(450,110)"><rect width="120" height="80" fill="#fff" filter="url(#turb)"/></g>
+<g transform="translate(10,220)"><text x="5" y="40" font-size="30" fill="#080" filter="url(#morph)">Ab</text></g>
+<g transform="translate(120,220)"><circle cx="40" cy="40" r="35" fill="#777" filter="url(#lit)"/></g>
+</svg></body></html>

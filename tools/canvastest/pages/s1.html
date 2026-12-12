@@ -1,0 +1,17 @@
+<!doctype html><html><body style="margin:0;background:#fff;color:#c00">
+<svg width="200" height="160" viewBox="0 0 200 160" xmlns="http://www.w3.org/2000/svg" style="display:block">
+  <defs>
+    <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff0"/><stop offset="1" stop-color="#e30" stop-opacity="0.8"/></linearGradient>
+    <radialGradient id="g2" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="white"/><stop offset="100%" stop-color="#06c"/></radialGradient>
+    <clipPath id="cp"><circle cx="150" cy="110" r="25"/></clipPath>
+  </defs>
+  <rect x="10" y="10" width="80" height="50" rx="8" fill="url(#g1)" stroke="#333" stroke-width="3"/>
+  <circle cx="140" cy="40" r="30" fill="url(#g2)"/>
+  <g transform="translate(20 80) rotate(20)" opacity="0.6"><rect width="50" height="30" fill="#2a8"/><rect x="25" y="10" width="50" height="30" fill="#a2a"/></g>
+  <rect x="120" y="85" width="60" height="50" fill="#f90" clip-path="url(#cp)"/>
+  <path d="M10 150 Q 50 100 90 150 T 170 150" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-dasharray="8 6"/>
+  <polygon points="100,70 110,95 135,95 115,110 122,135 100,120 78,135 85,110 65,95 90,95" fill="#fc0" stroke="#850" stroke-linejoin="round" fill-opacity="0.9" transform="scale(0.5) translate(180 -10)"/>
+  <line x1="5" y1="5" x2="195" y2="5" stroke="#000"/>
+  <text x="100" y="75" text-anchor="middle" font-size="12" fill="#036">SVG Text</text>
+</svg>
+</body></html>

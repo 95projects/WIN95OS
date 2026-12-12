@@ -1,0 +1,13 @@
+<html><head><style>
+body{margin:0}
+div{width:100px;height:30px;margin:0 0 4px 0}
+#a{background:#ff0000} #a:hover{background:#00ff00}
+#b{background:#ff0000} #b:active{background:#0000ff}
+#w{background:#ff0000;height:40px} #w:hover #c{background:#00ffff}
+#c{width:50px;height:20px;background:#ffff00}
+#f{background:#ff0000;height:40px} #f:focus-within{background:#00ff00}
+#g{background:#ff0000} #g:hover:not(.x){background:#00ff00}
+</style></head><body>
+<div id=a></div><div id=b></div><div id=w><div id=c></div></div>
+<div id=f><input id=i></div><div id=g></div>
+</body></html>

@@ -1,0 +1,77 @@
+<!doctype html><html><body><pre id="o">start</pre><script>
+const out = []; const log = (...a) => { out.push(a.join(' ')); console.log(...a); };
+let fails = 0; const ok = (c, m) => { if (!c) { fails++; log('FAIL', m); } };
+(async () => {
+  const adapter = await navigator.gpu.requestAdapter(); ok(adapter.features.has('timestamp-query') && adapter.features.has('depth-clip-control'), 'adapter features');
+  const device = await adapter.requestDevice({ requiredFeatures: ['timestamp-query', 'depth-clip-control'] });
+  device.addEventListener('uncapturederror', e => { fails++; log('uncaptured:', e.error.constructor.name, e.error.message); });
+  const W = 32, H = 32;
+  const rdTex = async (tex, bpt = 4) => {
+    const b = device.createBuffer({ size: 256 * H, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    const e = device.createCommandEncoder(); e.copyTextureToBuffer({ texture: tex }, { buffer: b, bytesPerRow: 256 }, [W, H]); device.queue.submit([e.finish()]);
+    await b.mapAsync(GPUMapMode.READ); const u = new Uint8Array(b.getMappedRange().slice(0)); b.unmap(); return (x, y) => Array.from(u.subarray(y * 256 + x * bpt, y * 256 + x * bpt + bpt));
+  };
+  const code = `
+    struct U { z: f32, a: f32, pad: vec2f };
+    @group(0) @binding(0) var<uniform> u: U;
+    @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+      var p = array<vec2f, 3>(vec2f(-1, -1), vec2f(3, -1), vec2f(-1, 3)); return vec4f(p[i], u.z, 1.0); }
+    @fragment fn fs() -> @location(0) vec4f { return vec4f(1.0, 1.0, 1.0, u.a); }`;
+  const mod = device.createShaderModule({ code });
+  const ub = (z, a) => { const b = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM, mappedAtCreation: true }); new Float32Array(b.getMappedRange()).set([z, a, 0, 0]); b.unmap(); return b; };
+  const mkPipe = (extra = {}, prim = {}, ms = undefined) => device.createRenderPipeline({ layout: 'auto', vertex: { module: mod, entryPoint: 'vs' }, fragment: { module: mod, entryPoint: 'fs', targets: [{ format: 'rgba8unorm' }] }, primitive: prim, multisample: ms, ...extra });
+  const bg = (p, z, a) => device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: ub(z, a) } }] });
+  const read64 = async (buf, n) => { const r = device.createBuffer({ size: n * 8, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }); const e = device.createCommandEncoder(); e.copyBufferToBuffer(buf, 0, r, 0, n * 8); device.queue.submit([e.finish()]); await r.mapAsync(GPUMapMode.READ); const u = new Uint32Array(r.getMappedRange().slice(0)); r.unmap(); const o = []; for (let i = 0; i < n; i++) o.push(u[2 * i] + u[2 * i + 1] * 4294967296); return o; };
+
+  /* 1. Okklusion */
+  const col = device.createTexture({ size: [W, H], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+  const dep = device.createTexture({ size: [W, H], format: 'depth24plus', usage: GPUTextureUsage.RENDER_ATTACHMENT });
+  const pd = mkPipe({ depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' } });
+  const qs = device.createQuerySet({ type: 'occlusion', count: 3 }); ok(qs.type === 'occlusion' && qs.count === 3, 'queryset props');
+  const qbuf = device.createBuffer({ size: 256 + 24, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC });
+  let enc = device.createCommandEncoder();
+  let pass = enc.beginRenderPass({ colorAttachments: [{ view: col.createView(), clearValue: { r: 0, g: 0, b: 0, a: 1 }, loadOp: 'clear', storeOp: 'store' }], depthStencilAttachment: { view: dep.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' }, occlusionQuerySet: qs });
+  pass.setPipeline(pd);
+  pass.beginOcclusionQuery(0); pass.setBindGroup(0, bg(pd, 0.3, 1)); pass.draw(3); pass.endOcclusionQuery();    /* sichtbar */
+  pass.beginOcclusionQuery(1); pass.setBindGroup(0, bg(pd, 0.6, 1)); pass.draw(3); pass.endOcclusionQuery();    /* dahinter -> 0 */
+  pass.beginOcclusionQuery(2); pass.endOcclusionQuery();                                                         /* leer */
+  pass.end(); enc.resolveQuerySet(qs, 0, 3, qbuf, 0); device.queue.submit([enc.finish()]);
+  const tmp = device.createBuffer({ size: 24, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+  const e2 = device.createCommandEncoder(); e2.copyBufferToBuffer(qbuf, 0, tmp, 0, 24); device.queue.submit([e2.finish()]); await tmp.mapAsync(GPUMapMode.READ);
+  const u = new Uint32Array(tmp.getMappedRange().slice(0)); tmp.unmap(); log('occlusion', u[0], u[2], u[4]);
+  ok(u[0] === W * H && u[2] === 0 && u[4] === 0, 'occlusion counts: ' + [u[0], u[2], u[4]]);
+  /* Validierung */
+  device.pushErrorScope('validation'); let e3 = device.createCommandEncoder(); let p3 = e3.beginRenderPass({ colorAttachments: [{ view: col.createView(), loadOp: 'load', storeOp: 'store' }] }); p3.beginOcclusionQuery(0); p3.end(); e3.finish(); let er = await device.popErrorScope(); ok(er, 'beginOcclusionQuery without set must fail');
+  device.pushErrorScope('validation'); e3 = device.createCommandEncoder(); p3 = e3.beginRenderPass({ colorAttachments: [{ view: col.createView(), loadOp: 'load', storeOp: 'store' }], occlusionQuerySet: qs }); p3.beginOcclusionQuery(0); p3.endOcclusionQuery(); p3.beginOcclusionQuery(0); p3.endOcclusionQuery(); p3.end(); e3.finish(); er = await device.popErrorScope(); ok(er && /already used/.test(er.message), 'reused query index: ' + (er && er.message));
+
+  /* 2. Zeitstempel */
+  const ts = device.createQuerySet({ type: 'timestamp', count: 4 }); const tbuf = device.createBuffer({ size: 32, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC });
+  enc = device.createCommandEncoder();
+  const cp = enc.beginComputePass({ timestampWrites: { querySet: ts, beginningOfPassWriteIndex: 0, endOfPassWriteIndex: 1 } }); cp.end();
+  pass = enc.beginRenderPass({ colorAttachments: [{ view: col.createView(), loadOp: 'load', storeOp: 'store' }], timestampWrites: { querySet: ts, beginningOfPassWriteIndex: 2, endOfPassWriteIndex: 3 } }); pass.end();
+  enc.resolveQuerySet(ts, 0, 4, tbuf, 0); device.queue.submit([enc.finish()]);
+  const tv = await read64(tbuf, 4); log('timestamps', tv.join(','));
+  ok(tv[0] > 0 && tv[1] >= tv[0] && tv[2] >= tv[1] && tv[3] >= tv[2], 'timestamps monotonic');
+  const dev2 = await adapter.requestDevice(); dev2.pushErrorScope('validation'); dev2.createQuerySet({ type: 'timestamp', count: 1 }); const e4 = await dev2.popErrorScope(); ok(e4 && /timestamp-query/.test(e4.message), 'timestamp needs feature');
+
+  /* 3. alphaToCoverage (4x MSAA) */
+  const ms = device.createTexture({ size: [W, H], format: 'rgba8unorm', sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT });
+  const rs = device.createTexture({ size: [W, H], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+  const a2c = async (alpha, on) => {
+    const p = mkPipe({}, {}, { count: 4, alphaToCoverageEnabled: on }); const e = device.createCommandEncoder();
+    const ps = e.beginRenderPass({ colorAttachments: [{ view: ms.createView(), resolveTarget: rs.createView(), clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: 'clear', storeOp: 'discard' }] });
+    ps.setPipeline(p); ps.setBindGroup(0, bg(p, 0.5, alpha)); ps.draw(3); ps.end(); device.queue.submit([e.finish()]); return (await rdTex(rs))(10, 10);
+  };
+  let c = await a2c(0.5, true); log('a2c 0.5', c); ok(c[0] >= 120 && c[0] <= 136, 'alpha 0.5 -> half coverage');
+  c = await a2c(0.0, true); ok(c[0] === 0, 'alpha 0 -> no coverage'); c = await a2c(1.0, true); ok(c[0] === 255, 'alpha 1 -> full coverage');
+  c = await a2c(0.5, false); ok(c[0] === 255, 'without a2c everything is covered');
+
+  /* 4. unclippedDepth */
+  const pc = mkPipe({ depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'always' } }), pu = mkPipe({ depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'always' } }, { unclippedDepth: true });
+  const drawZ = async (p, z) => { const e = device.createCommandEncoder(); const ps = e.beginRenderPass({ colorAttachments: [{ view: col.createView(), clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: 'clear', storeOp: 'store' }], depthStencilAttachment: { view: dep.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' } }); ps.setPipeline(p); ps.setBindGroup(0, bg(p, z, 1)); ps.draw(3); ps.end(); device.queue.submit([e.finish()]); return (await rdTex(col))(10, 10); };
+  c = await drawZ(pc, 1.5); ok(c[0] === 0, 'clipped at z=1.5'); c = await drawZ(pu, 1.5); ok(c[0] === 255, 'unclippedDepth draws z=1.5'); c = await drawZ(pu, -0.5); ok(c[0] === 255, 'unclippedDepth draws z=-0.5');
+  dev2.pushErrorScope('validation'); dev2.createRenderPipeline({ layout: 'auto', vertex: { module: dev2.createShaderModule({ code: `@vertex fn vs() -> @builtin(position) vec4f { return vec4f(0); }` }), entryPoint: 'vs' }, primitive: { unclippedDepth: true }, depthStencil: { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'always' } }); const e5 = await dev2.popErrorScope(); ok(e5 && /depth-clip-control/.test(e5.message), 'unclippedDepth needs feature');
+  log(fails ? 'FAILED ' + fails : 'ALL OK');
+  document.getElementById('o').textContent = out.join('\n') + '\n' + (fails ? 'FAILED' : 'ALL OK');
+})().catch(e => { log('EXC', e && e.stack || e); document.getElementById('o').textContent = 'EXC ' + (e && e.stack || e); });
+</script></body></html>

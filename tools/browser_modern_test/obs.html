@@ -1,0 +1,26 @@
+<html><body><h1>Beobachter-Test</h1>
+<p id="mo">MO: -</p><p id="io">IO: -</p><p id="ro">RO: -</p><p id="vp">VP: -</p>
+<div id="ziel"><span id="s0">x</span></div>
+<div style="height:1500px">Abstand</div>
+<div id="unten" style="height:40px;background:#ccc">UNTEN-ELEMENT</div>
+<script>
+var log=[];
+var mo=new MutationObserver(function(recs){ recs.forEach(function(r){ log.push(r.type+':'+(r.attributeName||'')+':'+r.addedNodes.length+'/'+r.removedNodes.length+(r.oldValue!==null?':alt='+r.oldValue:'')); }); document.getElementById('mo').innerHTML='MO: '+log.join(' | '); });
+var z=document.getElementById('ziel');
+mo.observe(z,{childList:true,attributes:true,attributeOldValue:true,characterData:true,subtree:true});
+z.appendChild(document.createElement('b'));
+z.setAttribute('data-x','1');
+z.setAttribute('data-x','2');
+document.getElementById('s0').firstChild.data='y';
+z.insertBefore(document.createElement('i'), z.firstChild);
+z.removeChild(z.lastChild);
+z.innerHTML='<u>neu</u>';
+var iolog=[];
+var io=new IntersectionObserver(function(es){ es.forEach(function(e){ iolog.push((e.isIntersecting?'sichtbar':'unsichtbar')+' '+e.intersectionRatio.toFixed(2)); }); document.getElementById('io').innerHTML='IO: '+iolog.join(' | '); },{threshold:[0,0.5,1]});
+io.observe(document.getElementById('unten'));
+var rolog=[];
+var ro=new ResizeObserver(function(es){ es.forEach(function(e){ rolog.push(e.contentRect.width+'x'+e.contentRect.height); }); document.getElementById('ro').innerHTML='RO: '+rolog.join(' | '); });
+ro.observe(document.getElementById('unten'));
+setTimeout(function(){ document.getElementById('unten').style.height='80px'; },1500);
+setInterval(function(){ document.getElementById('vp').innerHTML='VP: '+innerWidth+'x'+innerHeight+' scrollY='+scrollY; },500);
+</script></body></html>

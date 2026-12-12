@@ -1,0 +1,7 @@
+<!doctype html><html><head><meta charset="utf-8"><title>C0</title></head><body>
+<pre id="log"></pre>
+<script>
+var L = document.getElementById('log'); function p(t) { L.textContent += t + '\n'; }
+['Blob','MutationObserver','Animation','KeyframeEffect','ShadowRoot','HTMLSlotElement','customElements','CSSStyleSheet','CustomElementRegistry','CSS','__shadowInit','__anim','EventSource','Element'].forEach(function(n){ p(n + '=' + typeof window[n] + ' own=' + Object.prototype.hasOwnProperty.call(window, n)); });
+p('attachShadow=' + typeof Element.prototype.attachShadow + ' animate=' + typeof Element.prototype.animate);
+</script></body></html>

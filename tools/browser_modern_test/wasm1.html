@@ -1,0 +1,13 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>WebAssembly-Test</title>
+<style>body{font:14px monospace;background:#fff;color:#000}#r{white-space:pre-wrap}</style></head>
+<body><h3>WebAssembly-Test</h3><div id="r">laeuft ...</div>
+<script src="wasm1.js"></script>
+<script>
+var out = document.getElementById('r');
+function load(n) { return fetch(n).then(function (r) { return r.arrayBuffer(); }); }
+var t0 = Date.now();
+wasmTest(load).then(function (s) {
+  out.textContent = 'ERGEBNIS: ' + s + ' (' + (Date.now() - t0) + ' ms)\n' + LOG.join('\n');
+}, function (e) { out.textContent = 'AUSNAHME: ' + (e && e.stack || e) + '\n' + LOG.join('\n'); });
+</script></body></html>

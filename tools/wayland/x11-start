@@ -1,0 +1,3 @@
+#!/bin/sh
+# X11-Unterstuetzung: Xwayland auf dem Win95OS-Wayland-Kompositor (wlkomp muss laufen)
+exec /usr/bin/Xwayland -ac :0

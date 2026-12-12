@@ -1,0 +1,27 @@
+EIGENE FAHRZEUGE FUER FAHRZEUG 3D
+=================================
+
+So geht es:
+1. Datei VORLAGE.TXT kopieren und in NAME.FZG umbenennen (die Endung .FZG ist wichtig).
+2. In der Datei die Werte aendern (jede Zeile: Schluessel=Wert; Zeilen mit # sind Kommentare).
+3. Die Datei in einen dieser Ordner legen:
+   - Datenordner:    C:\DATEN\Fahrzeug 3D\MOD   (dieser Ordner bleibt beim Aktualisieren des Programms erhalten)
+   - Programmordner: C:\PROGRAMME(Ix64)\Fahrzeug 3D\MOD   (dort liegt auch BEISPIEL.FZG;
+                     wird beim Aktualisieren oder Entfernen des Programms mit geloescht)
+   Bei der portablen Version (nicht installiert): C:\WIN95OS\MOD
+4. Fahrzeug 3D neu starten. Die Fahrzeuge erscheinen im Menue unter "Fahrzeug" mit dem Zusatz (Mod).
+
+Hinweise:
+- Werte ausserhalb des erlaubten Bereichs werden automatisch auf den naechsten erlaubten Wert gesetzt.
+- Fehlt "Name", ist die Datei unlesbar, oder gibt es den Namen schon, wird die Datei uebersprungen.
+- Es sind bis zu 24 Fahrzeuge insgesamt moeglich (3 eingebaute).
+- Die Form der Karosserie bleibt ein festes Gitter. Ein Mod aendert Proportionen, Gewicht, Antrieb,
+  Fahrwerk, Farbe und Fensterlage - keine frei geformten Karosserien.
+- Rekorde zaehlen je Strecke, nicht je Fahrzeug.
+- Ein extremes Fahrzeug kann sich seltsam fahren. Das ist kein Fehler im Programm.
+
+Erlaubte Bereiche:
+ Laenge 0.70-1.50   Hoehe 0.70-1.40   Breite 0.70-1.60   Masse 600-2500 kg
+ Moment 300-1100    Radradius 0.22-0.55   Bodenhoehe 0.25-0.65
+ Feder 25000-100000   Daempfung 1000-9000   Bremse 400-2500
+ Spitze 40-180 km/h   Steife 0.60-1.80   Oberkante je 0.80-2.00   Fenster -1 bis 3

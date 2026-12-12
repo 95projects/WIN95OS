@@ -1,0 +1,10 @@
+<!doctype html><html><head><style>
+body{font:16px sans-serif;margin:10px;background:#eef}
+p{color:#c00}
+iframe{border:2px solid #333;margin:6px;vertical-align:top}
+</style></head><body>
+<p>Haupt-Seite: dieser Absatz ist rot (p-Regel der Hauptseite).</p>
+<iframe width="320" height="150" srcdoc="<style>p{color:#060;font-size:14px} body{background:#ffd;margin:6px} h2{margin:4px 0}</style><h2>Frame A</h2><p>Gruen im Frame: die Hauptseite-Regel gilt hier nicht.</p><p>Zweiter Absatz mit <a href='x.html'>Link</a>.</p>"></iframe>
+<iframe width="260" height="90" srcdoc="<style>body{margin:4px;background:#fff}</style><p>Langer Inhalt, der den Frame scrollbar macht.</p><p>Zeile 2</p><p>Zeile 3</p><p>Zeile 4</p><p>Zeile 5</p><p>Zeile 6</p><p>Zeile 7</p>"></iframe>
+<p>Nach den Frames: wieder rot.</p>
+</body></html>

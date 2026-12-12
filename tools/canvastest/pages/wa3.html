@@ -1,0 +1,22 @@
+<html><body><script>
+function ok(n,c,i){console.log((c?'ok  ':'FAIL')+' '+n+(i!==undefined?' '+JSON.stringify(i):''));}
+const wav=(sr,n)=>{const a=new ArrayBuffer(44+n*2),v=new DataView(a),w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i));};w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);for(let i=0;i<n;i++)v.setInt16(44+i*2,Math.round(Math.sin(i/10)*16000),true);return a;};
+(async()=>{
+ const a=new Audio(URL.createObjectURL(new Blob([wav(24000,12000)],{type:'audio/wav'})));
+ const ev=[]; for(const t of ['loadedmetadata','canplay','play','playing','pause','ended','volumechange','seeked']) a.addEventListener(t,()=>ev.push(t));
+ ok('paused-anfang',a.paused===true&&a.currentTime===0&&isNaN(a.duration));
+ try{await a.play();ok('autoplay-block',false);}catch(e){ok('autoplay-block',e.name==='NotAllowedError',e.name);}
+ __fire(document.body,'click',0);
+ await a.play(); ok('play',a.paused===false&&Math.abs(a.duration-0.5)<0.01,[a.paused,a.duration]);
+ await new Promise(r=>setTimeout(r,200)); ok('time',a.currentTime>0.05&&a.currentTime<0.4,a.currentTime);
+ a.pause(); const t=a.currentTime; await new Promise(r=>setTimeout(r,100)); ok('pause',a.paused&&a.currentTime===t,t);
+ a.volume=0.25; a.muted=true; ok('vol',a.volume===0.25&&a.muted===true);
+ a.currentTime=0.4; ok('seek',Math.abs(a.currentTime-0.4)<0.001);
+ await a.play(); await new Promise(r=>setTimeout(r,400)); ok('ended',a.ended===true&&a.paused===true&&ev.includes('ended'),ev);
+ ok('canPlay',a.canPlayType('audio/ogg; codecs=opus')==='probably'&&a.canPlayType('audio/mpeg')==='probably'&&a.canPlayType('audio/mpeg; codecs="mp3"')==='probably'&&a.canPlayType('audio/flac')==='');
+ ok('events',['loadedmetadata','canplay','play','playing','pause'].every(x=>ev.includes(x)),ev);
+ const b=new Audio(URL.createObjectURL(new Blob([new Uint8Array(100)])));
+ let err=null; b.addEventListener('error',()=>err=b.error&&b.error.code); await new Promise(r=>setTimeout(r,100)); ok('fehler',err===4,err);
+ console.log('DONE');
+})().catch(e=>console.log('EXC '+e+' '+e.stack));
+</script></body></html>

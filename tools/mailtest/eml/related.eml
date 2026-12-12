@@ -1,0 +1,38 @@
+From: Max =?utf-8?q?M=C3=BCller?= <max@example.de>
+To: a@b.de, =?utf-8?q?=C3=9Cnal=2C_Z=C3=A9?= <u@x.de>
+Subject: related
+Date: Tue, 03 Feb 2026 10:11:12 +0100
+Message-ID: <abc@x>
+MIME-Version: 1.0
+Content-Type: multipart/alternative;
+ boundary="===============2113221015103268691=="
+
+--===============2113221015103268691==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+Plain Teil
+
+--===============2113221015103268691==
+MIME-Version: 1.0
+Content-Type: multipart/related;
+ boundary="===============0370162014455644469=="
+
+--===============0370162014455644469==
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+<p>HTML <img src='cid:x'></p>
+
+--===============0370162014455644469==
+Content-Type: image/gif
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="bild.gif"
+Content-ID: <x>
+MIME-Version: 1.0
+
+R0lGODlh
+
+--===============0370162014455644469==--
+
+--===============2113221015103268691==--

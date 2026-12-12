@@ -1,0 +1,15 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Favoriten</title><style>body{font-family:sans-serif;margin:10px;background:#fff;color:#000}h1{font-size:20px;margin:0 0 8px}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #ccc;padding:3px 6px;text-align:left;font-size:13px}th{background:#eee}a{color:#00e}.g{color:#666}button{margin:2px}input{margin:2px}.nav a{margin-right:12px}</style></head><body><div class="nav"><a href="about:einstellungen">Uebersicht</a><a href="about:verlauf">Verlauf</a><a href="about:downloads">Downloads</a><a href="about:favoriten">Favoriten</a><a href="about:berechtigungen">Berechtigungen</a><a href="about:passkeys">Passkeys</a><a href="about:speicher">Gespeicherte Daten</a></div><h1>Favoriten</h1><table id="t"></table>
+<script>
+var W=window.__win95;
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');}
+function z(){var l=W.favoriten(),h='<tr><th>Adresse</th><th></th></tr>';
+for(var i=0;i<l.length;i++){h+='<tr><td><a href="'+esc(l[i].url)+'">'+esc(l[i].url)+'</a></td><td><button data-h="'+i+'">Nach oben</button><button data-r="'+i+'">Nach unten</button><button data-d="'+i+'">Loeschen</button></td></tr>';}
+if(!l.length)h+='<tr><td colspan="2" class="g">Es sind keine Favoriten gespeichert.</td></tr>';
+document.getElementById('t').innerHTML=h;
+var b=document.getElementsByTagName('button');for(var k=0;k<b.length;k++){var x=b[k];
+if(x.getAttribute('data-d')!==null)x.onclick=function(){W.favLoeschen(+this.getAttribute('data-d'));z();};
+if(x.getAttribute('data-h')!==null)x.onclick=function(){W.favBewegen(+this.getAttribute('data-h'),-1);z();};
+if(x.getAttribute('data-r')!==null)x.onclick=function(){W.favBewegen(+this.getAttribute('data-r'),1);z();};}}
+z();
+</script>
+</body></html>

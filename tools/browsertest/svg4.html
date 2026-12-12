@@ -1,0 +1,24 @@
+<html><head><style>
+:root{--akzent:#c0392b}
+.a{fill:red}
+svg .b{stroke:blue;stroke-width:4;fill:none}
+.c{fill:var(--akzent)}
+svg rect[data-x="1"]{fill:#2a2}
+.ico{fill:currentColor;color:#06c}
+</style></head><body style="margin:6px;background:#fff">
+<svg width="400" height="100" viewBox="0 0 400 100">
+<style>
+ g.k > rect:nth-child(2) { fill: orange }
+ g.k rect:first-child { fill: purple }
+ .v { --p: #0aa; fill: var(--p) }
+ rect:not(.skip){ stroke: #000 }
+</style>
+<rect class="a" x="5" y="5" width="40" height="40"/>
+<rect class="b" x="55" y="5" width="40" height="40"/>
+<rect class="c" x="105" y="5" width="40" height="40"/>
+<rect data-x="1" x="155" y="5" width="40" height="40"/>
+<g class="k"><rect x="205" y="5" width="30" height="30"/><rect x="240" y="5" width="30" height="30"/><rect x="275" y="5" width="30" height="30" class="skip" fill="gray"/></g>
+<rect class="v skip" x="315" y="5" width="40" height="40" style="stroke:red"/>
+</svg>
+<svg class="ico" width="40" height="40" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>
+</body></html>

@@ -1,0 +1,34 @@
+<!doctype html><html><body style="margin:0;background:#fff">
+<canvas id="c" width="400" height="300" style="display:block"></canvas>
+<script>
+const x = document.getElementById('c').getContext('2d');
+// radial gradient + conic
+const r = x.createRadialGradient(50, 50, 5, 60, 60, 40); r.addColorStop(0, '#fff'); r.addColorStop(0.5, '#f80'); r.addColorStop(1, 'rgba(0,0,128,0.3)');
+x.fillStyle = r; x.fillRect(5, 5, 110, 110);
+const k = x.createConicGradient(0, 170, 60); k.addColorStop(0, 'red'); k.addColorStop(0.33, 'lime'); k.addColorStop(0.66, 'blue'); k.addColorStop(1, 'red');
+x.fillStyle = k; x.beginPath(); x.arc(170, 60, 45, 0, 7); x.fill();
+// pattern from small canvas
+const t = document.createElement('canvas'); t.width = 8; t.height = 8; const tx = t.getContext('2d');
+tx.fillStyle = '#c33'; tx.fillRect(0, 0, 4, 4); tx.fillStyle = '#36c'; tx.fillRect(4, 4, 4, 4);
+x.fillStyle = x.createPattern(t, 'repeat'); x.fillRect(240, 10, 100, 80);
+// clip with path + dash + caps
+x.save(); x.beginPath(); x.moveTo(20, 150); x.lineTo(100, 130); x.lineTo(110, 200); x.lineTo(30, 210); x.closePath(); x.clip();
+x.fillStyle = '#2a8'; x.fillRect(0, 120, 130, 100); x.strokeStyle = '#fff'; x.lineWidth = 6; x.setLineDash([10, 5]); x.beginPath(); x.moveTo(0, 160); x.lineTo(130, 190); x.stroke(); x.restore();
+// Path2D + evenodd
+const p = new Path2D('M150 130 h60 v60 h-60 z M165 145 h30 v30 h-30 z'); x.fillStyle = '#639'; x.fill(p, 'evenodd');
+const q = new Path2D(); q.rect(230, 130, 50, 50); q.arc(255, 155, 15, 0, 6.2832); x.fillStyle = '#e90'; x.fill(q);
+// roundRect, ellipse, arcTo, quad, bezier
+x.beginPath(); x.roundRect(300, 130, 80, 50, [20, 5]); x.strokeStyle = '#000'; x.lineWidth = 3; x.setLineDash([]); x.stroke();
+x.beginPath(); x.ellipse(60, 250, 40, 20, 0.4, 0, 6.2832); x.fillStyle = '#0aa'; x.fill();
+x.beginPath(); x.moveTo(120, 230); x.arcTo(180, 230, 180, 280, 25); x.lineTo(180, 280); x.lineWidth = 5; x.strokeStyle = '#c0c'; x.stroke();
+x.beginPath(); x.moveTo(200, 280); x.quadraticCurveTo(230, 210, 260, 280); x.bezierCurveTo(270, 220, 300, 220, 310, 280); x.lineWidth = 3; x.strokeStyle = '#333'; x.stroke();
+// compositing + alpha
+x.globalAlpha = 0.5; x.fillStyle = '#f00'; x.fillRect(320, 200, 40, 40); x.globalAlpha = 1;
+x.globalCompositeOperation = 'multiply'; x.fillStyle = '#0f0'; x.fillRect(340, 220, 40, 40); x.globalCompositeOperation = 'source-over';
+// getImageData / putImageData
+const id = x.getImageData(10, 10, 20, 20); for (let i = 0; i < id.data.length; i += 4) { id.data[i] = 255 - id.data[i]; } x.putImageData(id, 330, 260);
+// drawImage canvas -> canvas with scale and source rect
+x.drawImage(t, 0, 0, 4, 4, 360, 100, 30, 20);
+x.drawImage(document.getElementById('c'), 5, 5, 40, 40, 280, 250, 40, 40);
+x.fillStyle = '#000'; x.font = '12px sans-serif'; x.fillText('Hallo', 330, 20);
+</script></body></html>

@@ -1,0 +1,23 @@
+<!doctype html><html><head><style>
+body{margin:0;background:#eef;font:16px sans-serif}
+.szene{position:absolute;left:40px;top:40px;width:240px;height:240px;perspective:600px;background:#fff}
+.karte{position:absolute;left:40px;top:40px;width:160px;height:160px;background:#e33;color:#fff;transform:rotateY(50deg);font-size:24px;padding:10px;box-sizing:border-box}
+.szene2{position:absolute;left:320px;top:40px;width:300px;height:300px;perspective:700px;background:#fff}
+.wuerfel{position:absolute;left:100px;top:100px;width:100px;height:100px;transform-style:preserve-3d;transform:rotateX(-25deg) rotateY(35deg)}
+.f{position:absolute;left:0;top:0;width:100px;height:100px;box-sizing:border-box;border:2px solid #000;font-size:30px;text-align:center;line-height:96px;color:#fff;opacity:1}
+.v{background:#d33;transform:translateZ(50px)}
+.h{background:#3a3;transform:rotateY(180deg) translateZ(50px)}
+.r{background:#33d;transform:rotateY(90deg) translateZ(50px)}
+.l{background:#dd3;transform:rotateY(-90deg) translateZ(50px)}
+.o{background:#3dd;transform:rotateX(90deg) translateZ(50px)}
+.u{background:#d3d;transform:rotateX(-90deg) translateZ(50px)}
+.bf{position:absolute;left:40px;top:320px;width:200px;height:120px;perspective:400px;background:#fff}
+.k1,.k2{position:absolute;left:30px;top:20px;width:80px;height:80px;transform:rotateY(180deg);font-size:20px}
+.k1{background:#c60}.k2{background:#06c;backface-visibility:hidden;left:110px}
+a.lnk{display:block}
+</style></head><body>
+<div class="szene"><div class="karte"><a href="#karte" style="display:block;color:#fff">Karte dreht sich<br>rotateY(50)</a></div></div>
+<div class="szene2"><div class="wuerfel">
+<div class="f v"><a href="#vorne" style="display:block;color:#fff">V</a></div><div class="f h">H</div><div class="f r">R</div><div class="f l"><a href="#links" style="display:block;color:#fff">L</a></div><div class="f o">O</div><div class="f u">U</div></div></div>
+<div class="bf"><div class="k1">sichtbar</div><div class="k2">weg</div></div>
+</body></html>

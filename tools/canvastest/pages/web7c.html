@@ -1,0 +1,38 @@
+<html><head><style id=st>.a{color:red} @media (min-width:1px){.b{color:blue}}</style></head><body>
+<dialog id=d><form method=dialog><button id=ok value=yes>OK</button></form></dialog><div id=p popover>pp</div><button id=inv popovertarget=p>t</button>
+<div id=t class=a>x</div><script>
+function eq(n,a,b){console.log((JSON.stringify(a)===JSON.stringify(b)?'ok  ':'FAIL')+' '+n+' '+JSON.stringify(a));}
+function tick(){return new Promise(function(r){setTimeout(r,60)});}
+(async function(){ try{
+var st=document.getElementById('st').sheet; eq('sheet',[st.cssRules.length,st.cssRules[0].selectorText,st.cssRules[0].style.color,st.cssRules[1].type,st.cssRules[1].cssRules.length],[2,'.a','red',4,1]);
+st.insertRule('.c{color:green}',0); eq('ins',[st.cssRules.length,st.cssRules[0].selectorText,document.getElementById('st').textContent.indexOf('.c')>=0],[3,'.c',true]);
+st.deleteRule(0); eq('del',st.cssRules.length,2); eq('docss',[document.styleSheets.length,document.styleSheets[0]===st],[1,true]);
+var t=document.getElementById('t');
+var cs=new CSSStyleSheet(); cs.replaceSync('#t{color:rgb(0,128,0)}'); document.adoptedStyleSheets=[cs]; await tick(); eq('adopt',getComputedStyle(t).color,'rgb(0, 128, 0)');
+cs.replaceSync('#t{color:rgb(1,2,3)}'); await tick(); eq('adopt2',getComputedStyle(t).color,'rgb(1, 2, 3)');
+try{ document.adoptedStyleSheets=[{}]; eq('adbad',0,1);}catch(e){eq('adbad',e.name,'TypeError');}
+var d=document.getElementById('d'); eq('d0',[d.open,getComputedStyle(d).display],[false,'none']);
+d.showModal(); await tick(); eq('d1',[d.open,getComputedStyle(d).display,getComputedStyle(d).position,d.matches(':modal'),d.matches(':open')],[true,'block','fixed',true,true]);
+var r=d.getBoundingClientRect(); eq('dpos',[r.width>0&&r.width<200, Math.abs(2*r.left+r.width-400)<6],[true,true]);
+try{ d.show(); eq('dshow',0,1);}catch(e){eq('dshow',e.name,'InvalidStateError');}
+var closed=0; d.addEventListener('close',function(){closed++});
+d.close('x'); await tick(); eq('d2',[d.open,d.returnValue,closed],[false,'x',1]);
+var p=document.getElementById('p'); eq('p0',[p.popover,getComputedStyle(p).display],['auto','none']);
+var ev=[]; p.addEventListener('toggle',function(e){ev.push(e.newState)}); p.showPopover(); await tick(); eq('p1',[getComputedStyle(p).display,p.matches(':popover-open')],['block',true]);
+p.hidePopover(); await tick(); eq('p2',getComputedStyle(p).display,'none'); eq('p3',p.togglePopover(),true); await tick(); eq('p4',p.togglePopover(false),false); await tick();
+try{ p.hidePopover(); eq('phide',0,1);}catch(e){eq('phide',e.name,'InvalidStateError');}
+try{ t.showPopover(); eq('pns',0,1);}catch(e){eq('pns',e.name,'NotSupportedError');}
+eq('toggles',ev,['open','closed','open','closed']);
+var ff=new FontFace('X','url(a.woff2)'); eq('ff',[ff.status,ff.family],['unloaded','X']); document.fonts.add(ff); eq('ffs',[document.fonts.size,document.fonts.has(ff),document.fonts.check('12px X')],[1,true,false]);
+class MyEl extends HTMLElement{ constructor(){super(); this.i=this.attachInternals(); } } customElements.define('my-el',MyEl); var me=new MyEl(); me.i.states.add('x'); me.i.ariaLabel='L'; me.i.setValidity({valueMissing:true},'m'); eq('int',[me.i.states.has('x'),me.i.ariaLabel,me.i.validity.valid,me.i.validationMessage],[true,'L',false,'m']);
+try{ me.attachInternals(); eq('int2',0,1);}catch(e){eq('int2',e.name,'NotSupportedError');}
+CSS.registerProperty({name:'--x',syntax:'<length>',inherits:false,initialValue:'0px'}); try{ CSS.registerProperty({name:'--x',syntax:'*',inherits:false}); eq('reg',0,1);}catch(e){eq('reg',e.name,'InvalidModificationError');}
+var h=new Highlight(); CSS.highlights.set('s',h); eq('hl',[CSS.highlights.size,h.priority],[1,0]);
+eq('typed',[CSS.px(5).toString(),new CSSUnitValue(2,'em').value,CSS.percent(50).toString()],['5px',2,'50%']);
+t.attributeStyleMap.set('width','10px'); eq('asm',[t.style.width,t.attributeStyleMap.get('width').value,t.attributeStyleMap.get('width').unit],['10px',10,'px']);
+await tick(); eq('cmap',t.computedStyleMap().get('display').toString(),'block');
+try{ await document.documentElement.requestFullscreen(); eq('fs-noact',0,1);}catch(e){eq('fs-noact',e.name,'TypeError');}
+eq('fsprops',[document.fullscreenEnabled,document.fullscreenElement],[true,null]);
+t.setPointerCapture(1); eq('pcap',[t.hasPointerCapture(1),t.hasPointerCapture(2)],[true,false]);
+}catch(e){console.log('FAIL ausnahme '+e+' '+e.stack);} })();
+</script></body></html>

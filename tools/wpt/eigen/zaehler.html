@@ -1,0 +1,16 @@
+<!doctype html><style>body{font:16px/20px monospace;margin:4px} p,h2{margin:0;font-size:16px}
+body{counter-reset:kap}
+h2{counter-increment:kap;counter-reset:abs}
+h2::before{content:counter(kap) ". "}
+p.a{counter-increment:abs}
+p.a::before{content:counter(kap) "." counter(abs, lower-alpha) ") "}
+q{quotes:"<<" ">>" "<" ">"}
+a::after{content:" [" attr(href) "]"}
+.lc{width:120px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;background:#eee}
+ol{counter-reset:x;list-style:none;padding:0;margin:0} ol li{counter-increment:x} ol li::before{content:counters(x,".") " "}
+</style>
+<h2>Eins</h2><p class=a>aa</p><p class=a>bb</p><h2>Zwei</h2><p class=a>cc</p>
+<p>Er sagt <q>hallo <q>du</q></q>!</p>
+<p><a href="x.html">Link</a></p>
+<div class=lc>Dies ist ein langer Text der ueber mehrere Zeilen geht und abgeschnitten wird</div>
+<ol><li>A<ol><li>B</li><li>C</li></ol></li><li>D</li></ol>

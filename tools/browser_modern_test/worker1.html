@@ -1,0 +1,18 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Worker</title></head><body>
+<pre id="log" style="font:12px monospace"></pre>
+<script>
+var L = document.getElementById('log'); function p(t) { L.textContent += t + '\n'; }
+var code = "importScripts('/helfer.js'); var n = 0; onmessage = function (e) { n++; if (e.data === 'fetch') { fetch('/hallo.txt').then(function (r) { return r.text(); }).then(function (t) { postMessage('fetch: ' + JSON.stringify(t)); }); return; } postMessage({ von: 'worker', zahl: e.data.zahl * 2, liste: e.data.liste.concat([n]), buf: new Uint8Array([1,2,3]).buffer, summe: helfer(3, 4), name: self.name, ort: location.pathname }); }; setTimeout(function () { postMessage('timer 100ms'); }, 100); Promise.resolve().then(function () { postMessage('mikroaufgabe'); }); console.log('im Worker gestartet');";
+var blob = new Blob([code], { type: 'text/javascript' });
+var w = new Worker('/w1.js', { name: 'eins' });
+w.onmessage = function (e) { p('Seite erhielt: ' + (typeof e.data === 'string' ? e.data : JSON.stringify(e.data) + ' buf=' + (e.data.buf ? e.data.buf.byteLength : '')));
+  if (e.data === 'timer 100ms') w.postMessage('fetch'); };
+w.onerror = function (e) { p('Worker-Fehler: ' + e.message); };
+w.postMessage({ zahl: 21, liste: [1, 2] });
+setTimeout(function () { w.postMessage({ zahl: 5, liste: [] }); }, 300);
+var b = new Worker(URL.createObjectURL(new Blob(['postMessage("blob-worker lebt: " + (typeof importScripts) + " " + typeof document); throw new Error("absichtlich");'])));
+b.onmessage = function (e) { p('Blob: ' + e.data); }; b.onerror = function (e) { p('Blob-Fehler: ' + e.message); e.preventDefault(); };
+var m = new Worker('/w2.mjs', { type: 'module' });
+m.onmessage = function (e) { p('Modul: ' + e.data); };
+setTimeout(function () { w.terminate(); p('terminiert'); }, 1500);
+</script></body></html>

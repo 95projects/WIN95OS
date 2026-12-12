@@ -1,0 +1,24 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Animation</title>
+<style>
+body { margin: 8px; font: 13px sans-serif; }
+.b { width: 80px; height: 40px; margin: 6px; background: #3a7; color: #fff; transition: width 1s ease, background-color 1s linear, transform 1s ease-in-out, opacity 1s; }
+.b.an { width: 240px; background-color: #c33; transform: rotate(15deg) translateX(20px); opacity: .5; }
+@keyframes drehen { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes puls { 0% { opacity: 1; } 50% { opacity: .2; } 100% { opacity: 1; } }
+@keyframes rutsch { 0% { margin-left: 0; background: #36c; } 50% { margin-left: 200px; background: #fc0; } 100% { margin-left: 0; background: #36c; } }
+.d { width: 50px; height: 50px; background: #a3c; animation: drehen 2s linear infinite; }
+.p { width: 120px; height: 30px; background: #e90; animation: puls 1.5s ease-in-out infinite; }
+.r { width: 60px; height: 30px; animation: rutsch 3s ease-in-out infinite; }
+.e { width: 90px; height: 30px; background: #09c; animation: puls 0.6s 2 alternate both; }
+#log { font: 11px monospace; white-space: pre; }
+</style></head><body>
+<div class="b" id="b">Uebergang</div>
+<div class="d"></div><div class="p">Puls</div><div class="r">Rutsch</div><div class="e" id="e">2x</div>
+<div id="log"></div>
+<script>
+var L = document.getElementById('log'); function p(t) { L.textContent += t + '\n'; }
+document.getElementById('b').addEventListener('transitionend', function (e) { p('transitionend ' + e.propertyName + ' ' + e.elapsedTime); });
+document.getElementById('e').addEventListener('animationend', function (e) { p('animationend ' + e.animationName + ' ' + e.elapsedTime); });
+document.getElementById('e').addEventListener('animationiteration', function (e) { p('iteration ' + e.animationName); });
+setTimeout(function () { document.getElementById('b').className = 'b an'; p('Klasse gesetzt'); }, 1500);
+</script></body></html>

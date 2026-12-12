@@ -1,0 +1,5 @@
+<html><body><dialog id=d>hi</dialog><script>
+var d=document.getElementById('d'); d.showModal();
+console.log([d.hasAttribute('data-w95-modal'), d.matches('[data-w95-modal]'), d.matches(':modal'), d.matches(':open'), d.matches('dialog:modal'), d.matches('dialog[open]')].join());
+</script></body></html>
+<script>var r=d.getBoundingClientRect(); console.log(JSON.stringify([r.left,r.top,r.width,r.height,innerWidth,innerHeight]));</script>

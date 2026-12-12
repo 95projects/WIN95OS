@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Win95OS-Konferenz</title>
+<style>
+:root{--bg:#f4f4f2;--fg:#1b1b1b;--card:#fff;--rand:#c9c9c4;--akz:#0b5cad}
+@media (prefers-color-scheme:dark){:root{--bg:#161616;--fg:#e8e8e6;--card:#222;--rand:#444;--akz:#6aaeff}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,sans-serif}
+main{max-width:980px;margin:0 auto;padding:16px}
+h1{font-size:1.3rem;margin:.2em 0 .6em}
+.karte{background:var(--card);border:1px solid var(--rand);border-radius:8px;padding:12px;margin-bottom:12px}
+label{display:block;margin:.4em 0}input[type=text]{width:100%;padding:8px;font:inherit;background:var(--bg);color:var(--fg);border:1px solid var(--rand);border-radius:6px}
+button{font:inherit;padding:8px 14px;border:1px solid var(--rand);border-radius:6px;background:var(--card);color:var(--fg);cursor:pointer}
+button.haupt{background:var(--akz);color:#fff;border-color:var(--akz)}button[aria-pressed=true]{outline:2px solid var(--akz)}
+.leise{opacity:.75;font-size:.9rem}
+#raster{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+.kachel{background:#000;border-radius:8px;overflow:hidden;position:relative;aspect-ratio:4/3}
+.kachel img,.kachel canvas{width:100%;height:100%;object-fit:contain;display:block}
+.kachel span{position:absolute;left:6px;bottom:6px;background:rgba(0,0,0,.65);color:#fff;padding:2px 8px;border-radius:4px;font-size:.85rem}
+#leiste{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+#status{min-height:1.4em}
+</style></head><body><main>
+<h1>Win95OS-Konferenz</h1>
+<div id="beitritt" class="karte">
+ <label>Raumname <input id="raum" type="text" maxlength="64" autocomplete="off"></label>
+ <label>Dein Name <input id="name" type="text" maxlength="32" autocomplete="off"></label>
+ <label><input id="mitkam" type="checkbox" checked> Kamerabild senden</label>
+ <label><input id="mitmik" type="checkbox" checked> Ton senden</label>
+ <p class="leise">Was passiert: Dein Browser baut eine verschlüsselte Verbindung zu dem Server auf, von dem diese Seite stammt. Gesendetes Bild und Ton werden dort an die anderen Teilnehmer im selben Raum weitergereicht und nicht gespeichert. Das Zertifikat dieses Servers hat er selbst erzeugt; keine andere Stelle ist beteiligt. Ohne Häkchen siehst und hörst du nur zu.</p>
+ <button id="los" class="haupt">Beitreten</button>
+</div>
+<div id="raumansicht" hidden>
+ <div id="leiste">
+  <button id="bkam" aria-pressed="true">Kamera</button>
+  <button id="bmik" aria-pressed="true">Mikrofon</button>
+  <button id="bende">Verlassen</button>
+ </div>
+ <div id="status" class="leise"></div>
+ <div id="raster"></div>
+</div>
+</main>
+<script>
+"use strict";
+const T_HALLO=0x12,T_BEI=0x10,T_WEG=0x11,T_VIDEO=0x20,T_TON=0x21;
+const RATE=16000, W=320, H=240, FPS=10;
+const $=id=>document.getElementById(id);
+let ws,ctx,strom,kamAn=false,mikAn=false,meineId=0,timer=0,teiln={},lokalCanvas,lokalVideo,knoten=[];
+$("raum").value=localStorage.getItem("k_raum")||"";$("name").value=localStorage.getItem("k_name")||"";
+function status(t){$("status").textContent=t}
+function kachel(id,name){
+  const k=document.createElement("div");k.className="kachel";
+  const i=document.createElement("img");i.alt=name;k.appendChild(i);
+  const s=document.createElement("span");s.textContent=name;k.appendChild(s);
+  $("raster").appendChild(k);return {k,i,naechste:0,url:""};
+}
+async function beitreten(){
+  const raum=$("raum").value.trim(),name=$("name").value.trim()||"Browser";
+  if(!raum){status("Raumname fehlt.");return}
+  try{localStorage.setItem("k_raum",raum);localStorage.setItem("k_name",name)}catch(e){}
+  const wollKam=$("mitkam").checked,wollMik=$("mitmik").checked;
+  ctx=new (window.AudioContext||window.webkitAudioContext)({sampleRate:RATE});
+  await ctx.resume();
+  if(wollKam||wollMik){
+    try{
+      strom=await navigator.mediaDevices.getUserMedia({video:wollKam?{width:W,height:H}:false,audio:wollMik?{echoCancellation:true,noiseSuppression:true}:false});
+    }catch(e){status("Zugriff auf Kamera/Mikrofon nicht möglich ("+e.name+"). Du bist nur Zuschauer.");strom=null}
+  }
+  $("beitritt").hidden=true;$("raumansicht").hidden=false;
+  ws=new WebSocket("wss://"+location.host+"/ws?raum="+encodeURIComponent(raum)+"&name="+encodeURIComponent(name));
+  ws.binaryType="arraybuffer";
+  ws.onopen=()=>{status("Verbunden mit Raum „"+raum+"“.");starteSenden(wollKam,wollMik)};
+  ws.onclose=()=>{status("Verbindung beendet.");stoppen()};
+  ws.onmessage=e=>nachricht(new Uint8Array(e.data));
+}
+function starteSenden(wollKam,wollMik){
+  if(!strom)return;
+  const vt=strom.getVideoTracks()[0],at=strom.getAudioTracks()[0];
+  kamAn=!!vt;mikAn=!!at;
+  $("bkam").disabled=!vt;$("bmik").disabled=!at;
+  $("bkam").setAttribute("aria-pressed",kamAn);$("bmik").setAttribute("aria-pressed",mikAn);
+  if(vt){
+    lokalVideo=document.createElement("video");lokalVideo.srcObject=new MediaStream([vt]);lokalVideo.muted=true;lokalVideo.play();
+    lokalCanvas=document.createElement("canvas");lokalCanvas.width=W;lokalCanvas.height=H;
+    const lk=kachel(0,"Du");lk.i.replaceWith(lokalCanvas);lokalCanvas.style.cssText="width:100%;height:100%;object-fit:contain";
+    timer=setInterval(bildSenden,1000/FPS);
+  }
+  if(at)tonStarten(at);
+}
+function bildSenden(){
+  if(!kamAn||ws.readyState!==1||lokalVideo.readyState<2)return;
+  lokalCanvas.getContext("2d").drawImage(lokalVideo,0,0,W,H);
+  if(ws.bufferedAmount>200000)return;
+  lokalCanvas.toBlob(b=>{if(!b||ws.readyState!==1)return;b.arrayBuffer().then(a=>{const m=new Uint8Array(a.byteLength+1);m[0]=T_VIDEO;m.set(new Uint8Array(a),1);ws.send(m)})},"image/jpeg",0.6);
+}
+function tonStarten(at){
+  const quelle=ctx.createMediaStreamSource(new MediaStream([at]));
+  const sp=ctx.createScriptProcessor(1024,1,1);
+  const stumm=ctx.createGain();stumm.gain.value=0;
+  let rest=new Int16Array(0);
+  sp.onaudioprocess=e=>{
+    if(!mikAn||ws.readyState!==1)return;
+    const f=e.inputBuffer.getChannelData(0),n=f.length,m=new Uint8Array(1+n*2),dv=new DataView(m.buffer);
+    m[0]=T_TON;for(let i=0;i<n;i++){let v=Math.max(-1,Math.min(1,f[i]));dv.setInt16(1+i*2,v<0?v*32768:v*32767,true)}
+    ws.send(m);
+  };
+  quelle.connect(sp);sp.connect(stumm);stumm.connect(ctx.destination);knoten.push(quelle,sp,stumm);
+}
+function nachricht(d){
+  const t=d[0];
+  if(t===T_HALLO){meineId=d[1];return}
+  if(t===T_BEI){const n=new TextDecoder().decode(d.subarray(2));teiln[d[1]]=Object.assign(kachel(d[1],n),{name:n,tonZeit:0});status(Object.keys(teiln).length+" weitere im Raum.");return}
+  if(t===T_WEG){const p=teiln[d[1]];if(p){p.k.remove();if(p.url)URL.revokeObjectURL(p.url);delete teiln[d[1]]}status(Object.keys(teiln).length+" weitere im Raum.");return}
+  const p=teiln[d[1]];if(!p)return;
+  if(t===T_VIDEO){
+    const u=URL.createObjectURL(new Blob([d.subarray(2)],{type:"image/jpeg"}));
+    p.i.onload=()=>{if(p.url)URL.revokeObjectURL(p.url);p.url=u};p.i.src=u;
+  }else if(t===T_TON){
+    const n=(d.length-2)>>1;if(n<=0)return;
+    const dv=new DataView(d.buffer,d.byteOffset+2,n*2),buf=ctx.createBuffer(1,n,RATE),c=buf.getChannelData(0);
+    for(let i=0;i<n;i++)c[i]=dv.getInt16(i*2,true)/32768;
+    const s=ctx.createBufferSource();s.buffer=buf;s.connect(ctx.destination);
+    const jetzt=ctx.currentTime;
+    if(p.tonZeit<jetzt+0.01||p.tonZeit>jetzt+0.6)p.tonZeit=jetzt+0.08;
+    s.start(p.tonZeit);p.tonZeit+=n/RATE;
+  }
+}
+function stoppen(){
+  clearInterval(timer);if(strom){strom.getTracks().forEach(t=>t.stop());strom=null}
+  knoten.forEach(k=>{try{k.disconnect()}catch(e){}});knoten=[];
+}
+$("los").onclick=beitreten;
+$("bkam").onclick=()=>{kamAn=!kamAn;strom.getVideoTracks()[0].enabled=kamAn;$("bkam").setAttribute("aria-pressed",kamAn)};
+$("bmik").onclick=()=>{mikAn=!mikAn;strom.getAudioTracks()[0].enabled=mikAn;$("bmik").setAttribute("aria-pressed",mikAn)};
+$("bende").onclick=()=>{if(ws)ws.close();stoppen();location.reload()};
+</script></body></html>
