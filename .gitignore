@@ -16,3 +16,4 @@ tools/uefi_test/sb/keys/
 tools/uefi_test/*.efi
 tools/uefi_test/sb/*.efi
 !tools/gnu-efi/**/*.o
+tools/canvastest/pages/ms*.html
