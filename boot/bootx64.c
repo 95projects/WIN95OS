@@ -24,6 +24,7 @@
 
 /* Kernel wird an diese virtuelle Adresse gemappt */
 #define MAX_VIDEO_MODES 32
+#define MAX_MONITORS    8
 #define KERNEL_VIRT_BASE 0xFFFFFFFF80000000ULL
 
 /* Page Table Flags */
@@ -83,6 +84,15 @@ struct boot_info {
     UINT32 boot_flags;         /* Erweiterter Start, siehe include/boot_info.h (BF_*) */
     UINT32 esp_part_guid_gueltig;   /* "EFI + exFAT", siehe include/boot_info.h */
     UINT8  esp_part_guid[16];
+    /* Mehrere Bildschirme — siehe include/boot_info.h */
+    UINT32 monitor_count;
+    struct monitor_info {
+        UINT64 base_addr;
+        UINT32 width;
+        UINT32 height;
+        UINT32 pitch;
+        UINT32 pixel_format;
+    } monitors[MAX_MONITORS];
 };
 
 #define BF_USB_AUS             (1u << 0)
@@ -302,6 +312,83 @@ static EFI_STATUS setup_gop(void) {
           binfo->video_mode_count);
 
     return EFI_SUCCESS;
+}
+
+/* ═══════════════════════════════════════════
+ * Mehrere Bildschirme (Dez 2026)
+ *
+ * Jedes Anzeigegeraet, dem die Firmware einen EIGENEN Framebuffer gegeben hat, hat ein eigenes
+ * GraphicsOutput-Handle. Nicht dazu gehoert das Sammel-Handle der Konsole ("ConSplitter"):
+ * es bildet nur ueber Blt auf die echten ab (Format "BltOnly" bzw. Adresse 0) oder wiederholt bei
+ * nur einem Geraet dessen Adresse -- beides wird uebersprungen. Ohne GPU-Treiber gibt es nur das,
+ * was die Firmware schon eingeschaltet hat (z.B. iGPU + Grafikkarte, wenn im BIOS beide aktiv sind;
+ * ein zweiter Anschluss derselben Karte erscheint meist NICHT als eigenes Handle).
+ * ═══════════════════════════════════════════ */
+static UINT32 bester_modus_fuer(EFI_GRAPHICS_OUTPUT_PROTOCOL* gop, int niedrig) {
+    UINT32 best = gop->Mode->Mode, beste_punkte = 0;
+    for (UINT32 i = 0; i < gop->Mode->MaxMode; i++) {
+        EFI_GRAPHICS_OUTPUT_MODE_INFORMATION* info; UINTN is;
+        if (EFI_ERROR(uefi_call_wrapper(gop->QueryMode, 4, gop, i, &is, &info))) continue;
+        if (info->PixelFormat != PixelBlueGreenRedReserved8BitPerColor &&
+            info->PixelFormat != PixelRedGreenBlueReserved8BitPerColor) continue;
+        UINT32 w = info->HorizontalResolution, h = info->VerticalResolution, punkte;
+        if (w < 640 || h < 480) continue;
+        /* gleiche Wertung wie beim Hauptbildschirm (setup_gop): 1024x768 bevorzugt */
+        if (niedrig && w == 800 && h == 600)       punkte = 5000;
+        else if (niedrig && w == 640 && h == 480)  punkte = 4000;
+        else if (w == 1024 && h == 768)            punkte = 1000;
+        else if (w == 800  && h == 600)            punkte = 900;
+        else if (w == 1280 && h == 1024)           punkte = 800;
+        else if (w == 1280 && h == 720)            punkte = 800;
+        else if (w <= 1280 && h <= 1024)           punkte = 700;
+        else if (w == 640  && h == 480)            punkte = 600;
+        else                                       punkte = 100;
+        if (punkte > beste_punkte) { beste_punkte = punkte; best = i; }
+    }
+    return best;
+}
+
+static void setup_weitere_gops(void) {
+    EFI_GUID gg = EFI_GRAPHICS_OUTPUT_PROTOCOL_GUID;
+    UINTN n = 0; EFI_HANDLE* h = 0;
+    int niedrig = (binfo->boot_flags & BF_NIEDRIGE_AUFLOESUNG) != 0;
+
+    /* Eintrag 0 = Hauptbildschirm (so, wie setup_gop ihn schon eingestellt hat) */
+    binfo->monitors[0].base_addr    = binfo->fb.base_addr;
+    binfo->monitors[0].width        = binfo->fb.width;
+    binfo->monitors[0].height       = binfo->fb.height;
+    binfo->monitors[0].pitch        = binfo->fb.pitch;
+    binfo->monitors[0].pixel_format = binfo->fb_pixel_format;
+    binfo->monitor_count = 1;
+
+    if (EFI_ERROR(uefi_call_wrapper(BS->LocateHandleBuffer, 5, ByProtocol, &gg, NULL, &n, &h)) || !h) return;
+    for (UINTN i = 0; i < n && binfo->monitor_count < MAX_MONITORS; i++) {
+        EFI_GRAPHICS_OUTPUT_PROTOCOL* gop;
+        if (EFI_ERROR(uefi_call_wrapper(BS->HandleProtocol, 3, h[i], &gg, (void**)&gop)) || !gop || !gop->Mode || !gop->Mode->Info) continue;
+        if (gop->Mode->Info->PixelFormat == PixelBltOnly || gop->Mode->FrameBufferBase == 0 || gop->Mode->FrameBufferSize == 0) continue;
+
+        int doppelt = 0;
+        for (UINT32 k = 0; k < binfo->monitor_count; k++)
+            if (binfo->monitors[k].base_addr == gop->Mode->FrameBufferBase) doppelt = 1;
+        if (doppelt) continue;
+
+        UINT32 modus = bester_modus_fuer(gop, niedrig);
+        if (modus != gop->Mode->Mode) uefi_call_wrapper(gop->SetMode, 2, gop, modus);
+        EFI_GRAPHICS_OUTPUT_MODE_INFORMATION* info = gop->Mode->Info;
+        if (info->PixelFormat != PixelBlueGreenRedReserved8BitPerColor &&
+            info->PixelFormat != PixelRedGreenBlueReserved8BitPerColor) continue;   /* nur 32 Bit pro Pixel */
+        if (info->HorizontalResolution < 640 || info->VerticalResolution < 480) continue;
+
+        struct monitor_info* m = &binfo->monitors[binfo->monitor_count];
+        m->base_addr    = gop->Mode->FrameBufferBase;
+        m->width        = info->HorizontalResolution;
+        m->height       = info->VerticalResolution;
+        m->pitch        = info->PixelsPerScanLine * 4;
+        m->pixel_format = (info->PixelFormat == PixelRedGreenBlueReserved8BitPerColor) ? 1 : 0;
+        Print(L"Bildschirm %d: %dx%d, FB @ 0x%lx\n", (int)binfo->monitor_count + 1, (int)m->width, (int)m->height, m->base_addr);
+        binfo->monitor_count++;
+    }
+    uefi_call_wrapper(BS->FreePool, 1, h);
 }
 
 /* ═══════════════════════════════════════════
@@ -752,6 +839,19 @@ static EFI_STATUS setup_page_tables(UINT64* out_cr3) {
         Print(L"Framebuffer @ 0x%lx (%lu Bytes) zusaetzlich gemappt"
               L" — liegt ausserhalb der 4-GB-Identity-Map\n",
               fb_base, fb_size);
+    }
+
+    /* ─── weitere Bildschirme: Framebuffer ueber 4 GB ebenfalls abbilden ─── */
+    for (UINT32 mi = 1; mi < binfo->monitor_count; mi++) {
+        UINT64 mb = binfo->monitors[mi].base_addr;
+        UINT64 ms = (UINT64)binfo->monitors[mi].pitch * (UINT64)binfo->monitors[mi].height;
+        if (mb >= 0x100000000ULL) {
+            if (EFI_ERROR(map_identity_range(pml4, mb, ms))) {
+                Print(L"Bildschirm %d: Mapping fehlgeschlagen, wird nicht benutzt\n", (int)mi + 1);
+                for (UINT32 k = mi; k + 1 < binfo->monitor_count; k++) binfo->monitors[k] = binfo->monitors[k + 1];
+                binfo->monitor_count--; mi--;
+            }
+        }
     }
 
     /* ─── RAM-Abbild des Startmediums: liegt es (teilweise) ueber 4 GB, zusaetzlich abbilden ─── */
@@ -1254,6 +1354,7 @@ efi_main(EFI_HANDLE image_handle, EFI_SYSTEM_TABLE* system_table) {
     Print(L"[1/5] GOP Framebuffer...\n");
     status = setup_gop();
     if (EFI_ERROR(status)) return status;
+    setup_weitere_gops();
 
     /* 2. Kernel laden */
     Print(L"[2/5] Kernel laden...\n");

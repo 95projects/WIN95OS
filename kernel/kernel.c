@@ -17,6 +17,8 @@
 #include "usbcfg.h"
 #include "tastcfg.h"
 #include "skalierung.h"
+#include "monitore.h"
+#include "fb_wc.h"
 #include "osk.h"
 #include "sprache.h"
 #include "wiederherstellung.h"
@@ -771,10 +773,12 @@ void kmain(struct boot_info* binfo) {
      * jetzt IMMER NULL, weil der Heap zum Zeitpunkt von fb_init() noch
      * gar nicht existierte). Das war die tatsaechliche Ursache des vom
      * Nutzer gemeldeten Flimmerns bei jedem Redraw. */
+    monitore_init(binfo);   /* Liste aller Bildschirme (Bootloader, Dez 2026) */
     fb_back_aktivieren();
     boot_log("Framebuffer-Doppelpuffer aktiviert");
     /* Framebuffer als Write-Combining (vor dem Start weiterer Kerne), siehe fb_wc.c */
     fb_wc_einrichten(fb_get_base(), (uint64_t)fb_get_pitch() * fb_get_height());
+    for (int mi = 1; mi < monitore_zahl() && fb_mehrere_bildschirme(); mi++) fb_wc_zusatz(monitor_hole(mi)->base, (uint64_t)monitor_hole(mi)->pitch * monitor_hole(mi)->hoehe);
     boot_log("Framebuffer-Speichertyp");
 
     /* 8. Timer */
@@ -1535,6 +1539,7 @@ void kmain(struct boot_info* binfo) {
     sprache_laden();
     tastcfg_laden();   /* gespeichertes Tastaturlayout (vor der Anmeldung) */
     skalierung_laden();   /* gespeicherte UI-Skalierung (vor der Anmeldung) */
+    monitore_haupt_laden();   /* gewaehlter Hauptbildschirm (nur mit mehreren Bildschirmen) */
 
     if (usb_zurueckgestellt) {
         struct usb_einstellungen usb_cfg;
@@ -2149,7 +2154,7 @@ void kmain(struct boot_info* binfo) {
             int32_t cy0 = (alt_y < ms.y ? alt_y : ms.y) - (int32_t)cursor_max_hotspot();
             int32_t cy1 = (alt_y > ms.y ? alt_y : ms.y) + sh;
             if (cy0 < 0) cy0 = 0;
-            if (cy1 > (int32_t)fb_get_height()) cy1 = (int32_t)fb_get_height();
+            if (cy1 > (int32_t)fb_desk_height()) cy1 = (int32_t)fb_desk_height();
             if (cy1 > cy0) fb_present_rect((uint32_t)cy0, (uint32_t)(cy1 - cy0));
         } else if (maus_bewegt || cursor_form_geaendert()) {
             /* Reine Mausbewegung aendert NUR den kleinen Streifen, den
@@ -2170,7 +2175,7 @@ void kmain(struct boot_info* binfo) {
             int32_t oben = ((alt_y < ms.y) ? alt_y : ms.y) - (int32_t)cursor_max_hotspot();
             int32_t unten = ((alt_y > ms.y) ? alt_y : ms.y) + sprite_h;
             if (oben < 0) oben = 0;
-            if ((uint32_t)unten > fb_get_height()) unten = (int32_t)fb_get_height();
+            if ((uint32_t)unten > fb_desk_height()) unten = (int32_t)fb_desk_height();
             if (unten > oben) {
                 fb_present_rect((uint32_t)oben, (uint32_t)(unten - oben));
             }

@@ -305,7 +305,7 @@ static void zeiger_umsetzen(struct sitz* s, uint8_t maske, uint32_t x, uint32_t 
     if (maske & 1) b |= MOUSE_LEFT;
     if (maske & 2) b |= MOUSE_MIDDLE;
     if (maske & 4) b |= MOUSE_RIGHT;
-    uint32_t w = fb_get_width(), h = fb_get_height();
+    uint32_t w = fb_desk_width(), h = fb_desk_height();
     if (x >= w) x = w ? w - 1 : 0;
     if (y >= h) y = h ? h - 1 : 0;
     mouse_position_inject((int32_t)x, (int32_t)y, b);
@@ -381,7 +381,7 @@ static int handshake(struct sitz* s) {
         b4(s, 0); spuelen(s);
     } else if (v38) { b4(s, 0); spuelen(s); }
     uint8_t teilen; if (lesen_genau(s, &teilen, 1, 1000) < 0) return -1;
-    uint32_t w = fb_get_width(), h = fb_get_height();
+    uint32_t w = fb_desk_width(), h = fb_desk_height();
     if (bild_vorbereiten(s, w, h) < 0) return -1;
     b2(s, w); b2(s, h);
     uint8_t pf[16] = { 32, 24, 0, 1, 0, 255, 0, 255, 0, 255, 16, 8, 0, 0, 0, 0 };   /* 32 Bit, Tiefe 24, little endian, true colour, RGB 16/8/0 */
@@ -411,7 +411,7 @@ static void sitzung(tcp_handle h) {
             uint64_t jetzt = timer_get_ticks();
             if (s->anfrage && jetzt - letzte >= 3) {
                 letzte = jetzt;
-                uint32_t w = fb_get_width(), hh = fb_get_height();
+                uint32_t w = fb_desk_width(), hh = fb_desk_height();
                 int neu = 0;
                 if (w != s->sw || hh != s->sh) {
                     if (!s->groesse_ok) { status("Aufloesung geaendert - Betrachter versteht das nicht"); break; }

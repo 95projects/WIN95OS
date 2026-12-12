@@ -110,7 +110,11 @@ void fb_draw_bevel_raised(uint32_t x, uint32_t y, uint32_t w, uint32_t h);
 void fb_draw_bevel_sunken(uint32_t x, uint32_t y, uint32_t w, uint32_t h);
 
 /* Info */
-uint32_t fb_get_width(void);
+uint32_t fb_get_width(void);   /* Breite des HAUPTBILDSCHIRMS (logisch) */
+uint32_t fb_desk_width(void);  /* ganzer erweiterter Desktop; bei einem Bildschirm == fb_get_width() */
+uint32_t fb_desk_height(void);
+int      fb_mehrere_bildschirme(void);   /* 1 = der Desktop ist ueber mehrere Bildschirme verteilt */
+int      fb_haupt_setzen(int phys);       /* Hauptbildschirm wechseln (nur mit mehreren Bildschirmen), 0 = ok */
 const uint32_t* fb_zeichenpuffer(uint32_t* pitch);   /* Zeichenpuffer (nur lesen), *pitch = Bytes pro Zeile */
 uint32_t fb_get_pixel(uint32_t x, uint32_t y);  /* rohes Pixel lesen */
 void     fb_put_pixel_raw(uint32_t x, uint32_t y, uint32_t raw);

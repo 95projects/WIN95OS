@@ -195,7 +195,7 @@ static void hintergrund_zurueck(void) {
             if (pixel_art(f, k, off, cx, cy) == 0) continue;
             int32_t px = letzte_ox + cx, py = letzte_oy + cy;
             if (px < 0 || py < 0) continue;
-            if ((uint32_t)px >= fb_get_width() || (uint32_t)py >= fb_get_height()) continue;
+            if ((uint32_t)px >= fb_desk_width() || (uint32_t)py >= fb_desk_height()) continue;
             fb_put_pixel_raw(px, py, hintergrund[cy][cx]);
         }
     }
@@ -226,7 +226,7 @@ void cursor_draw(int32_t x, int32_t y) {
             if (art == 0) continue;
             int32_t px = ox + cx, py = oy + cy;
             if (px < 0 || py < 0) continue;
-            if ((uint32_t)px >= fb_get_width() || (uint32_t)py >= fb_get_height()) continue;
+            if ((uint32_t)px >= fb_desk_width() || (uint32_t)py >= fb_desk_height()) continue;
             uint32_t alt = fb_get_pixel(px, py);
             hintergrund[cy][cx] = alt;
             if (art == 3) fb_put_pixel_raw(px, py, (alt >> 1) & 0x007F7F7F);   /* Schatten: Hintergrund halb so hell */

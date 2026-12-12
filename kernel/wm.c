@@ -6,6 +6,7 @@
 #include "haenger.h"
 #include "wlan80211.h"
 #include "wm.h"
+#include "monitore.h"
 #include "schnellstart.h"
 #include "bildschirmfoto.h"
 #include "sprache.h"
@@ -33,6 +34,7 @@
  * gueltig. wm_mark_dirty()/wm_mark_dirty_rect() von aussen heisst dagegen: ein Inhalt hat sich geaendert. */
 static void zus_voll(void);
 static void zus_rect(int32_t x, int32_t y, int32_t w, int32_t h);
+static void bildschirm_grenzen(int32_t x, int32_t y, int32_t* l, int32_t* o, int32_t* r, int32_t* u);
 static void fp_ungueltig(int id);
 static void fp_alle_ungueltig(void);
 static void fp_rect_ungueltig(int32_t x, int32_t y, int32_t w, int32_t h);
@@ -454,10 +456,14 @@ void wm_maximize_window(int id) {
     win->restore_h = win->height;
 
     /* Maximieren: ganze Fläche minus Taskbar */
-    win->x = 0;
-    win->y = 0;
-    win->width = fb_get_width();
-    win->height = fb_get_height() - TASKBAR_H;
+    {
+        int32_t l, o, r, u;   /* Bildschirm, auf dem das Fenster liegt (bei einem Bildschirm: ganzer Bildschirm) */
+        bildschirm_grenzen(win->x + (int32_t)win->width / 2, win->y + 8, &l, &o, &r, &u);
+        win->x = l;
+        win->y = o;
+        win->width = (uint32_t)(r - l);
+        win->height = (uint32_t)(u - o) - TASKBAR_H;
+    }
     win->flags |= WF_MAXIMIZED;
 }
 
@@ -607,15 +613,23 @@ static uint32_t menu_sub_breite(struct wm_menu_item* it) {
     return w > max ? max : w;
 }
 /* linke Kante: unter dem Titel, aber nicht ueber den rechten Bildschirmrand hinaus */
+/* Rechte und untere Kante des Bildschirms, auf dem der Punkt liegt (bei einem Bildschirm: der ganze Bildschirm); l/o = linke/obere Kante */
+static void bildschirm_grenzen(int32_t x, int32_t y, int32_t* l, int32_t* o, int32_t* r, int32_t* u) {
+    if (fb_mehrere_bildschirme()) {
+        const struct monitor* m = monitor_hole(monitor_naechster(x, y));
+        *l = m->x; *o = m->y; *r = m->x + (int32_t)m->breite; *u = m->y + (int32_t)m->hoehe;
+    } else { *l = 0; *o = 0; *r = (int32_t)fb_get_width(); *u = (int32_t)fb_get_height(); }
+}
 static int32_t menu_drop_x(int32_t dx, uint32_t w) {
-    int32_t sw = (int32_t)fb_get_width();
+    int32_t l, o, sw, u; bildschirm_grenzen(dx, 0, &l, &o, &sw, &u);
     if (dx + (int32_t)w > sw) dx = sw - (int32_t)w;
-    return dx < 0 ? 0 : dx;
+    return dx < l ? l : dx;
 }
 static int32_t menu_sub_x(int32_t dx, uint32_t dw, uint32_t sw_) {
-    int32_t sx = dx + (int32_t)dw - 4, sw = (int32_t)fb_get_width();
+    int32_t l, o, sw, u; bildschirm_grenzen(dx, 0, &l, &o, &sw, &u);
+    int32_t sx = dx + (int32_t)dw - 4;
     if (sx + (int32_t)sw_ > sw) sx = dx - (int32_t)sw_ + 4;           /* kein Platz rechts: links daneben */
-    return sx < 0 ? 0 : sx;
+    return sx < l ? l : sx;
 }
 
 /* Höhe eines Aufklappmenüs */
@@ -953,6 +967,12 @@ static int menu_handle_click(int32_t mx, int32_t my) {
 void wm_draw_desktop(void) {
     uint32_t desktop_h = fb_get_height() - TASKBAR_H;
     fb_fill_rect(0, 0, fb_get_width(), desktop_h, desktop_farbe);
+    if (fb_mehrere_bildschirme()) {   /* weitere Bildschirme: ganze Flaeche (ohne Taskleiste) in der Desktopfarbe */
+        for (int mi = 1; mi < monitore_zahl(); mi++) {
+            const struct monitor* m = monitor_hole(mi);
+            fb_fill_rect((uint32_t)m->x, (uint32_t)m->y, m->breite, m->hoehe, desktop_farbe);
+        }
+    }
 
     /* Desktop-Icons zeichnen */
     desktop_draw();
@@ -1179,13 +1199,102 @@ static void tl_rahmen(uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
     fb_fill_rect(x + w - 4, y + 3, 1, h - 6, 0x00808080);
 }
 
+/* ─── Mehrere Bildschirme: Taskleiste auf jedem Bildschirm ───
+ * Jeder Bildschirm hat unten eine Taskleiste mit den Knoepfen der Fenster, die auf ihm liegen (Mitte der Titelleiste).
+ * Start-Knopf, Schnellstart und Tray gibt es nur auf dem Hauptbildschirm (Bildschirm 0). */
+static int fenster_monitor(int i) {
+    if (!fb_mehrere_bildschirme()) return 0;
+    return monitor_naechster(windows[i].x + (int32_t)windows[i].width / 2, windows[i].y + 8);
+}
+/* Lage der Zusatz-Taskleiste von Bildschirm m (m >= 1) */
+static void zt_leiste(int m, int32_t* x, int32_t* y, int32_t* w) {
+    const struct monitor* mo = monitor_hole(m);
+    *x = mo->x; *w = (int32_t)mo->breite; *y = mo->y + (int32_t)mo->hoehe - TASKBAR_H;
+}
+/* Lage des Knopfes von Fenster win auf der Zusatz-Taskleiste m; 0 = kein Knopf (anderer Bildschirm / kein Platz) */
+static int zt_knopf(int m, int win, int32_t* x, int32_t* y) {
+    int32_t lx, ly, lw; zt_leiste(m, &lx, &ly, &lw);
+    int32_t bx = lx + 4;
+    for (int i = 0; i < window_count; i++) {
+        if (!(windows[i].flags & WF_VISIBLE) || fenster_monitor(i) != m) continue;
+        if (bx + 120 > lx + lw - 4) return 0;
+        if (i == win) { *x = bx; *y = ly + 2; return 1; }
+        bx += 122;
+    }
+    return 0;
+}
+static void zt_zeichnen(void) {
+    if (!fb_mehrere_bildschirme()) return;
+    for (int m = 1; m < monitore_zahl(); m++) {
+        int32_t lx, ly, lw; zt_leiste(m, &lx, &ly, &lw);
+        fb_fill_rect((uint32_t)lx, (uint32_t)ly, (uint32_t)lw, TASKBAR_H, COL_TASKBAR);
+        fb_draw_hline((uint32_t)lx, (uint32_t)ly, (uint32_t)lw, COL_HIGHLIGHT);
+        fb_draw_hline((uint32_t)lx, (uint32_t)ly + 1, (uint32_t)lw, COL_WINDOW_BG);
+        for (int i = 0; i < window_count; i++) {
+            int32_t bx, by;
+            if (!(windows[i].flags & WF_VISIBLE) || fenster_monitor(i) != m) continue;
+            if (!zt_knopf(m, i, &bx, &by)) continue;
+            uint32_t bh = TASKBAR_H - 4;
+            fb_fill_rect((uint32_t)bx, (uint32_t)by, 120, bh, COL_WINDOW_BG);
+            if (i == focused_window && !(windows[i].flags & WF_MINIMIZED)) draw_sunken((uint32_t)bx, (uint32_t)by, 120, bh);
+            else draw_raised((uint32_t)bx, (uint32_t)by, 120, bh);
+            char kurz[16]; int len = 0; const char* t = tr(windows[i].title);
+            while (t[len] && len < 14) { kurz[len] = t[len]; len++; }
+            kurz[len] = 0;
+            draw_text((uint32_t)bx + 4, (uint32_t)by + (bh - FONT_HEIGHT) / 2, kurz, COL_BLACK, COL_WINDOW_BG, 1);
+        }
+    }
+}
+/* Liegt der Punkt auf einer Zusatz-Taskleiste? Gibt den Bildschirm zurueck (>= 1) oder 0 */
+static int zt_bei(int32_t mx, int32_t my) {
+    if (!fb_mehrere_bildschirme()) return 0;
+    for (int m = 1; m < monitore_zahl(); m++) {
+        int32_t lx, ly, lw; zt_leiste(m, &lx, &ly, &lw);
+        if (mx >= lx && mx < lx + lw && my >= ly && my < ly + TASKBAR_H) return m;
+    }
+    return 0;
+}
+/* Klick auf eine Zusatz-Taskleiste: Knopf bedienen wie auf dem Hauptbildschirm. 1 = Klick verbraucht */
+static int zt_klick(int32_t mx, int32_t my) {
+    int m = zt_bei(mx, my);
+    if (!m) return 0;
+    for (int i = 0; i < window_count; i++) {
+        int32_t bx, by;
+        if (!(windows[i].flags & WF_VISIBLE) || fenster_monitor(i) != m) continue;
+        if (!zt_knopf(m, i, &bx, &by)) continue;
+        if (mx >= bx && mx < bx + 120 && my >= by && my < by + (int32_t)(TASKBAR_H - 4)) {
+            if (windows[i].flags & WF_MINIMIZED) wm_restore_window(i);
+            else if (i == focused_window) wm_minimize_window(i);
+            else wm_focus_window(i);
+            zus_voll();
+            break;
+        }
+    }
+    return 1;
+}
+/* Aendert sich, wenn sich ein Knopf auf irgendeiner Taskleiste aendert (Fenster wechselt den Bildschirm usw.) */
+static void zt_beobachten(void) {
+    static uint32_t alt = 0;
+    uint32_t h = 17;
+    for (int i = 0; i < window_count; i++) {
+        if (!(windows[i].flags & WF_VISIBLE)) continue;
+        h = h * 31u + (uint32_t)i;
+        h = h * 31u + (uint32_t)fenster_monitor(i);
+        h = h * 31u + ((windows[i].flags & WF_MINIMIZED) ? 1u : 0u) + (i == focused_window ? 2u : 0u);
+    }
+    if (h == alt) return;
+    alt = h;
+    zus_rect(0, (int32_t)(fb_get_height() - TASKBAR_H), (int32_t)fb_get_width(), TASKBAR_H);
+    for (int m = 1; m < monitore_zahl(); m++) { int32_t lx, ly, lw; zt_leiste(m, &lx, &ly, &lw); zus_rect(lx, ly, lw, TASKBAR_H); }
+}
+
 /* Lage eines Taskleistenknopfes (wie beim Zeichnen); 0 = gibt es nicht (mehr) */
 static int tl_rect(int art, uint32_t* x, uint32_t* y, uint32_t* w, uint32_t* h) {
     uint32_t sw = fb_get_width(), ty = fb_get_height() - TASKBAR_H;
     if (art == -1) { *x = 2; *y = ty + 2; *w = START_BTN_W; *h = TASKBAR_H - 4; return 1; }
     uint32_t btn_x = START_BTN_W + 8 + schnellstart_breite();
     for (int i = 0; i < window_count; i++) {
-        if (!(windows[i].flags & WF_VISIBLE)) continue;
+        if (!(windows[i].flags & WF_VISIBLE) || fenster_monitor(i) != 0) continue;
         if (i == art) { *x = btn_x; *y = ty + 2; *w = 120; *h = TASKBAR_H - 4; return 1; }
         btn_x += 120 + 2;
         if (btn_x + 120 > sw - 156 - (osk_symbol_anzeigen() ? 22u : 0u) - (vnc_server_verbunden() ? 22u : 0u)) break;
@@ -1239,7 +1348,7 @@ void wm_draw_taskbar(void) {
     uint32_t btn_w = 120;
 
     for (int i = 0; i < window_count; i++) {
-        if (!(windows[i].flags & WF_VISIBLE)) continue;
+        if (!(windows[i].flags & WF_VISIBLE) || fenster_monitor(i) != 0) continue;
 
         uint32_t bx = btn_x;
         uint32_t by = ty + 2;
@@ -1763,7 +1872,7 @@ int  wm_fensterschatten_lesen(void) { return g_fensterschatten; }
 static void fensterschatten_zeichnen(const struct window* win) {
     const int off = 4;
     int32_t x = win->x, y = win->y, w = (int32_t)win->width, h = (int32_t)win->height;
-    int32_t sw = (int32_t)fb_get_width(), sh = (int32_t)fb_get_height();
+    int32_t sw = (int32_t)fb_desk_width(), sh = (int32_t)fb_desk_height();
     for (int32_t py = y + off; py < y + h + off && py < sh; py++) {
         int32_t x0 = (py < y + h) ? x + w : x + off;
         for (int32_t px = x0; px < x + w + off && px < sw; px++) {
@@ -1879,7 +1988,7 @@ static void fp_inhalt_zeichnen(int id, struct window* win, int32_t cx, int32_t c
 static int fp_innen(int id, struct window* win, int32_t cx, int32_t cy, uint32_t cw, uint32_t ch) {
     struct fpuf* f = &fpuf[id];
     if (!g_fpuf_an || !win->on_paint || cw < 8 || ch < 8 || gui_ist_programmfenster(id) || linux_anzeige_ist(id) ||
-        cx < 0 || cy < 0 || (uint32_t)cx + cw > fb_get_width() || (uint32_t)cy + ch > fb_get_height()) {
+        cx < 0 || cy < 0 || (uint32_t)cx + cw > fb_desk_width() || (uint32_t)cy + ch > fb_desk_height()) {
         f->gueltig = 0; f->teil = 0;
         return 0;
     }
@@ -2024,7 +2133,7 @@ int wm_bildschirm_ist_aus(void) { return g_bildschirm_aus; }
 
 void wm_redraw_all(void) {
     if (g_bildschirm_aus) {
-        fb_fill_rect(0, 0, fb_get_width(), fb_get_height(), COL_BLACK);
+        fb_fill_rect(0, 0, fb_desk_width(), fb_desk_height(), COL_BLACK);
         return;
     }
 
@@ -2058,6 +2167,7 @@ void wm_redraw_all(void) {
 
     /* Taskbar (ganz oben) */
     wm_draw_taskbar();
+    zt_zeichnen();
     haenger_marke("wm: Taskleiste");
 
     /* Aufgeklapptes Fenstermenü ganz zuletzt — es soll über
@@ -2258,6 +2368,7 @@ static void kn_hover_pruefen(int32_t mx, int32_t my) {
 
 /* Aus der Hauptschleife VOR dem Zeichnen aufrufen. */
 void wm_knopf_tick(void) {
+    if (fb_mehrere_bildschirme()) zt_beobachten();
     if (tb_phase == 2) {
         tb_warte++;
         int win = tb_win;
@@ -2328,7 +2439,7 @@ void wm_warten_beginn(void) {
     cursor_letzte_pos(&x, &y);
     cursor_draw(x, y);
     int32_t oben = y - (int32_t)cursor_max_hotspot(); if (oben < 0) oben = 0;
-    int32_t unten = y + (int32_t)cursor_max_sprite_hoehe(); if (unten > (int32_t)fb_get_height()) unten = (int32_t)fb_get_height();
+    int32_t unten = y + (int32_t)cursor_max_sprite_hoehe(); if (unten > (int32_t)fb_desk_height()) unten = (int32_t)fb_desk_height();
     if (unten > oben) fb_present_rect((uint32_t)oben, (uint32_t)(unten - oben));
 }
 void wm_warten_ende(void) { zf_letzt = -2; cursor_form_setzen(CURSOR_PFEIL); }
@@ -2618,6 +2729,7 @@ void wm_handle_mouse(int32_t mx, int32_t my, uint8_t buttons, uint8_t prev_butto
 
     /* ─── Klick verarbeiten ─── */
     if (left_pressed) {
+        if (zt_klick(mx, my)) return;   /* Taskleiste eines weiteren Bildschirms */
         /* Startmenü Toggle */
         uint32_t ty = fb_get_height() - TASKBAR_H;
         if (mx >= 2 && mx < (int32_t)(2 + START_BTN_W) &&
@@ -3091,8 +3203,8 @@ static void zus_rect(int32_t x, int32_t y, int32_t w, int32_t h) {
     int32_t x1 = x + w, y1 = y + h;
     if (x < 0) x = 0;
     if (y < 0) y = 0;
-    if (x1 > (int32_t)fb_get_width())  x1 = (int32_t)fb_get_width();
-    if (y1 > (int32_t)fb_get_height()) y1 = (int32_t)fb_get_height();
+    if (x1 > (int32_t)fb_desk_width())  x1 = (int32_t)fb_desk_width();
+    if (y1 > (int32_t)fb_desk_height()) y1 = (int32_t)fb_desk_height();
     if (x1 <= x || y1 <= y) return;
     if (!wm_dirty_teil) { wm_dx0 = x; wm_dy0 = y; wm_dx1 = x1; wm_dy1 = y1; wm_dirty_teil = 1; return; }
     if (x  < wm_dx0) wm_dx0 = x;
@@ -3292,10 +3404,13 @@ void wm_kontext_open(int32_t x, int32_t y,
     /* Am Bildschirmrand nach innen ruecken, damit nichts
      * abgeschnitten wird. */
     uint32_t h = kontext_hoehe();
-    if (x + KONTEXT_BREITE > (int32_t)fb_get_width())
-        x = fb_get_width() - KONTEXT_BREITE - 2;
-    if (y + (int32_t)h > (int32_t)fb_get_height())
-        y = fb_get_height() - h - 2;
+    {
+        int32_t bl, bo, br, bu; bildschirm_grenzen(x, y, &bl, &bo, &br, &bu);
+        if (x + KONTEXT_BREITE > br) x = br - KONTEXT_BREITE - 2;
+        if (y + (int32_t)h > bu)     y = bu - (int32_t)h - 2;
+        if (x < bl) x = bl;
+        if (y < bo) y = bo;
+    }
     if (x < 0) x = 0;
     if (y < 0) y = 0;
 
@@ -3463,7 +3578,7 @@ static void kontext_gewaehlt(int id) {
 void wm_rechtsklick(int32_t mx, int32_t my) {
     /* Taskbar? Die liegt am unteren Rand. */
     uint32_t tb_oben = fb_get_height() - TASKBAR_H;
-    if (my >= (int32_t)tb_oben) {
+    if ((my >= (int32_t)tb_oben && mx < (int32_t)fb_get_width()) || zt_bei(mx, my)) {
         wm_taskbar_rechtsklick(mx, my);
         return;
     }

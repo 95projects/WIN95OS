@@ -27,3 +27,13 @@ Ergebnis in `update/`: `UPDATE.DAT`, `UPDATE.SIG`, die geaenderten Dateien (gros
 - Dann: Update-Programm oeffnen > Ansicht > Nach Updates suchen > Haken setzen > Angehakte einspielen.
 
 Mehr zum Server: `UPDATE_SERVER.md`.
+
+## Manueller Update-Ordner (zum Kopieren)
+Für das Kopieren von Hand auf das Ziellaufwerk (nicht für die Update-Funktion in der Systemsteuerung):
+
+    make update-ordner      # legt build/update/ an
+    make update-zip         # packt daraus build/win95os-update.zip (braucht zip)
+
+Aufbau (Wurzel = Ziellaufwerk, z. B. W:\): `KERNEL.BIN`, `KERNEL.SUM`, `EFI\BOOT\BOOTX64.EFI/.SUM`, `EFI\BOOT\BOOTMGR.EFI/.SUM`, `Programme\*.ELF`,
+`Pakete\*.PKG` und, falls `linux/LINUX.0xx` vorhanden ist, `LINUX.0xx` (je 256 MB). Die `.SUM`-Dateien sind dabei, weil nichts sie nach dem Kopieren
+neu schreibt. Kopieren z. B. mit `Copy-Item .\* W:\ -Recurse -Force`. Ohne Linux-Teile ist das Archiv klein; mit ihnen über 1 GB.

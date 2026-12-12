@@ -201,3 +201,12 @@ const char* fb_wc_text(void) {
     }
     return t;
 }
+
+/* Weitere Bildschirme (Dez 2026): gleicher Speichertyp (Write-Combining) fuer deren Framebuffer. Setzt voraus, dass fb_wc_einrichten()
+ * fuer den Hauptbildschirm schon erfolgreich war (PAT ist dann gesetzt); sonst bleibt der Speichertyp der Firmware. */
+void fb_wc_zusatz(uint64_t base, uint64_t groesse) {
+    if (ergebnis != E_AKTIV || (base & 0xFFF) || groesse == 0) return;
+    uint64_t ende = (base + groesse + 0xFFF) & ~0xFFFULL;
+    for (uint64_t p = base; p < ende; p += 0x1000)
+        vmm_map_page(p, p, PTE_WRITABLE | PTE_PAT4K);
+}

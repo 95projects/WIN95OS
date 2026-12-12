@@ -7075,7 +7075,7 @@ void programm_virenscan_pfad_pruefen(const char* pfad) {
 #define SYSTST_CELL_W       150
 #define SYSTST_CELL_H       70
 #define SYSTST_COLS         4
-#define SYSTST_ANZAHL       33
+#define SYSTST_ANZAHL       34
 
 static int systst_win_id = -1;
 WM_ID_REG(systst_win_id)
@@ -7407,6 +7407,7 @@ struct systst_eintrag {
 };
 
 void programm_fingerabdruck_open(void);
+void programm_bildschirme_open(void);
 static const struct systst_eintrag systst_eintraege[SYSTST_ANZAHL] = {
     { "Sicherheit",       systst_icon_schloss,  programm_sicherheit_open },
     { "Benutzer",         systst_icon_person,   programm_benutzer_open },
@@ -7441,6 +7442,7 @@ static const struct systst_eintrag systst_eintraege[SYSTST_ANZAHL] = {
     { "Sprache",          systst_icon_sprache, programm_sprache_open },
     { "Netzlaufwerke",    systst_icon_netzwerk, programm_netzlaufwerke_open },
     { "Dateifreigabe",    systst_icon_freigabe, programm_dateifreigabe_open },
+    { "Bildschirme",      systst_icon_anzeige,  programm_bildschirme_open },
 };
 
 static int systst_auswahl = -1;                 /* markiertes Applet (erster Klick) */

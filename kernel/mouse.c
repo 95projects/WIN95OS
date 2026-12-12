@@ -7,6 +7,7 @@
 #include "keyboard.h"
 #include "pic.h"
 #include "io.h"
+#include "monitore.h"
 #include "framebuffer.h"
 
 /*
@@ -134,10 +135,16 @@ static void mouse_state_aktualisieren(int32_t dx, int32_t dy, uint8_t buttons) {
     state.x += dx;
     state.y += dy;
 
-    if (state.x < 0) state.x = 0;
-    if (state.y < 0) state.y = 0;
-    if (state.x >= (int32_t)fb_get_width())  state.x = fb_get_width() - 1;
-    if (state.y >= (int32_t)fb_get_height()) state.y = fb_get_height() - 1;
+    if (fb_mehrere_bildschirme()) {
+        /* erweiterter Desktop: der Zeiger bleibt auf den Flaechen der Bildschirme (Luecken bei verschieden grossen Bildschirmen
+         * werden zum naechstgelegenen Bildschirm hin ueberbrueckt) */
+        monitor_punkt_klammern(&state.x, &state.y);
+    } else {
+        if (state.x < 0) state.x = 0;
+        if (state.y < 0) state.y = 0;
+        if (state.x >= (int32_t)fb_get_width())  state.x = fb_get_width() - 1;
+        if (state.y >= (int32_t)fb_get_height()) state.y = fb_get_height() - 1;
+    }
 
     state.updated = 1;
 }

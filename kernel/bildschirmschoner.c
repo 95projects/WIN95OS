@@ -74,8 +74,8 @@ static void stern_neu_starten(struct bs_stern* s, int32_t cx, int32_t cy) {
 }
 
 static void sternenfeld_init(void) {
-    int32_t cx = (int32_t)fb_get_width() / 2;
-    int32_t cy = (int32_t)fb_get_height() / 2;
+    int32_t cx = (int32_t)fb_desk_width() / 2;
+    int32_t cy = (int32_t)fb_desk_height() / 2;
     for (int i = 0; i < STERNENFELD_ANZAHL; i++) {
         stern_neu_starten(&sterne[i], cx, cy);
         /* Schon ein Stueck auf dem Weg starten, statt alle Sterne im
@@ -88,7 +88,7 @@ static void sternenfeld_init(void) {
 }
 
 static void sternenfeld_frame(void) {
-    uint32_t w = fb_get_width(), h = fb_get_height();
+    uint32_t w = fb_desk_width(), h = fb_desk_height();
     int32_t cx = (int32_t)w / 2, cy = (int32_t)h / 2;
     fb_fill_rect(0, 0, w, h, COLOR_BLACK);
     for (int i = 0; i < STERNENFELD_ANZAHL; i++) {
@@ -124,7 +124,7 @@ static uint32_t logo_zufallsfarbe(void) {
 }
 
 static void logos_init(void) {
-    uint32_t w = fb_get_width(), h = fb_get_height();
+    uint32_t w = fb_desk_width(), h = fb_desk_height();
     uint32_t breiten_bereich = (w > LOGO_BREITE) ? (w - LOGO_BREITE) : 1;
     uint32_t hoehen_bereich  = (h > LOGO_HOEHE)  ? (h - LOGO_HOEHE)  : 1;
     for (int i = 0; i < LOGOS_ANZAHL; i++) {
@@ -137,7 +137,7 @@ static void logos_init(void) {
 }
 
 static void logos_frame(void) {
-    uint32_t w = fb_get_width(), h = fb_get_height();
+    uint32_t w = fb_desk_width(), h = fb_desk_height();
     fb_fill_rect(0, 0, w, h, COLOR_BLACK);
     for (int i = 0; i < LOGOS_ANZAHL; i++) {
         struct bs_logo* l = &logos[i];
@@ -233,7 +233,7 @@ int bildschirmschoner_tick(void) {
         /* Leerlauf-Timeout ueberschritten — Schoner aktivieren. */
         aktiv = 1;
         naechster_frame_ticks = 0;
-        fb_fill_rect(0, 0, fb_get_width(), fb_get_height(), COLOR_BLACK);
+        fb_fill_rect(0, 0, fb_desk_width(), fb_desk_height(), COLOR_BLACK);
         if (stil == BILDSCHIRMSCHONER_STERNENFELD) sternenfeld_init();
         else if (stil == BILDSCHIRMSCHONER_LOGOS) logos_init();
         fb_present();

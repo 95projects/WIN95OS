@@ -19,6 +19,7 @@
 #define BOOT_MAGIC 0x57393545  /* "W95E" */
 
 #define MAX_VIDEO_MODES 32
+#define MAX_MONITORS    8      /* mehr Bildschirme als dieser Wert werden ignoriert */
 #define MAX_MEMORY_MAP_ENTRIES 256
 
 /* EFI Memory Types (vereinfacht) */
@@ -121,6 +122,19 @@ struct boot_info {
      * (wird C:), die EFI-Systempartition mit den Startdateien steht hier (wird D:). 0 = normale Installation. */
     uint32_t esp_part_guid_gueltig;
     uint8_t  esp_part_guid[16];
+
+    /* Mehrere Bildschirme (Dez 2026): jedes angeschlossene Anzeigegeraet, das die Firmware als EIGENEN
+     * UEFI-Framebuffer (GOP) meldet. Ohne GPU-Treiber gibt es nur, was die Firmware schon eingeschaltet hat;
+     * Ein-/Ausstecken oder Aufloesungswechsel nach dem Start sind nicht moeglich. Eintrag 0 ist der
+     * Hauptbildschirm (identisch mit fb oben); monitor_count = 0 bei aelteren Bootloadern (dann gilt nur fb). */
+    uint32_t monitor_count;
+    struct monitor_info {
+        uint64_t base_addr;        /* physische Adresse des Framebuffers */
+        uint32_t width;
+        uint32_t height;
+        uint32_t pitch;            /* Bytes pro Zeile */
+        uint32_t pixel_format;     /* 0 = BGR, 1 = RGB (wie fb_pixel_format) */
+    } monitors[MAX_MONITORS];
 };
 
 #define BF_USB_AUS             (1u << 0)   /* USB-Treiber gar nicht starten */

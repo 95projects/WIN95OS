@@ -24,4 +24,6 @@ void fb_wc_messen(void);
 /* Kurzer Text fuer den Geraete-Manager / "Details". Rueckgabe: statischer Puffer. */
 const char* fb_wc_text(void);
 
+void fb_wc_zusatz(uint64_t base, uint64_t groesse);   /* weitere Bildschirme, nach fb_wc_einrichten() */
+
 #endif

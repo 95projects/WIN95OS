@@ -32,7 +32,7 @@ Alle folgenden Befehle laufen im Debian-Fenster.
 
 ```
 sudo apt update
-sudo apt install -y build-essential nasm mtools dosfstools fdisk sbsigntool xorriso python3 git
+sudo apt install -y build-essential nasm mtools dosfstools fdisk sbsigntool xorriso python3 git zip
 ```
 
 `gnu-efi` is not needed; the project ships its own fixed copy in
@@ -130,32 +130,44 @@ sudo dd if=build/win95os.img of=/dev/sdX bs=4M status=progress conv=fsync
 
 ## 7. Update an existing installation / Bestehende Installation aktualisieren
 
-Copy the update files from the build onto the Win95OS drive
-(volume label `W95`). / Die Update-Dateien aus dem Build auf das
-Win95OS-Laufwerk (Bezeichnung `W95`) kopieren.
+`make update-zip` sorts the build into the layout of the Win95OS drive
+and packs it as `build/win95os-update.zip` (kernel, boot files in
+`EFI/BOOT/`, `Programme/`, `Pakete/`, and the Linux parts if they are
+in `linux/`). The package is meant for copying by hand; the online
+update function in the Control Panel uses a different format
+(`tools/erstelle_update.py`, see `UPDATE_ERSTELLEN.md`).
+
+`make update-zip` sortiert den Build in den Aufbau des
+Win95OS-Laufwerks und packt ihn als `build/win95os-update.zip`
+(Kernel, Bootdateien in `EFI/BOOT/`, `Programme/`, `Pakete/` und die
+Linux-Teile, falls sie in `linux/` liegen). Das Paket ist zum
+Kopieren von Hand gedacht; die Online-Update-Funktion in der
+Systemsteuerung nutzt ein anderes Format (`tools/erstelle_update.py`,
+siehe `UPDATE_ERSTELLEN.md`).
+
+```
+make update-zip
+```
+
+Unpack the ZIP and copy its contents onto the Win95OS drive (volume
+label `W95`). Boot files are replaced too – if writing fails, the
+system may not start afterwards.
+
+ZIP entpacken und den Inhalt auf das Win95OS-Laufwerk (Bezeichnung
+`W95`) kopieren. Dabei werden auch die Bootdateien ersetzt – misslingt
+das Schreiben, startet das System danach eventuell nicht mehr.
+
+Windows (PowerShell, in the unpacked folder / im entpackten Ordner;
+`W:` = drive letter of the W95 drive / Laufwerksbuchstabe):
+
+```
+Copy-Item .\* W:\ -Recurse -Force
+```
 
 Linux (mount point may differ / Einhängepunkt kann abweichen):
 
 ```
-D=/media/$USER/W95
-cp build/KERNEL.BIN build/KERNEL.SUM build/LINUX.00* "$D"/
-cp -r build/Pakete/. "$D"/Pakete/
-cp -r build/Programme/. "$D"/Programme/
-```
-
-Windows (PowerShell; `W:` = drive letter of the W95 drive,
-`<DEBIAN-USER>` = your Debian user name):
-
-Windows (PowerShell; `W:` = Laufwerksbuchstabe des W95-Laufwerks,
-`<DEBIAN-USER>` = dein Debian-Benutzername):
-
-```
-$B = "\\wsl$\Debian\home\<DEBIAN-USER>\WIN95OS\build"
-Copy-Item $B\KERNEL.BIN W:\KERNEL.BIN -Force
-Copy-Item $B\KERNEL.SUM W:\KERNEL.SUM -Force
-Copy-Item $B\LINUX.00* W:\ -Force
-Copy-Item $B\Pakete\* W:\Pakete\ -Force
-Copy-Item $B\Programme\* W:\Programme\ -Force
+cp -r ./* /media/$USER/W95/
 ```
 
 There is no guarantee that an update installs or runs on every

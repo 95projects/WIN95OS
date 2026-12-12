@@ -39,7 +39,7 @@ void bildschirmfoto_tick(void) {
     angefordert = 0;
     if (aktiv) return;
     if (!richtlinie_erlaubt(RL_KEINE_BILDSCHIRMFOTOS)) return;   /* hier, nicht in der Tastatur-Unterbrechung */
-    W = (int32_t)fb_get_width(); H = (int32_t)fb_get_height();
+    W = (int32_t)fb_desk_width(); H = (int32_t)fb_desk_height();
     snap = (uint32_t*)kmalloc((size_t)W * (size_t)H * 4); zeile = (uint32_t*)kmalloc((size_t)W * 4);
     if (!snap || !zeile) {
         if (snap) kfree(snap); if (zeile) kfree(zeile); snap = 0; zeile = 0;

@@ -6,6 +6,7 @@
 #include "string.h"
 #include "heap.h"
 #include "par.h"
+#include "monitore.h"
 
 /*
  * Doppelpufferung gegen Flimmern
@@ -71,6 +72,13 @@ static volatile int fb_zp_par_belegt[FB_PAR_PUF];
  * fall auf "alles kopieren", nur eben ohne Diff). */
 static uint32_t* fb_gezeigt = 0;
 static uint8_t*  fb_zeile_gueltig = 0;
+
+/* Mehrere Bildschirme (Dez 2026): fb_multi = 1, wenn der Zeichenpuffer ueber MEHRERE Framebuffer verteilt angezeigt wird. Dann ist
+ * fb_width x fb_height der ganze erweiterte Desktop (Zeilenabstand fb_pitch = Breite * 4, Skalierung 100 %, keine Drehung) und
+ * jeder Bildschirm hat sein eigenes Schattenbild. fb_get_width()/fb_get_height() liefern weiterhin die Groesse des HAUPTBILDSCHIRMS
+ * (Taskleiste, Symbole, Vollbild verhalten sich damit wie bisher); der ganze Desktop steht in fb_desk_width()/fb_desk_height(). */
+static int fb_multi = 0;
+static struct { uint32_t* base; uint32_t* gezeigt; uint8_t* gueltig; } fb_mon[MAX_MONITORS];
 
 /*
  * Farbformat des Framebuffers
@@ -200,7 +208,9 @@ void fb_init(struct framebuffer_info* fb_info) {
  * falls fb_back irgendwann NICHT mehr der allererste kmalloc()-Aufruf
  * ist und ein zuvor freigegebener, nicht mehr garantiert genullter
  * Block wiederverwendet wird). */
+static int fb_multi_aufbauen(void);
 void fb_back_aktivieren(void) {
+    if (monitore_zahl() > 1 && fb_multi_aufbauen()) return;   /* erweiterter Desktop ueber mehrere Bildschirme */
     /* Puffergroesse richtet sich nach pitch (kann breiter sein als
      * width*4, falls die Hardware Zeilen auffuellt) mal height —
      * exakt so gross wie der echte Framebuffer. */
@@ -223,8 +233,11 @@ void fb_back_aktivieren(void) {
     }
 }
 
-uint32_t fb_get_width(void)  { return fb_width; }
-uint32_t fb_get_height(void) { return fb_height; }
+uint32_t fb_get_width(void)  { return fb_multi ? monitor_hole(0)->breite : fb_width; }
+uint32_t fb_get_height(void) { return fb_multi ? monitor_hole(0)->hoehe  : fb_height; }
+uint32_t fb_desk_width(void)  { return fb_width; }    /* ganzer erweiterter Desktop (bei einem Bildschirm == fb_get_width) */
+uint32_t fb_desk_height(void) { return fb_height; }
+int      fb_mehrere_bildschirme(void) { return fb_multi; }
 
 /* Rohes Pixel lesen — so wie es zuletzt GEZEICHNET wurde (fb_back,
  * falls vorhanden), ohne Farbumsortierung. Zum Sichern und
@@ -262,6 +275,7 @@ uint32_t fb_drehung_lesen(void) { return fb_rot; }
 /* Groesste sinnvolle Skalierung: die logische Aufloesung soll mindestens 640x480 bleiben (kleiner passen die Fenster der
  * Programme nicht mehr auf den Bildschirm), hoechstens 400 %. Bei 90/270 Grad sind Breite und Hoehe vertauscht. */
 static uint32_t fb_max_fuer(uint32_t rot) {
+    if (fb_multi) return 100;   /* mit mehreren Bildschirmen: keine Skalierung (siehe MEHRSCHIRM_STATUS.md) */
     uint32_t fw = (rot & 1) ? fb_ph : fb_pw, fh = (rot & 1) ? fb_pw : fb_ph;
     uint32_t m = fw * 100 / 640, mh = fh * 100 / 480;
     if (mh < m) m = mh;
@@ -281,6 +295,7 @@ uint32_t fb_skalierung_max(void) { return fb_max_fuer(fb_rot); }
  * fb_sx/fb_sy sind die zugehoerigen Nachschlagetabellen je Bildschirmspalte/-zeile (siehe zeile_praesentieren()). */
 static int fb_umgeleitet_pruefen(void);
 static int fb_umbauen(uint32_t pct, uint32_t rot) {
+    if (fb_multi && (pct != 100 || rot != 0)) return -1;
     if (rot > 3 || pct < 100 || pct > fb_max_fuer(rot)) return -1;
     if (pct == fb_pct && rot == fb_rot) return 0;
     if (!fb_back || !fb_gezeigt || !fb_zeile_gueltig) return -1;
@@ -819,6 +834,10 @@ static volatile int fb_praesentiert = 0;
 /* Nach dem Ruhezustand kann der Bildspeicher leer sein: Schattenbild verwerfen, damit der naechste
  * fb_present() jede Zeile komplett neu schickt. */
 void fb_neu_zeichnen_erzwingen(void) {
+    if (fb_multi) {
+        for (int i = 0; i < monitore_zahl(); i++) if (fb_mon[i].gueltig) memset(fb_mon[i].gueltig, 0, monitor_hole(i)->hoehe);
+        return;
+    }
     if (fb_zeile_gueltig) memset(fb_zeile_gueltig, 0, fb_ph);
 }
 
@@ -860,6 +879,87 @@ static void zeilen_praesentieren(uint32_t p0, uint32_t p1, size_t xa, size_t xb)
     for (uint32_t r = p0; r < p1; r++) zeile_praesentieren(r, xa, xb);
 }
 
+/* Mehrere Bildschirme: den Ausschnitt [x0,x1) x [y0,y1) des erweiterten Desktops auf die Bildschirme verteilen. Je Zeile wird nur der
+ * Bereich zwischen dem ersten und letzten geaenderten Pixel geschrieben (Vergleich gegen das Schattenbild des jeweiligen Bildschirms,
+ * wie beim Hauptbildschirm). Serielles Praesentieren; Skalierung/Drehung gibt es in diesem Modus nicht. */
+static void mon_zeile_praesentieren(int i, const struct monitor* m, uint32_t vy, uint32_t xa, uint32_t xb) {
+    uint32_t ly = vy - (uint32_t)m->y;
+    const uint32_t* neu = (const uint32_t*)((const uint8_t*)fb_back + (size_t)vy * fb_pitch) + m->x;
+    uint8_t* ziel = (uint8_t*)fb_mon[i].base + (size_t)ly * m->pitch;
+    uint32_t* alt = (uint32_t*)((uint8_t*)fb_mon[i].gezeigt + (size_t)ly * m->pitch);
+    if (!fb_mon[i].gueltig[ly]) {
+        vram_kopieren(ziel, neu, (size_t)m->breite * 4);
+        memcpy(alt, neu, (size_t)m->breite * 4);
+        fb_mon[i].gueltig[ly] = 1;
+        return;
+    }
+    size_t first = xa, n = xb;
+    while (first < n && alt[first] == neu[first]) first++;
+    if (first == n) return;
+    size_t last = n - 1;
+    while (last > first && alt[last] == neu[last]) last--;
+    first &= ~(size_t)1;
+    size_t bytes = (last - first + 1) * 4;
+    vram_kopieren(ziel + first * 4, neu + first, bytes);
+    memcpy((uint8_t*)alt + first * 4, neu + first, bytes);
+}
+static void multi_praesentieren(uint32_t x0, uint32_t y0, uint32_t x1, uint32_t y1) {
+    for (int i = 0; i < monitore_zahl(); i++) {
+        const struct monitor* m = monitor_hole(i);
+        int32_t ax = (int32_t)x0 > m->x ? (int32_t)x0 : m->x, ay = (int32_t)y0 > m->y ? (int32_t)y0 : m->y;
+        int32_t bx = (int32_t)x1 < m->x + (int32_t)m->breite ? (int32_t)x1 : m->x + (int32_t)m->breite;
+        int32_t by = (int32_t)y1 < m->y + (int32_t)m->hoehe ? (int32_t)y1 : m->y + (int32_t)m->hoehe;
+        if (ax >= bx || ay >= by) continue;
+        for (int32_t y = ay; y < by; y++) mon_zeile_praesentieren(i, m, (uint32_t)y, (uint32_t)(ax - m->x), (uint32_t)(bx - m->x));
+    }
+}
+
+/* Zeichenpuffer und Schattenbilder fuer den erweiterten Desktop anlegen. 1 = aktiv; 0 = nicht moeglich (zu wenig Speicher): dann
+ * laeuft alles wie mit einem Bildschirm weiter. */
+static int fb_multi_aufbauen(void) {
+    uint32_t vw, vh; monitore_flaeche(&vw, &vh);
+    size_t vbytes = (size_t)vw * 4 * vh;
+    uint32_t* puffer = (uint32_t*)kmalloc(vbytes);
+    if (!puffer) return 0;
+    int n = monitore_zahl(), ok = 1;
+    for (int i = 0; i < n && ok; i++) {
+        const struct monitor* m = monitor_hole(i);
+        fb_mon[i].base = (uint32_t*)(uintptr_t)m->base;
+        fb_mon[i].gezeigt = (uint32_t*)kmalloc((size_t)m->pitch * m->hoehe);
+        fb_mon[i].gueltig = (uint8_t*)kmalloc(m->hoehe);
+        if (!fb_mon[i].gezeigt || !fb_mon[i].gueltig) ok = 0; else memset(fb_mon[i].gueltig, 0, m->hoehe);
+    }
+    if (!ok) {                       /* Speicher knapp: bei einem Bildschirm bleiben (reservierte Teile bleiben ungenutzt) */
+        kfree(puffer);
+        for (int i = 0; i < n; i++) { if (fb_mon[i].gezeigt) kfree(fb_mon[i].gezeigt); if (fb_mon[i].gueltig) kfree(fb_mon[i].gueltig); fb_mon[i].gezeigt = 0; fb_mon[i].gueltig = 0; }
+        return 0;
+    }
+    memset(puffer, 0, vbytes);
+    fb_back = puffer; fb_width = vw; fb_height = vh; fb_pitch = vw * 4; fb_direkt = 0; fb_multi = 1;
+    return 1;
+}
+int fb_multi_aktiv(void) { return fb_multi; }
+
+/* Hauptbildschirm wechseln (nur bei mehreren Bildschirmen): Anordnung neu, Zeichenpuffer neu. 0 = ok */
+int fb_haupt_setzen(int phys) {
+    if (!fb_multi) return -1;
+    int alt = monitore_haupt_lesen();
+    if (monitore_haupt_setzen(phys) != 0) return -1;
+    int n = monitore_zahl();
+    kfree(fb_back); fb_back = 0;
+    for (int i = 0; i < n; i++) {
+        if (fb_mon[i].gezeigt) kfree(fb_mon[i].gezeigt);
+        if (fb_mon[i].gueltig) kfree(fb_mon[i].gueltig);
+        fb_mon[i].gezeigt = 0; fb_mon[i].gueltig = 0;
+    }
+    if (!fb_multi_aufbauen()) {                       /* sollte nicht vorkommen: alte Anordnung zurueck */
+        monitore_haupt_setzen(alt);
+        if (!fb_multi_aufbauen()) return -1;
+        return -1;
+    }
+    return 0;
+}
+
 /* Messwerte fuer den Geraete-Manager (Zeile "Anzeige"): Dauer des letzten und des laengsten vollen Praesentierens in TSC-Takten */
 static uint64_t fb_praes_letzt, fb_praes_max;
 static int fb_praes_par;
@@ -871,7 +971,8 @@ void fb_present(void) {
     if (__sync_lock_test_and_set(&fb_praesentiert, 1)) return;
     fb_zp_ly = 0xFFFFFFFFu;
     uint64_t t0 = fb_tsc();
-    zeilen_praesentieren(0, fb_ph, 0, 0);
+    if (fb_multi) multi_praesentieren(0, 0, fb_width, fb_height);
+    else zeilen_praesentieren(0, fb_ph, 0, 0);
     fb_praes_letzt = fb_tsc() - t0; if (fb_praes_letzt > fb_praes_max) fb_praes_max = fb_praes_letzt;
     fb_praes_par = par_bereit() && fb_par_an ? par_kerne() : 1;
     __sync_lock_release(&fb_praesentiert);
@@ -912,6 +1013,7 @@ void fb_present_rect(uint32_t y, uint32_t h) {
     if (y >= fb_height || h == 0) return;
     if (y + h > fb_height) h = fb_height - y;
     if (__sync_lock_test_and_set(&fb_praesentiert, 1)) return;
+    if (fb_multi) { multi_praesentieren(0, y, fb_width, y + h); __sync_lock_release(&fb_praesentiert); return; }
     uint32_t qx0, qx1, p0, p1;
     fb_log_zu_phys(0, y, fb_width, h, &qx0, &p0, &qx1, &p1);
     fb_zp_ly = 0xFFFFFFFFu;
@@ -928,6 +1030,7 @@ void fb_present_area(uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
     if (y + h > fb_height) h = fb_height - y;
     if (x + w > fb_width) w = fb_width - x;
     if (__sync_lock_test_and_set(&fb_praesentiert, 1)) return;
+    if (fb_multi) { multi_praesentieren(x, y, x + w, y + h); __sync_lock_release(&fb_praesentiert); return; }
     uint32_t xa, xb, p0, p1;
     fb_log_zu_phys(x, y, w, h, &xa, &p0, &xb, &p1);
     fb_zp_ly = 0xFFFFFFFFu;

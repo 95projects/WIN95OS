@@ -2,6 +2,7 @@
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+#include "monitore.h"
 #include <stdint.h>
 #include "string.h"
 #include "vfs.h"
@@ -354,6 +355,23 @@ int shell_befehle2(const char* cmd, const char* arg) {
     if (strcmp(cmd, "whoami") == 0) { const char* w = konten_aktueller_benutzer(); Z(w[0] ? w : "(niemand angemeldet)"); return 1; }
     if (strcmp(cmd, "uptime") == 0) { A("Laufzeit seit dem Start: "); laufzeit(); Z(""); return 1; }
     if (strcmp(cmd, "mem") == 0) { speicher(); return 1; }
+    if (strcmp(cmd, "bildschirme") == 0) {
+        int n = monitore_zahl();
+        if (arg && arg[0] == 'h' && arg[1] == 'a' && arg[2] == 'u' && arg[3] == 'p' && arg[4] == 't') {      /* bildschirme haupt <Nummer>: wirkt nach dem Neustart */
+            const char* a = arg + 5; while (*a == ' ') a++;
+            int nr = 0; while (*a >= '0' && *a <= '9') nr = nr * 10 + (*a++ - '0');
+            if (nr < 1 || nr > n) { Z("Verwendung: bildschirme haupt <Nummer> (Nummern wie in der Liste)"); return 1; }
+            if (monitore_haupt_speichern(monitor_platz_nummer(nr - 1)) == 0) Z("Gespeichert. Gilt nach dem Neustart."); else Z("Speichern fehlgeschlagen.");
+            return 1;
+        }
+        zahl((uint64_t)n); Z(n == 1 ? " Bildschirm" : " Bildschirme (erweiterter Desktop)");
+        for (int i = 0; i < n; i++) {
+            const struct monitor* m = monitor_hole(i);
+            A("  "); zahl((uint64_t)(i + 1)); A(i == 0 ? " (Haupt): " : ": ");
+            zahl(m->breite); A("x"); zahl(m->hoehe); A(" bei "); zahl((uint64_t)m->x); A(","); zahl((uint64_t)m->y); Z("");
+        }
+        return 1;
+    }
     if (strcmp(cmd, "systeminfo") == 0) { cmd_systeminfo(); return 1; }
     if (strcmp(cmd, "tasklist") == 0) { cmd_tasklist(); return 1; }
     if (strcmp(cmd, "taskkill") == 0) { cmd_taskkill(arg); return 1; }

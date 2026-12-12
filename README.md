@@ -42,6 +42,10 @@ An installed Win95OS can be updated in two ways:
 - via the update function in the Control Panel (Systemsteuerung)
 - manually with the update package from the release
 
+The online update server is only online now and then, for a short
+time – most of the time the update function will not reach it. The
+update package in each release is always available.
+
 Updates are provided as is. There is no guarantee that an
 update will install or run successfully on every system.
 A backup of important files before updating avoids data loss
@@ -50,6 +54,10 @@ if something goes wrong.
 Ein installiertes Win95OS lässt sich auf zwei Wegen aktualisieren:
 - über die Update-Funktion in der Systemsteuerung
 - manuell mit dem Update-Paket aus dem Release
+
+Der Online-Update-Server ist nur ab und zu für kurze Zeit erreichbar –
+meistens findet die Update-Funktion ihn nicht. Das Update-Paket im
+jeweiligen Release ist dagegen immer verfügbar.
 
 Updates werden ohne Gewähr bereitgestellt. Es gibt keine
 Garantie, dass ein Update auf jedem System installiert wird

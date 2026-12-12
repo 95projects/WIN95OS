@@ -7,6 +7,7 @@
 #include "pe_icon.h"
 #include "sprache.h"
 #include "framebuffer.h"
+#include "monitore.h"
 #include "font.h"
 #include "string.h"
 #include "programme.h"
@@ -456,7 +457,7 @@ void desktop_draw(void) {
     if (desk_ar.aktiv) {
         int rx, ry, rw, rh;
         ar_rechteck(&desk_ar, &rx, &ry, &rw, &rh);
-        fb_auswahl_rechteck(rx, ry, rw, rh, 0, 0, (int)fb_get_width(), (int)fb_get_height());
+        fb_auswahl_rechteck(rx, ry, rw, rh, 0, 0, (int)fb_desk_width(), (int)fb_desk_height());
     }
 }
 
@@ -570,6 +571,17 @@ static int desk_ar_trifft_symbol(int i) {
     return ar_trifft(&desk_ar, tx - 1, y + ICON_SIZE + 2, text_w + 2, FONT_HEIGHT);
 }
 
+/* Obere Grenzen fuer Symbolpositionen: bei mehreren Bildschirmen der Bildschirm, auf dem der Punkt (px,py) liegt */
+static void icon_grenzen(int32_t px, int32_t py, int32_t* max_x, int32_t* max_y) {
+    int32_t r = (int32_t)fb_get_width(), u = (int32_t)fb_get_height();
+    if (fb_mehrere_bildschirme()) {
+        const struct monitor* m = monitor_hole(monitor_naechster(px, py));
+        r = m->x + (int32_t)m->breite; u = m->y + (int32_t)m->hoehe;
+    }
+    *max_x = r - ICON_SIZE - 20;
+    *max_y = u - DESKTOP_TASKBAR_H - ICON_SIZE - FONT_HEIGHT - 4;
+}
+
 void desktop_handle_drag(int32_t mx, int32_t my) {
     /* Auswahlrechteck aufziehen: alle Symbole markieren, die es beruehrt (mit Strg zusaetzlich zur bisherigen Markierung) */
     if (desk_ar.scharf || desk_ar.aktiv) {
@@ -589,8 +601,8 @@ void desktop_handle_drag(int32_t mx, int32_t my) {
 
     /* Nicht aus dem sichtbaren Bereich oder unter die Taskleiste ziehen: die Verschiebung so begrenzen, dass die ganze
      * Gruppe sichtbar bleibt (ein einzelnes Symbol verhaelt sich damit wie vorher). */
-    int32_t max_x = (int32_t)fb_get_width() - ICON_SIZE - 20;
-    int32_t max_y = (int32_t)fb_get_height() - DESKTOP_TASKBAR_H - ICON_SIZE - FONT_HEIGHT - 4;
+    int32_t max_x, max_y;
+    icon_grenzen(mx, my, &max_x, &max_y);
     if (max_x < 0) max_x = 0;
     if (max_y < 0) max_y = 0;
     for (int i = 0; i < icon_count; i++) {

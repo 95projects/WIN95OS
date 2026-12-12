@@ -175,7 +175,7 @@ BUILD_DIR = build
 # Targets
 # ═══════════════════════════════════════════════════════════════
 
-.PHONY: all run debug debug-usb clean test test-usb test-ahci test-nvme test-net test-net-e1000 test-net-virtio test-smp vmdk fscheck bootmgr
+.PHONY: all run debug debug-usb clean test test-usb test-ahci test-nvme test-net test-net-e1000 test-net-virtio test-smp vmdk fscheck bootmgr update-zip update-ordner
 
 all: $(BUILD_DIR)/win95os.img
 
@@ -701,6 +701,31 @@ $(BUILD_DIR)/win95os.img: $(BUILD_DIR)/BOOTX64.EFI $(BUILD_DIR)/BOOTMGR.EFI $(BU
 	done
 	@echo "═══ Image fertig: $@ ═══"
 	@sfdisk -l $@ | tail -3
+
+# ─── Manueller Update-Ordner (zum Kopieren auf das Ziellaufwerk) ───
+# Anders als "python3 tools/erstelle_update.py" (Online-Update mit UPDATE.DAT/UPDATE.SIG) ist das hier ein Ordner im
+# Aufbau des Ziellaufwerks (Wurzel = W:\ bzw. die EFI-Partition) mit ALLEN Dateien, auch den .SUM-Pruefsummen:
+#   KERNEL.BIN KERNEL.SUM  EFI\BOOT\BOOTX64.EFI/.SUM BOOTMGR.EFI/.SUM  Programme\*.ELF  Pakete\*.PKG  LINUX.0xx
+# "make update-ordner" legt build/update/ an, "make update-zip" packt daraus build/win95os-update.zip (Kopieren z. B. mit
+# Copy-Item .\* W:\ -Recurse -Force). Linux-Teile (linux/LINUX.0xx) liegen nur bei, wenn sie vorhanden sind (je 256 MB).
+UPDATE_ORDNER = $(BUILD_DIR)/update
+UPDATE_ZIP    = $(BUILD_DIR)/win95os-update.zip
+update-ordner: $(BUILD_DIR)/BOOTX64.EFI $(BUILD_DIR)/BOOTMGR.EFI $(BUILD_DIR)/kernel.bin $(BUILD_DIR)/kernel.sum $(BUILD_DIR)/BOOTX64.SUM $(BUILD_DIR)/BOOTMGR.SUM $(USER_ELFS) $(PAKETE) $(LINUX_TEILE)
+	rm -rf $(UPDATE_ORDNER)
+	mkdir -p $(UPDATE_ORDNER)/EFI/BOOT $(UPDATE_ORDNER)/Programme $(UPDATE_ORDNER)/Pakete
+	cp $(BUILD_DIR)/kernel.bin $(UPDATE_ORDNER)/KERNEL.BIN
+	cp $(BUILD_DIR)/kernel.sum $(UPDATE_ORDNER)/KERNEL.SUM
+	cp $(BUILD_DIR)/BOOTX64.EFI $(BUILD_DIR)/BOOTX64.SUM $(BUILD_DIR)/BOOTMGR.EFI $(BUILD_DIR)/BOOTMGR.SUM $(UPDATE_ORDNER)/EFI/BOOT/
+	@for elf in $(USER_ELFS); do cp $$elf $(UPDATE_ORDNER)/Programme/$$(basename $$elf | tr 'a-z' 'A-Z'); done
+	@for pk in $(PAKETE); do cp $$pk $(UPDATE_ORDNER)/Pakete/$$(basename $$pk); done
+	@for t in $(LINUX_TEILE); do cp $$t $(UPDATE_ORDNER)/$$(basename $$t); done
+	@echo "═══ Update-Ordner fertig: $(UPDATE_ORDNER) ═══"
+
+update-zip: update-ordner
+	@command -v zip >/dev/null 2>&1 || { echo "zip fehlt (apt install zip)"; exit 1; }
+	rm -f $(UPDATE_ZIP)
+	cd $(UPDATE_ORDNER) && zip -qr ../win95os-update.zip .
+	@echo "═══ Update-Archiv fertig: $(UPDATE_ZIP) ═══"
 
 # ─── Image fuer die QEMU-USB-Tests (test-usb / debug-usb) ───
 # QEMU hat IMMER eine PS/2-Maus. Win95OS ueberspringt USB aber absichtlich,
