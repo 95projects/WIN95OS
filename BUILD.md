@@ -91,14 +91,22 @@ Das Image liegt danach unter `build/win95os.img`.
 The Linux runtime (`LINUX.000` … `LINUX.005`, 6 × 256 MB) is not
 part of this repository. Without it, `make` builds the small image
 (about 64 MB) without Linux support. To include it, download the
-`LINUX.00*` files from the latest release, put them into `linux/`
-and run `make` again – the image then grows to about 2 GB.
+`LINUX.00*.xz` files from the latest release, unpack them and put
+them into `linux/`, then run `make` again – the image then grows
+to about 2 GB:
+
+```
+xz -d LINUX.00*.xz
+mv LINUX.00? linux/
+make
+```
 
 Die Linux-Laufzeit (`LINUX.000` … `LINUX.005`, 6 × 256 MB) ist nicht
 Teil dieses Repositorys. Ohne sie baut `make` das kleine Image (etwa
 64 MB) ohne Linux-Teil. Wer sie dabeihaben will, lädt die
-`LINUX.00*`-Dateien aus dem neuesten Release, legt sie nach `linux/`
-und ruft `make` erneut auf – das Image wird dann etwa 2 GB groß.
+`LINUX.00*.xz`-Dateien aus dem neuesten Release, entpackt sie (siehe
+Befehle oben), legt sie nach `linux/` und ruft `make` erneut auf –
+das Image wird dann etwa 2 GB groß.
 
 On Windows, copy it to the desktop / Unter Windows auf den Desktop kopieren:
 
