@@ -6,6 +6,10 @@ in the style of Windows 95.
 Ein von Grund auf selbst geschriebenes x86-64-UEFI-Betriebssystem
 in C und Assembler im Stil von Windows 95.
 
+![Win95OS – German interface with Start menu, Explorer, Command Prompt and Browser](screenshots/Win95OS-Screenshot-DE.jpg)
+
+![Win95OS – English interface on real hardware with Tetris, Device Manager and Resource Monitor](screenshots/Win95OS-Screenshot-EN.jpg)
+
 ## Download
 
 The current image is attached to the latest release:
