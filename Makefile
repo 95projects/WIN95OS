@@ -705,21 +705,26 @@ $(BUILD_DIR)/win95os.img: $(BUILD_DIR)/BOOTX64.EFI $(BUILD_DIR)/BOOTMGR.EFI $(BU
 # ─── Manueller Update-Ordner (zum Kopieren auf das Ziellaufwerk) ───
 # Anders als "python3 tools/erstelle_update.py" (Online-Update mit UPDATE.DAT/UPDATE.SIG) ist das hier ein Ordner im
 # Aufbau des Ziellaufwerks (Wurzel = W:\ bzw. die EFI-Partition) mit ALLEN Dateien, auch den .SUM-Pruefsummen:
-#   KERNEL.BIN KERNEL.SUM  EFI\BOOT\BOOTX64.EFI/.SUM BOOTMGR.EFI/.SUM  Programme\*.ELF  Pakete\*.PKG  LINUX.0xx
+#   KERNEL.BIN KERNEL.SUM  EFI\WIN95OS\BOOTX64.EFI/.SUM BOOTMGR.EFI/.SUM  Programme\*.ELF  Pakete\*.PKG  LINUX.0xx
 # "make update-ordner" legt build/update/ an, "make update-zip" packt daraus build/win95os-update.zip (Kopieren z. B. mit
 # Copy-Item .\* W:\ -Recurse -Force). Linux-Teile (linux/LINUX.0xx) liegen nur bei, wenn sie vorhanden sind (je 256 MB).
 UPDATE_ORDNER = $(BUILD_DIR)/update
 UPDATE_ZIP    = $(BUILD_DIR)/win95os-update.zip
+# Bootdateien: installiertes System = EFI\WIN95OS\ (BOOTX64.EFI/.SUM = Lader, BOOTMGR.EFI/.SUM = Bootmanager).
+# EFI\BOOT\ ist dort nur der Rueckfall (Kopie des Bootmanagers unter dem festen Namen BOOTX64.EFI) und wird NICHT angefasst:
+# Windows legt dort bei seiner Installation seinen eigenen Rueckfall ab. Live-Medium (Stick/Release-Abbild): "make update-zip UPDATE_LIVE=1"
+# legt die Bootdateien nach EFI\BOOT\ (dort liegen Lader und Bootmanager nebeneinander).
+UPDATE_BOOTDIR = $(if $(UPDATE_LIVE),EFI/BOOT,EFI/WIN95OS)
 update-ordner: $(BUILD_DIR)/BOOTX64.EFI $(BUILD_DIR)/BOOTMGR.EFI $(BUILD_DIR)/kernel.bin $(BUILD_DIR)/kernel.sum $(BUILD_DIR)/BOOTX64.SUM $(BUILD_DIR)/BOOTMGR.SUM $(USER_ELFS) $(PAKETE) $(LINUX_TEILE)
 	rm -rf $(UPDATE_ORDNER)
-	mkdir -p $(UPDATE_ORDNER)/EFI/BOOT $(UPDATE_ORDNER)/Programme $(UPDATE_ORDNER)/Pakete
+	mkdir -p $(UPDATE_ORDNER)/$(UPDATE_BOOTDIR) $(UPDATE_ORDNER)/Programme $(UPDATE_ORDNER)/Pakete
 	cp $(BUILD_DIR)/kernel.bin $(UPDATE_ORDNER)/KERNEL.BIN
 	cp $(BUILD_DIR)/kernel.sum $(UPDATE_ORDNER)/KERNEL.SUM
-	cp $(BUILD_DIR)/BOOTX64.EFI $(BUILD_DIR)/BOOTX64.SUM $(BUILD_DIR)/BOOTMGR.EFI $(BUILD_DIR)/BOOTMGR.SUM $(UPDATE_ORDNER)/EFI/BOOT/
+	cp $(BUILD_DIR)/BOOTX64.EFI $(BUILD_DIR)/BOOTX64.SUM $(BUILD_DIR)/BOOTMGR.EFI $(BUILD_DIR)/BOOTMGR.SUM $(UPDATE_ORDNER)/$(UPDATE_BOOTDIR)/
 	@for elf in $(USER_ELFS); do cp $$elf $(UPDATE_ORDNER)/Programme/$$(basename $$elf | tr 'a-z' 'A-Z'); done
 	@for pk in $(PAKETE); do cp $$pk $(UPDATE_ORDNER)/Pakete/$$(basename $$pk); done
 	@for t in $(LINUX_TEILE); do cp $$t $(UPDATE_ORDNER)/$$(basename $$t); done
-	@echo "═══ Update-Ordner fertig: $(UPDATE_ORDNER) ═══"
+	@echo "═══ Update-Ordner fertig: $(UPDATE_ORDNER) (Bootdateien nach $(UPDATE_BOOTDIR)) ═══"
 
 update-zip: update-ordner
 	@command -v zip >/dev/null 2>&1 || { echo "zip fehlt (apt install zip)"; exit 1; }

@@ -132,14 +132,14 @@ sudo dd if=build/win95os.img of=/dev/sdX bs=4M status=progress conv=fsync
 
 `make update-zip` sorts the build into the layout of the Win95OS drive
 and packs it as `build/win95os-update.zip` (kernel, boot files in
-`EFI/BOOT/`, `Programme/`, `Pakete/`, and the Linux parts if they are
+`EFI/WIN95OS/`, `Programme/`, `Pakete/`, and the Linux parts if they are
 in `linux/`). The package is meant for copying by hand; the online
 update function in the Control Panel uses a different format
 (`tools/erstelle_update.py`, see `UPDATE_ERSTELLEN.md`).
 
 `make update-zip` sortiert den Build in den Aufbau des
 Win95OS-Laufwerks und packt ihn als `build/win95os-update.zip`
-(Kernel, Bootdateien in `EFI/BOOT/`, `Programme/`, `Pakete/` und die
+(Kernel, Bootdateien in `EFI/WIN95OS/`, `Programme/`, `Pakete/` und die
 Linux-Teile, falls sie in `linux/` liegen). Das Paket ist zum
 Kopieren von Hand gedacht; die Online-Update-Funktion in der
 Systemsteuerung nutzt ein anderes Format (`tools/erstelle_update.py`,
@@ -148,6 +148,11 @@ siehe `UPDATE_ERSTELLEN.md`).
 ```
 make update-zip
 ```
+
+For a live USB stick, where loader and boot manager sit in
+`EFI/BOOT/`, use `make update-zip UPDATE_LIVE=1`.
+Für einen Live-USB-Stick, bei dem Lader und Bootmanager in
+`EFI/BOOT/` liegen: `make update-zip UPDATE_LIVE=1`.
 
 How to copy the package onto an installed Win95OS (including the
 EFI partition): [INSTALL.md, section 7](INSTALL.md#7-updating--aktualisieren).

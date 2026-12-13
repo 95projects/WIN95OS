@@ -14,7 +14,11 @@ static int g_slot_phys[MAX_MONITORS];           /* Platz -> Nummer in der Bootlo
  * Oberkanten bei y = 0 (die Systemsteuerung kann das spaeter aendern). */
 void monitore_init(const struct boot_info* b) {
     g_zahl = 0;
-    if (b && b->monitor_count >= 1) {
+    /* Ein alter Bootloader kennt die Felder monitor_count/monitors nicht: sie liegen dann hinter der kleineren Struktur
+     * und enthalten Zufallswerte. Sie gelten nur, wenn Bildschirm 0 genau zum Hauptframebuffer (b->fb) passt. */
+    if (b && b->monitor_count >= 1 && b->monitor_count <= MAX_MONITORS &&
+        b->monitors[0].base_addr == b->fb.base_addr && b->monitors[0].width == b->fb.width &&
+        b->monitors[0].height == b->fb.height) {
         int32_t x = 0;
         for (uint32_t i = 0; i < b->monitor_count && i < MAX_MONITORS; i++) {
             const struct monitor_info* m = &b->monitors[i];

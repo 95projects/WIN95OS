@@ -34,6 +34,6 @@ Für das Kopieren von Hand auf das Ziellaufwerk (nicht für die Update-Funktion 
     make update-ordner      # legt build/update/ an
     make update-zip         # packt daraus build/win95os-update.zip (braucht zip)
 
-Aufbau (Wurzel = Ziellaufwerk, z. B. W:\): `KERNEL.BIN`, `KERNEL.SUM`, `EFI\BOOT\BOOTX64.EFI/.SUM`, `EFI\BOOT\BOOTMGR.EFI/.SUM`, `Programme\*.ELF`,
+Aufbau (Wurzel = Ziellaufwerk, z. B. W:\): `KERNEL.BIN`, `KERNEL.SUM`, `EFI\WIN95OS\BOOTX64.EFI/.SUM`, `EFI\WIN95OS\BOOTMGR.EFI/.SUM` (installiertes System; `EFI\BOOT\` ist dort nur der Rückfall und bleibt unberührt, weil Windows dort seinen eigenen ablegt. Für ein Live-Medium: `make update-zip UPDATE_LIVE=1` legt sie nach `EFI\BOOT\`), `Programme\*.ELF`,
 `Pakete\*.PKG` und, falls `linux/LINUX.0xx` vorhanden ist, `LINUX.0xx` (je 256 MB). Die `.SUM`-Dateien sind dabei, weil nichts sie nach dem Kopieren
 neu schreibt. Kopieren z. B. mit `Copy-Item .\* W:\ -Recurse -Force`. Ohne Linux-Teile ist das Archiv klein; mit ihnen über 1 GB.

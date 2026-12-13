@@ -266,6 +266,19 @@ Bootdateien ersetzt – misslingt das Schreiben, startet das System
 danach eventuell nicht mehr. Eine Sicherung vorher verhindert
 Datenverlust.
 
+The package puts the boot files into `EFI\WIN95OS\` – that is where an
+installed Win95OS starts from. `EFI\BOOT\` is only a fallback and is
+not touched by the update.
+
+Das Paket legt die Bootdateien nach `EFI\WIN95OS\` – von dort startet
+ein installiertes Win95OS. `EFI\BOOT\` ist nur ein Rückfall und wird
+vom Update nicht angefasst.
+
+A Win95OS that runs from a USB stick (live system) is updated by
+writing the new image onto the stick.
+Ein Win95OS, das vom USB-Stick läuft (Live-System), wird aktualisiert,
+indem man das neue Image auf den Stick schreibt.
+
 **One FAT32 partition / Eine FAT32-Partition**
 
 Copy everything (PowerShell, in the unpacked folder):
@@ -293,7 +306,7 @@ Windows keinen Laufwerksbuchstaben hat. Vorher einen vergeben
    (eins von Windows, eins von Win95OS). Seit v0.2 heißt es `W95EFI`;
    ältere Installationen haben keine Bezeichnung.
 3. `select volume <number>`, `assign letter=S`, `exit`. Check / prüfen:
-   `dir S:\EFI\BOOT` must list / muss zeigen: **BOOTMGR.EFI**. If not,
+   `dir S:\EFI\WIN95OS` must list / muss zeigen: **BOOTMGR.EFI**. If not,
    it is the wrong volume – remove the letter (step 5) and try the
    other one. / Wenn nicht, ist es das falsche Volume – Buchstaben
    entfernen (Schritt 5) und das andere probieren.
