@@ -802,7 +802,7 @@ static void setup_installation_exfat(void) {
     }
     if (setup_ganze_platte) {
         struct gpt_write_partition t[2];
-        t[0].typ = GPT_TYP_ESP; t[0].start_lba = esp_start; t[0].end_lba = esp_ende; t[0].name = "EFI";
+        t[0].typ = GPT_TYP_ESP; t[0].start_lba = esp_start; t[0].end_lba = esp_ende; t[0].name = "W95EFI";
         t[1].typ = GPT_TYP_MS_BASIC_DATA; t[1].start_lba = ex_start; t[1].end_lba = ex_ende; t[1].name = "WIN95OS";
         if (gpt_schreiben(drive, p->sektoren, t, 2) != 0) {
             setup_fehler_text = "Partitionstabelle konnte nicht geschrieben werden.";
@@ -811,7 +811,7 @@ static void setup_installation_exfat(void) {
         }
     } else {
         const char* f = 0;
-        if (gpt_partition_hinzufuegen(drive, GPT_TYP_ESP, esp_start, esp_ende, "EFI", &f) != 0 ||
+        if (gpt_partition_hinzufuegen(drive, GPT_TYP_ESP, esp_start, esp_ende, "W95EFI", &f) != 0 ||
             gpt_partition_hinzufuegen(drive, GPT_TYP_MS_BASIC_DATA, ex_start, ex_ende, "WIN95OS", &f) != 0) {
             static char puf[128];
             int k = text_anhaengen(puf, 0, sizeof(puf), "Partitionstabelle: ");
@@ -824,7 +824,7 @@ static void setup_installation_exfat(void) {
 
     setup_phase_text = "Formatiere...";
     setup_jetzt_zeichnen();
-    if (mkfs_fat32_formatieren(drive, esp_start, (uint32_t)(esp_ende - esp_start + 1), "EFI") != 0) {
+    if (mkfs_fat32_formatieren(drive, esp_start, (uint32_t)(esp_ende - esp_start + 1), "W95EFI") != 0) {
         setup_fehler_text = "Formatieren der EFI-Partition fehlgeschlagen.";
         setup_schritt = SETUP_FEHLGESCHLAGEN;
         return;

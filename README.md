@@ -44,7 +44,8 @@ An installed Win95OS can be updated in two ways:
 
 The online update server is only online now and then, for a short
 time – most of the time the update function will not reach it. The
-update package in each release is always available.
+update package in each release is always available – how to copy it:
+[INSTALL.md, section 7](INSTALL.md#7-updating--aktualisieren).
 
 Updates are provided as is. There is no guarantee that an
 update will install or run successfully on every system.
@@ -57,7 +58,8 @@ Ein installiertes Win95OS lässt sich auf zwei Wegen aktualisieren:
 
 Der Online-Update-Server ist nur ab und zu für kurze Zeit erreichbar –
 meistens findet die Update-Funktion ihn nicht. Das Update-Paket im
-jeweiligen Release ist dagegen immer verfügbar.
+jeweiligen Release ist dagegen immer verfügbar – so wird es kopiert:
+[INSTALL.md, Abschnitt 7](INSTALL.md#7-updating--aktualisieren).
 
 Updates werden ohne Gewähr bereitgestellt. Es gibt keine
 Garantie, dass ein Update auf jedem System installiert wird

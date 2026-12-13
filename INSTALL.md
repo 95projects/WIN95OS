@@ -105,7 +105,7 @@ The installer is a wizard with Back and Next buttons:
 3. **Size** – for "free space": size in MB (at least 64).
 4. **Partitioning method** – one FAT32 partition for everything, or a
    small EFI partition plus exFAT for system and data (no 4 GB file
-   size limit).
+   size limit). Since v0.2 the EFI partition is labelled `W95EFI`.
 5. **Summary** – shows what will be changed. **"Install now" is the
    point of no return.**
 
@@ -119,7 +119,7 @@ Der Installer ist ein Assistent mit Zurück- und Weiter-Knöpfen:
 3. **Größe** – bei „freier Platz“: Größe in MB (mindestens 64).
 4. **Partitionierungsmethode** – eine FAT32-Partition für alles, oder
    eine kleine EFI-Partition plus exFAT für System und Daten (ohne
-   4-GB-Dateigrenze).
+   4-GB-Dateigrenze). Seit v0.2 heißt die EFI-Partition `W95EFI`.
 5. **Zusammenfassung** – zeigt, was geändert wird. **Ab „Jetzt
    installieren“ ist nichts mehr rückgängig zu machen.**
 
@@ -252,7 +252,77 @@ bei QEMU im Ordner `share`:
 
 ---
 
-## 7. Repair / Reparatur
+## 7. Updating / Aktualisieren
+
+Download `win95os-update.zip` from the release and unpack it. `W:`
+below is the drive Win95OS is installed on – on your PC it may have a
+different letter. Boot files are replaced too – if writing fails, the
+system may not start afterwards. A backup beforehand avoids data loss.
+
+`win95os-update.zip` aus dem Release herunterladen und entpacken. `W:`
+steht unten für das Laufwerk, auf dem Win95OS installiert ist – bei dir
+kann es einen anderen Buchstaben haben. Dabei werden auch die
+Bootdateien ersetzt – misslingt das Schreiben, startet das System
+danach eventuell nicht mehr. Eine Sicherung vorher verhindert
+Datenverlust.
+
+**One FAT32 partition / Eine FAT32-Partition**
+
+Copy everything (PowerShell, in the unpacked folder):
+Alles kopieren (PowerShell, im entpackten Ordner):
+
+```
+Copy-Item .\* W:\ -Recurse -Force
+```
+
+**EFI partition + exFAT / EFI-Partition + exFAT**
+
+The boot files go to the Win95OS EFI partition, which has no drive
+letter in Windows. Give it one first (PowerShell or Command Prompt
+**as administrator**):
+
+Die Bootdateien gehören auf die Win95OS-EFI-Partition, die unter
+Windows keinen Laufwerksbuchstaben hat. Vorher einen vergeben
+(PowerShell oder Eingabeaufforderung **als Administrator**):
+
+1. `diskpart`, then / dann `list volume`
+2. Find the small FAT32 volume of Win95OS – there may be two (one from
+   Windows, one from Win95OS). Since v0.2 it is labelled `W95EFI`;
+   older installations have no label.
+   Das kleine FAT32-Volume von Win95OS suchen – es kann zwei geben
+   (eins von Windows, eins von Win95OS). Seit v0.2 heißt es `W95EFI`;
+   ältere Installationen haben keine Bezeichnung.
+3. `select volume <number>`, `assign letter=S`, `exit`. Check / prüfen:
+   `dir S:\EFI\BOOT` must list / muss zeigen: **BOOTMGR.EFI**. If not,
+   it is the wrong volume – remove the letter (step 5) and try the
+   other one. / Wenn nicht, ist es das falsche Volume – Buchstaben
+   entfernen (Schritt 5) und das andere probieren.
+   If Windows was installed after Win95OS, `EFI\Microsoft` is there
+   too – leave it untouched. / Wurde Windows nach Win95OS installiert,
+   liegt dort auch `EFI\Microsoft` – nicht anfassen.
+4. Copy / Kopieren:
+   ```
+   Copy-Item .\EFI\* S:\EFI\ -Recurse -Force
+   Copy-Item .\* W:\ -Recurse -Force -Exclude EFI
+   ```
+5. Remove the letter / Buchstaben entfernen:
+   `diskpart` → `select volume <number>` → `remove letter=S` → `exit`
+
+Selecting the wrong volume in diskpart can affect other systems
+(e.g. Windows) – check size and contents first.
+Ein falsch gewähltes Volume in diskpart kann andere Systeme
+(z. B. Windows) betreffen – vorher Größe und Inhalt prüfen.
+
+**Online update / Online-Update**
+
+The update function in the Control Panel uses a separate update
+server, which is only online now and then for a short time.
+Die Update-Funktion in der Systemsteuerung nutzt einen eigenen
+Update-Server, der nur ab und zu kurz erreichbar ist.
+
+---
+
+## 8. Repair / Reparatur
 
 The third button at startup, **Repair**, checks an existing
 installation. Checks only read; every change asks first and says what

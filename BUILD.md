@@ -149,26 +149,11 @@ siehe `UPDATE_ERSTELLEN.md`).
 make update-zip
 ```
 
-Unpack the ZIP and copy its contents onto the Win95OS drive (volume
-label `W95`). Boot files are replaced too – if writing fails, the
-system may not start afterwards.
+How to copy the package onto an installed Win95OS (including the
+EFI partition): [INSTALL.md, section 7](INSTALL.md#7-updating--aktualisieren).
 
-ZIP entpacken und den Inhalt auf das Win95OS-Laufwerk (Bezeichnung
-`W95`) kopieren. Dabei werden auch die Bootdateien ersetzt – misslingt
-das Schreiben, startet das System danach eventuell nicht mehr.
-
-Windows (PowerShell, in the unpacked folder / im entpackten Ordner;
-`W:` = drive letter of the W95 drive / Laufwerksbuchstabe):
-
-```
-Copy-Item .\* W:\ -Recurse -Force
-```
-
-Linux (mount point may differ / Einhängepunkt kann abweichen):
-
-```
-cp -r ./* /media/$USER/W95/
-```
+Wie das Paket auf ein installiertes Win95OS kopiert wird (auch auf die
+EFI-Partition): [INSTALL.md, Abschnitt 7](INSTALL.md#7-updating--aktualisieren).
 
 There is no guarantee that an update installs or runs on every
 system. A backup beforehand avoids data loss.
