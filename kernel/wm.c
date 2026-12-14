@@ -62,7 +62,7 @@ static void fp_freigeben(int id);
 #define TITLEBAR_H    18
 #define BORDER_W      3
 #define TASKBAR_H     28
-#define START_BTN_W   54   /* schnellstart.c rechnet mit demselben Wert (SQ_X0) */
+#define START_BTN_W   70   /* schnellstart.c rechnet mit demselben Wert (SQ_X0) */
 #define CLOSE_BTN_W   14
 #define MIN_BTN_W     14
 #define MAX_BTN_W     14
@@ -1313,6 +1313,28 @@ static int tl_art_bei(int32_t mx, int32_t my) {
     return -2;
 }
 
+/* Symbol "95" (selbst gezeichnet): 16x16, Navy mit weissen Ziffern und grauem Schatten.
+ * Pixelraster 11x7, 1 Pixel pro Zelle. Wird im Start-Knopf und im Startmenue-Streifen benutzt. */
+static void start_symbol_zeichnen(uint32_t ix, uint32_t iy) {
+    static const char *const ziffern[7] = {
+        ".###..#####",
+        "#...#.#....",
+        "#...#.####.",
+        ".####.....#",
+        "....#.....#",
+        "...#..#...#",
+        ".##....###."
+    };
+    fb_fill_rect(ix, iy, 16, 16, COL_ACTIVE_TITLE);
+    for (int pass = 0; pass < 2; pass++) {
+        for (int r = 0; r < 7; r++)
+            for (int c = 0; c < 11; c++)
+                if (ziffern[r][c] == '#')
+                    fb_put_pixel(ix + 2 + c + (pass ? 0 : 1), iy + 4 + r + (pass ? 0 : 1),
+                                 pass ? COL_TITLE_TEXT : COL_SHADOW);
+    }
+}
+
 void wm_draw_taskbar(void) {
     uint32_t w = fb_get_width();
     uint32_t h = fb_get_height();
@@ -1338,7 +1360,12 @@ void wm_draw_taskbar(void) {
     }
     if (zs_start == 1 && !start_menu_open) tl_rahmen(sx, sy, START_BTN_W, sh);
 
-    draw_text(sx + 10 + (zs_start == 2 ? 1 : 0), sy + (sh - FONT_HEIGHT) / 2 + (zs_start == 2 ? 1 : 0), "Start",
+    {
+        uint32_t d = (zs_start == 2 || start_menu_open) ? 1 : 0;
+        start_symbol_zeichnen(sx + 4 + d, sy + (sh - 16) / 2 + d);
+    }
+
+    draw_text(sx + 24 + (zs_start == 2 ? 1 : 0), sy + (sh - FONT_HEIGHT) / 2 + (zs_start == 2 ? 1 : 0), "Start",
               COL_BLACK, COL_WINDOW_BG, 1);
 
     /* ─── Fenster-Buttons in der Taskbar ─── */
@@ -1669,10 +1696,14 @@ static void draw_start_menu(void) {
      * siehe Chat-Verlauf). */
     fb_fill_rect(menu_x + 2, menu_y + 2, 22, menu_h - 4, COL_ACTIVE_TITLE);
     {
-        const char senkrecht_text[] = "Win95";
+        /* Unten im Streifen das Symbol "95" (16x16, passt in die 22 Pixel Breite),
+         * direkt darueber der senkrechte Schriftzug — wie bei Windows 95 unten verankert. */
+        uint32_t sym_y = menu_y + menu_h - 2 - 16 - 4;
+        start_symbol_zeichnen(menu_x + 2 + 3, sym_y);
+        const char senkrecht_text[] = "WIN95OS";
         int anzahl_buchstaben = (int)(sizeof(senkrecht_text) - 1);
         int gesamt_hoehe = anzahl_buchstaben * FONT_HEIGHT;
-        uint32_t start_y = menu_y + (menu_h - (uint32_t)gesamt_hoehe) / 2;
+        uint32_t start_y = sym_y - 6 - (uint32_t)gesamt_hoehe;
         char einzelner_buchstabe[2] = { 0, 0 };
         for (int i = 0; i < anzahl_buchstaben; i++) {
             einzelner_buchstabe[0] = senkrecht_text[i];

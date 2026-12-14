@@ -13,7 +13,7 @@
 #include "profil.h"
 #include "pe_icon.h"
 
-#define SQ_X0      (54 + 6)      /* rechts neben dem Start-Knopf (START_BTN_W = 54 in wm.c) */
+#define SQ_X0      (70 + 6)      /* rechts neben dem Start-Knopf (START_BTN_W = 70 in wm.c) */
 #define SQ_ZELLE   22
 #define SQ_GRIFF   6
 #define SQ_ICON    16
