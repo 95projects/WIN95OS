@@ -114,17 +114,23 @@ Methode → Zusammenfassung → Installation → Fertig.
    Bei mehreren Platten prüfen, ob es die richtige ist. Der USB-Stick
    ist nicht wählbar. Bis hierhin wird nichts geschrieben.
 2. **Partitions (optional) / Partitionen (optional)** – "Next" goes on
-   without any change. Deleting or creating a partition here is
-   **written to the disk immediately**; Back or Cancel do not undo it.
-   Deleting asks first ("Yes, delete"); creating only uses free space
-   and does not format. A disk without GPT can get a new, empty
-   GPT (asks first; old MBR partitions are then lost).
-   „Weiter“ geht ohne jede Änderung. Löschen oder Anlegen einer
-   Partition wird hier **sofort auf die Platte geschrieben**; Zurück
-   oder Abbrechen machen es nicht rückgängig. Löschen fragt vorher
-   nach („Ja, löschen“); Anlegen nutzt nur freien Platz und formatiert
-   nicht. Eine Platte ohne GPT kann eine neue, leere GPT bekommen
-   (fragt vorher; alte MBR-Partitionen sind danach verloren).
+   without any change. The window says so at the top: *"Changes are
+   written to the disk immediately."* Deleting or creating a partition
+   here is **written to the disk at once**; Back or Cancel do not undo
+   it. Deleting asks first (*"Delete the selected partition? All data
+   on it will be lost."* → "Yes, delete" / "Cancel"); creating only
+   uses free space and does not format. A disk without GPT can get a
+   new, empty GPT (asks first; old MBR partitions are then lost).
+   „Weiter“ geht ohne jede Änderung. Das Fenster sagt es oben selbst:
+   *„Änderungen werden sofort auf den Datenträger geschrieben.“*
+   Löschen oder Anlegen einer Partition wird hier **sofort auf die
+   Platte geschrieben**; Zurück oder Abbrechen machen es nicht
+   rückgängig. Löschen fragt vorher nach (Frage, ob die gewählte
+   Partition gelöscht werden soll und alle Daten darauf verloren
+   gehen → „Ja, löschen“ / „Abbrechen“); Anlegen nutzt nur freien
+   Platz und formatiert nicht. Eine Platte ohne GPT kann eine neue,
+   leere GPT bekommen (fragt vorher; alte MBR-Partitionen sind danach
+   verloren).
 3. **Type / Art** – nothing is written yet:
    - **Whole disk:** new partition table, all old partitions are gone,
      the new partition(s) are formatted.
