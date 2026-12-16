@@ -133,18 +133,40 @@ Methode → Zusammenfassung → Installation → Fertig.
    verloren).
 3. **Type / Art** – nothing is written yet:
    - **Whole disk:** new partition table, all old partitions are gone,
-     the new partition(s) are formatted.
+     the new partition(s) are formatted. After "Next" the installer
+     asks once more and shows the disk's name and size (e.g.
+     "ahci1 (3.0 GB)"). "Cancel" goes back to the choice; confirming
+     only goes on to the next step – still nothing is written.
    - **Free space:** uses the largest free area, nothing is shrunk;
      existing partitions (e.g. Windows and its EFI partition) stay
      untouched.
    Hier wird noch nichts geschrieben:
    - **Ganze Platte:** neue Partitionstabelle, alle alten Partitionen
-     sind weg, die neue(n) Partition(en) werden formatiert.
+     sind weg, die neue(n) Partition(en) werden formatiert. Nach
+     „Weiter“ fragt der Installer noch einmal nach: *„Wirklich die
+     ganze Platte löschen?“*, mit Name und Größe der Platte (z. B.
+     „ahci1 (3.0 GB)“). „Abbrechen“ führt zurück zur Auswahl; „Ja,
+     löschen“ geht nur zum nächsten Schritt – geschrieben wird auch
+     dann noch nichts.
    - **Freier Platz:** nutzt den größten freien Bereich, nichts wird
      verkleinert; vorhandene Partitionen (z. B. Windows und seine
      EFI-Partition) bleiben unverändert.
-4. **Size / Größe** – for "free space": size in MB (at least 64).
-   Bei „freier Platz“: Größe in MB (mindestens 64).
+4. **Size / Größe** – for "free space": size in MB. The real minimum
+   is not a fixed number: the installer adds up the files on the
+   USB stick (including the Linux parts `LINUX.0xx`) plus a reserve.
+   Without Linux parts that is about 150 MB, with the release image
+   about 1700 MB. The step shows this number ("min. 1700"; versions
+   up to v0.2.1 still show "min. 64"). If the size is too small, the
+   installer says how much is needed and does not go on – nothing is
+   written yet.
+   Bei „freier Platz“: Größe in MB. Das echte Minimum ist keine feste
+   Zahl: Der Installer zählt die Dateien auf dem USB-Stick zusammen
+   (auch die Linux-Teile `LINUX.0xx`) und rechnet eine Reserve dazu.
+   Ohne Linux-Teile sind das etwa 150 MB, mit dem Release-Image etwa
+   1700 MB. Der Schritt zeigt diese Zahl an („min. 1700“; Versionen
+   bis v0.2.1 zeigen noch „min. 64“). Ist die Größe zu klein, nennt der
+   Installer den Bedarf und geht nicht weiter – geschrieben ist bis
+   dahin noch nichts.
 5. **Method / Methode** – one FAT32 partition for everything, or a small
    EFI partition `W95EFI` plus exFAT (no 4 GB file size limit).
    Eine FAT32-Partition für alles, oder eine kleine EFI-Partition
@@ -154,9 +176,15 @@ Methode → Zusammenfassung → Installation → Fertig.
    Zeigt Zielplatte und Änderungen. **„Jetzt installieren“ beginnt
    sofort zu schreiben, ohne weitere Rückfrage.**
 7. **Installation** – cannot be cancelled ("Please wait – do not switch
-   off"). If something fails, the partition may already be changed and
-   formatted; a new attempt overwrites the copied files.
+   off"). The window shows the file being copied and the progress in
+   percent. If fewer files or bytes were copied than counted, the
+   installer reports an error instead of success. If something fails,
+   the partition may already be changed and formatted; a new attempt
+   overwrites the copied files.
    Lässt sich nicht abbrechen („Bitte warten – nicht ausschalten“).
+   Das Fenster zeigt die gerade kopierte Datei und den Fortschritt in
+   Prozent. Wurden weniger Dateien oder Bytes kopiert als gezählt,
+   meldet der Installer einen Fehler statt Erfolg.
    Schlägt etwas fehl, kann die Partition schon geändert und formatiert
    sein; ein neuer Versuch überschreibt die kopierten Dateien.
 
@@ -197,7 +225,9 @@ Platz wird vorher unter Windows geschaffen.
    Windows leaves its drives in a half-closed state.
 3. **Make space:** Disk Management (`diskmgmt.msc`) → right-click the
    Windows partition → "Shrink Volume". The space appears as
-   "Unallocated".
+   "Unallocated". With the release image Win95OS needs about
+   1.7 GB (see step 4 of the installer); the Linux part can
+   grow later.
 
 1. **BitLocker:** Ist das Windows-Laufwerk verschlüsselt, BitLocker
    anhalten oder den Wiederherstellungsschlüssel bereithalten.
@@ -209,7 +239,9 @@ Platz wird vorher unter Windows geschaffen.
    Laufwerke halb geschlossen.
 3. **Platz schaffen:** Datenträgerverwaltung (`diskmgmt.msc`) →
    Rechtsklick auf die Windows-Partition → „Volume verkleinern“. Der
-   Platz erscheint als „Nicht zugeordnet“.
+   Platz erscheint als „Nicht zugeordnet“. Mit dem Release-Image
+   braucht Win95OS etwa 1,7 GB (siehe Schritt 4 im Installer);
+   der Linux-Teil kann später wachsen.
 
 **In the installer / Im Installer**
 

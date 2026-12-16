@@ -64,9 +64,13 @@ static void unterpfad(const char* ordner, const char* name, char* out) {
 }
 
 /* Rekursiv: Groesse/Anzahl EINER Quelle (Datei oder Ordner) aufaddieren. */
-static int groesse_baum(const char* quelle, uint64_t* bytes, int* dateien) {
+/* "bekannt": Angaben zu "quelle", die vfs_readdir() schon geliefert hat (Aufruf aus der Ordnerschleife). Ohne sie
+ * (0) wird vfs_stat() gefragt - nur fuer die oberste Quelle. Ein vfs_stat() je Eintrag suchte den Namen jedes Mal
+ * im ganzen Ordner: bei einem Ordner mit ~7000 Dateien rechnete der Installer minutenlang, ohne Fortschritt. */
+static int groesse_baum(const char* quelle, const struct vfs_dirent* bekannt, uint64_t* bytes, int* dateien) {
     struct vfs_dirent info;
-    if (vfs_stat(quelle, &info) != 0) return -1;
+    if (bekannt) info = *bekannt;
+    else if (vfs_stat(quelle, &info) != 0) return -1;
 
     if (!(info.attributes & VFS_ATTR_DIRECTORY)) {
         *bytes += info.groesse ? info.groesse : info.size;
@@ -84,7 +88,7 @@ static int groesse_baum(const char* quelle, uint64_t* bytes, int* dateien) {
         char unter[VFS_MAX_PATH];
         unterpfad(quelle, e.name, unter);
         if (ist_livemedium_marker(unter)) continue;   /* nie mitzaehlen */
-        if (groesse_baum(unter, bytes, dateien) != 0) { fehler = 1; break; }
+        if (groesse_baum(unter, &e, bytes, dateien) != 0) { fehler = 1; break; }
     }
     vfs_closedir(dh);
     return fehler ? -1 : 0;
@@ -96,7 +100,7 @@ int installer_kopie_groesse_ermitteln(const char* quellen[], int anzahl,
     uint64_t bytes = 0;
     int dateien = 0;
     for (int i = 0; i < anzahl; i++) {
-        if (groesse_baum(quellen[i], &bytes, &dateien) != 0) return -1;
+        if (groesse_baum(quellen[i], 0, &bytes, &dateien) != 0) return -1;
     }
     *bytes_gesamt_out = bytes;
     *dateien_gesamt_out = dateien;
@@ -161,11 +165,12 @@ fehlgeschlagen:
 }
 
 /* Rekursiv: EINE Quelle (Datei oder Ordner) nach "ziel" kopieren. */
-static int kopiere_baum(const char* quelle, const char* ziel,
+static int kopiere_baum(const char* quelle, const struct vfs_dirent* bekannt, const char* ziel,
                          struct installer_kopier_status* status,
                          installer_kopie_callback fortschritt) {
-    struct vfs_dirent info;
-    if (vfs_stat(quelle, &info) != 0) {
+    struct vfs_dirent info;   /* "bekannt": siehe groesse_baum() */
+    if (bekannt) info = *bekannt;
+    else if (vfs_stat(quelle, &info) != 0) {
         status->fehler = 1;
         int k = 0;
         while (quelle[k] && k < VFS_MAX_PATH - 1) { status->fehler_datei[k] = quelle[k]; k++; }
@@ -206,7 +211,7 @@ static int kopiere_baum(const char* quelle, const char* ziel,
         unterpfad(quelle, e.name, unterquelle);
         unterpfad(ziel, e.name, unterziel);
         if (ist_livemedium_marker(unterquelle)) continue;   /* nie mitkopieren */
-        if (kopiere_baum(unterquelle, unterziel, status, fortschritt) != 0) { fehler = 1; break; }
+        if (kopiere_baum(unterquelle, &e, unterziel, status, fortschritt) != 0) { fehler = 1; break; }
     }
     vfs_closedir(dh);
     return fehler ? -1 : 0;
@@ -228,7 +233,19 @@ int installer_kopie_ausfuehren(const char* quellen[], int anzahl, char ziel_lauf
     for (int i = 0; i < anzahl; i++) {
         char ziel[VFS_MAX_PATH];
         laufwerk_pfad_ersetzen(quellen[i], ziel_laufwerk, ziel);
-        if (kopiere_baum(quellen[i], ziel, status, fortschritt) != 0) return -1;
+        if (kopiere_baum(quellen[i], 0, ziel, status, fortschritt) != 0) return -1;
+    }
+    /* Dez 2026: Vollstaendigkeit pruefen. Endet eine Ordnerauflistung vorzeitig (Dateisystemfehler), meldete der
+     * Installer frueher trotzdem Erfolg - ein Test fand 20 fehlende Dateien. Weniger Dateien/Bytes als beim Zaehlen
+     * vorher = ehrlicher Fehler. (Mehr ist kein Fehler: auf dem Live-Medium kann inzwischen etwas dazugekommen sein.) */
+    if (status->dateien_gesamt > 0 &&
+        (status->dateien_kopiert < status->dateien_gesamt || status->bytes_kopiert < status->bytes_gesamt)) {
+        status->fehler = 1;
+        const char* t = "(Zahl der kopierten Dateien stimmt nicht)";
+        int k = 0;
+        while (t[k]) { status->fehler_datei[k] = t[k]; k++; }
+        status->fehler_datei[k] = 0;
+        return -1;
     }
     return 0;
 }

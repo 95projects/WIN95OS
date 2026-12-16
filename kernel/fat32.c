@@ -1688,6 +1688,20 @@ static int freie_eintraege_finden(uint32_t dir_cluster, int anzahl,
             }
         }
 
+        /* Dez 2026: Der Eintrag kommt in einen SPAETEREN Block. Freie Plaetze dieses Blocks, die noch 0x00 tragen, gelten
+         * fuer jeden anderen Leser (Windows, Linux, mtools, fsck) als ENDE des Ordners - alles dahinter waere unsichtbar.
+         * Beim Kopieren in einen Ordner mit ~120 langen Namen fehlten so 20 Dateien (der Eintrag mit 2 Plaetzen passte
+         * nicht mehr in den einen Rest-Platz des Blocks, rutschte in den naechsten, der Rest-Platz blieb 0x00). Darum
+         * hier als "geloescht" (0xE5) kennzeichnen. */
+        {
+            int geaendert = 0;
+            for (int i = 0; i < eintraege; i++) {
+                struct fat32_dir_entry* e = (struct fat32_dir_entry*)(buf + i * 32);
+                if (e->name[0] == 0x00) { e->name[0] = (char)0xE5; geaendert = 1; }
+            }
+            if (geaendert && db_schreiben(cluster, buf) != 0) return -1;
+        }
+
         uint32_t next = db_naechster(cluster);
         if (db_cluster(next) >= 0x0FFFFFF8) {
             /* Verzeichnis verlaengern */

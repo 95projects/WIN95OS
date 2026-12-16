@@ -56,6 +56,7 @@ static uint32_t setup_ziel_nativ(void) {
     return blockdev_nativ_sektor(setup_platten.platten[setup_gewaehlte_platte].ata_drive);
 }
 static int setup_ganze_platte = 1;           /* 1 = ganze Platte, 0 = freier Platz */
+static int setup_loesch_frage = 0;           /* Schritt Art: Rueckfrage "ganze Platte loeschen?" offen */
 static struct wg_textfeld setup_groesse_feld;
 static uint64_t setup_max_frei_sektoren = 0; /* groesster freier Bereich der gewaehlten Platte */
 static uint64_t setup_max_frei_start_lba = 0; /* dessen Start-LBA, siehe setup_groesster_freier_bereich() */
@@ -151,6 +152,8 @@ static uint64_t setup_max_frei_mb(void) {
 }
 
 static uint64_t text_zu_uint64(const char* text);
+static uint64_t setup_bedarf_mb(void);
+static uint64_t setup_bedarf_gespeichert(void);   /* nur lesen, rechnet nie (Zeichnen darf keine Dateien durchsuchen) */
 /* Fuer Win95OS verfuegbare MB: ganze Platte (nach 1-MB-Ausrichtung und GPT-Sicherung am Ende) bzw. die im Schritt
  * "Groesse" gewaehlte Menge im freien Bereich */
 static uint64_t setup_gesamt_mb(void) {
@@ -382,6 +385,23 @@ static void setup_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h) 
 
     case SETUP_ART: {
         struct installer_platte* p = &setup_platten.platten[setup_gewaehlte_platte];
+        if (setup_loesch_frage) {
+            /* Dez 2026: Rueckfrage bei "Ganze Platte" - alles auf der Platte geht verloren; danach geht es normal weiter */
+            wg_text(x + 12, y + 8, "Wirklich die ganze Platte loeschen?", 0);
+            char zeile[64];
+            int pos = text_anhaengen(zeile, 0, sizeof(zeile), p->name);
+            pos = text_anhaengen(zeile, pos, sizeof(zeile), " (");
+            char gr[16]; groesse_zu_text(p->sektoren, gr, sizeof(gr));
+            pos = text_anhaengen(zeile, pos, sizeof(zeile), gr);
+            text_anhaengen(zeile, pos, sizeof(zeile), ")");
+            wg_text(x + 12, y + 40, zeile, 1);
+            wg_text(x + 12, y + 66, "Alle Partitionen und Daten auf dieser", 1);
+            wg_text(x + 12, y + 79, "Platte werden geloescht. Das laesst sich", 1);
+            wg_text(x + 12, y + 92, "nicht rueckgaengig machen.", 1);
+            wg_knopf(x + 12, knopf_y, 90, WG_KNOPF_H, "Abbrechen", 0, 1);
+            wg_knopf(weiter_x, knopf_y, 130, WG_KNOPF_H, "Ja, loeschen", 0, 1);
+            break;
+        }
         wg_text(x + 12, y + 8, "Art der Installation waehlen", 0);
         wg_punkt(x + 16, y + 34, "Ganze Platte verwenden", setup_ganze_platte, 1);
         wg_text(x + 40, y + 52, "Vorhandene Daten auf dieser Platte gehen", 1);
@@ -419,7 +439,13 @@ static void setup_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h) 
         pos = text_anhaengen(hinweis, pos, sizeof(hinweis), gr);
         (void)pos;
         wg_text(x + 12, y + 30, hinweis, 1);
-        wg_text(x + 12, y + 52, "Groesse fuer Win95OS in MB (min. 64):", 0);
+        {   /* Echte Untergrenze: der berechnete Platzbedarf (mit Linux-Dateien mehr als 1 GB), mindestens 64 MB */
+            char mt[80]; char z[24]; uint64_t bed = setup_bedarf_gespeichert(); if (bed < 64) bed = 64;
+            int mp = text_anhaengen(mt, 0, sizeof mt, tr("Groesse fuer Win95OS in MB (min. "));
+            uint64_zu_text(bed, z); mp = text_anhaengen(mt, mp, sizeof mt, z);
+            text_anhaengen(mt, mp, sizeof mt, "):");
+            wg_text(x + 12, y + 52, mt, 0);
+        }
         wg_textfeld_zeichnen(&setup_groesse_feld, x + 12, y + 72, 100);
         if (setup_meldung[0]) wg_text(x + 12, y + 100, setup_meldung, 0);
         wg_knopf(x + 12, knopf_y, 90, WG_KNOPF_H, "Zurueck", 0, 1);
@@ -602,6 +628,7 @@ static void setup_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h) 
  * unschoen, aber harmlos, und einfacher als die Cursor-Kompositing-
  * Logik hier zu duplizieren. */
 static void setup_jetzt_zeichnen(void) {
+    wm_mark_dirty();   /* Dez 2026: ohne das blieb waehrend des Kopierens "Partitionierung..." stehen (kein Dateiname/Prozent) */
     wm_update();
     fb_present();
 }
@@ -693,6 +720,7 @@ static uint64_t setup_bedarf_mb(void) {
     setup_bedarf_cache = (b + 1048575ULL) / 1048576ULL + 64;
     return setup_bedarf_cache;
 }
+static uint64_t setup_bedarf_gespeichert(void) { return setup_bedarf_ermittelt ? setup_bedarf_cache : 0; }
 
 /* Meldung "zu wenig Platz" (Teile einzeln uebersetzt, die Zahlen bleiben) */
 static char setup_platz_puffer[160];
@@ -1018,6 +1046,9 @@ static void setup_weiter(int win_id) {
     case SETUP_ART:
         if (setup_ganze_platte || setup_max_frei_sektoren == 0) {
             setup_ganze_platte = 1;
+            /* Rueckfrage, dann geht der Installer ganz normal weiter (Methode, Zusammenfassung ...) */
+            if (!setup_loesch_frage) { setup_loesch_frage = 1; break; }
+            setup_loesch_frage = 0;
             setup_methode_vorbereiten();
             setup_schritt = SETUP_METHODE;
         } else {
@@ -1025,6 +1056,7 @@ static void setup_weiter(int win_id) {
             uint64_zu_text(setup_max_frei_mb(), vorgabe);
             wg_textfeld_init(&setup_groesse_feld, vorgabe);
             setup_groesse_feld.aktiv = 1;
+            (void)setup_bedarf_mb();   /* einmal berechnen, der Schritt zeigt den Wert als Mindestgroesse */
             setup_schritt = SETUP_GROESSE;
         }
         break;
@@ -1100,7 +1132,9 @@ static void setup_zurueck(void) {
     switch (setup_schritt) {
     case SETUP_DATENTRAEGER:  setup_schritt = SETUP_WILLKOMMEN; break;
     case SETUP_PARTITIONEN:   setup_schritt = SETUP_DATENTRAEGER; sp_modus = 0; { sp_meldung = ""; sp_meldung2 = ""; } break;
-    case SETUP_ART:           setup_schritt = SETUP_PARTITIONEN; break;
+    case SETUP_ART:
+        if (setup_loesch_frage) { setup_loesch_frage = 0; break; }   /* "Abbrechen": zurueck zur Auswahl */
+        setup_schritt = SETUP_PARTITIONEN; break;
     case SETUP_GROESSE:       setup_schritt = SETUP_ART; break;
     case SETUP_METHODE:
         setup_schritt = (setup_ganze_platte || setup_max_frei_sektoren == 0) ? SETUP_ART : SETUP_GROESSE;
@@ -1248,7 +1282,7 @@ static void setup_event(int id, int type, int p1, int p2) {
         }
     } else if (setup_schritt == SETUP_PARTITIONEN) {
         if (sp_klick(rx, ry)) return;
-    } else if (setup_schritt == SETUP_ART) {
+    } else if (setup_schritt == SETUP_ART && !setup_loesch_frage) {
         if (wg_punkt_getroffen(16, 34, "Ganze Platte verwenden", rx, ry)) {
             setup_ganze_platte = 1; wm_mark_dirty(); return;
         }
@@ -1318,6 +1352,7 @@ void setup_assistent_open(void) {
     setup_platten_geladen = 0;
     setup_gewaehlte_platte = -1;
     setup_ganze_platte = 1;
+    setup_loesch_frage = 0;
     setup_max_frei_sektoren = 0;
     setup_meldung = "";
 
