@@ -84,44 +84,80 @@ USB-Stick wählen (den UEFI-Eintrag).
 ## 2. Try without installing / Ausprobieren ohne Installation
 
 Win95OS starts as a live system and shows three buttons: **Install**,
-**Try the live system** and **Repair**. With "Try the live system"
-nothing is written to your disks.
+**Try the live system** and **Repair**. The live system writes on its
+own only to the USB stick (settings, accounts). Internal disks are not
+mounted automatically; they are only touched when you do so yourself,
+e.g. via Control Panel → Disks.
 
 Win95OS startet als Live-System und zeigt drei Knöpfe: **Install**,
-**Try the live system** und **Repair**. Mit „Try the live system“
-wird nichts auf die Festplatten geschrieben.
+**Try the live system** und **Repair**. Das Live-System schreibt von
+sich aus nur auf den USB-Stick (Einstellungen, Konten). Interne Platten
+werden nicht automatisch eingehängt; sie werden nur angefasst, wenn du
+das selbst tust, etwa über Systemsteuerung → Festplatten.
 
 ---
 
 ## 3. The installer / Der Installer
 
 The installer is a wizard with Back and Next buttons:
-
-1. **Target disk** – the USB stick is marked as "installation medium"
-   and cannot be selected. You see the partitions and free space of
-   each disk. Partitions can be deleted or created; deleting always
-   asks first.
-2. **Type of installation** – the whole disk, or only free space.
-3. **Size** – for "free space": size in MB (at least 64).
-4. **Partitioning method** – one FAT32 partition for everything, or a
-   small EFI partition plus exFAT for system and data (no 4 GB file
-   size limit). Since v0.2 the EFI partition is labelled `W95EFI`.
-5. **Summary** – shows what will be changed. **"Install now" is the
-   point of no return.**
+Welcome → Disk → Partitions (optional) → Type → Size → Method →
+Summary → Installation → Done.
 
 Der Installer ist ein Assistent mit Zurück- und Weiter-Knöpfen:
+Willkommen → Datenträger → Partitionen (optional) → Art → Größe →
+Methode → Zusammenfassung → Installation → Fertig.
 
-1. **Zielplatte** – der USB-Stick ist als „Installationsmedium“
-   markiert und nicht wählbar. Zu jeder Platte sieht man Partitionen
-   und freien Platz. Partitionen lassen sich löschen oder anlegen;
-   Löschen fragt immer vorher nach.
-2. **Art der Installation** – ganze Platte oder nur freier Platz.
-3. **Größe** – bei „freier Platz“: Größe in MB (mindestens 64).
-4. **Partitionierungsmethode** – eine FAT32-Partition für alles, oder
-   eine kleine EFI-Partition plus exFAT für System und Daten (ohne
-   4-GB-Dateigrenze). Seit v0.2 heißt die EFI-Partition `W95EFI`.
-5. **Zusammenfassung** – zeigt, was geändert wird. **Ab „Jetzt
-   installieren“ ist nichts mehr rückgängig zu machen.**
+1. **Disk / Datenträger** – The first disk that is not the USB stick is
+   **preselected**. With several disks, check that it is the right one.
+   The USB stick cannot be selected. Nothing is written yet.
+   Die erste Platte, die nicht der USB-Stick ist, ist **vorgewählt**.
+   Bei mehreren Platten prüfen, ob es die richtige ist. Der USB-Stick
+   ist nicht wählbar. Bis hierhin wird nichts geschrieben.
+2. **Partitions (optional) / Partitionen (optional)** – "Next" goes on
+   without any change. Deleting or creating a partition here is
+   **written to the disk immediately**; Back or Cancel do not undo it.
+   Deleting asks first ("Yes, delete"); creating only uses free space
+   and does not format. A disk without GPT can get a new, empty
+   GPT (asks first; old MBR partitions are then lost).
+   „Weiter“ geht ohne jede Änderung. Löschen oder Anlegen einer
+   Partition wird hier **sofort auf die Platte geschrieben**; Zurück
+   oder Abbrechen machen es nicht rückgängig. Löschen fragt vorher
+   nach („Ja, löschen“); Anlegen nutzt nur freien Platz und formatiert
+   nicht. Eine Platte ohne GPT kann eine neue, leere GPT bekommen
+   (fragt vorher; alte MBR-Partitionen sind danach verloren).
+3. **Type / Art** – nothing is written yet:
+   - **Whole disk:** new partition table, all old partitions are gone,
+     the new partition(s) are formatted.
+   - **Free space:** uses the largest free area, nothing is shrunk;
+     existing partitions (e.g. Windows and its EFI partition) stay
+     untouched.
+   Hier wird noch nichts geschrieben:
+   - **Ganze Platte:** neue Partitionstabelle, alle alten Partitionen
+     sind weg, die neue(n) Partition(en) werden formatiert.
+   - **Freier Platz:** nutzt den größten freien Bereich, nichts wird
+     verkleinert; vorhandene Partitionen (z. B. Windows und seine
+     EFI-Partition) bleiben unverändert.
+4. **Size / Größe** – for "free space": size in MB (at least 64).
+   Bei „freier Platz“: Größe in MB (mindestens 64).
+5. **Method / Methode** – one FAT32 partition for everything, or a small
+   EFI partition `W95EFI` plus exFAT (no 4 GB file size limit).
+   Eine FAT32-Partition für alles, oder eine kleine EFI-Partition
+   `W95EFI` plus exFAT (ohne 4-GB-Dateigrenze).
+6. **Summary / Zusammenfassung** – shows target disk and changes.
+   **"Install now" starts writing, without a second question.**
+   Zeigt Zielplatte und Änderungen. **„Jetzt installieren“ beginnt
+   sofort zu schreiben, ohne weitere Rückfrage.**
+7. **Installation** – cannot be cancelled ("Please wait – do not switch
+   off"). If something fails, the partition may already be changed and
+   formatted; a new attempt overwrites the copied files.
+   Lässt sich nicht abbrechen („Bitte warten – nicht ausschalten“).
+   Schlägt etwas fehl, kann die Partition schon geändert und formatiert
+   sein; ein neuer Versuch überschreibt die kopierten Dateien.
+
+Note: formatting does not securely erase old data – it is only no longer
+reachable.
+Hinweis: Formatieren löscht alte Daten nicht sicher – sie sind nur
+nicht mehr erreichbar.
 
 ---
 

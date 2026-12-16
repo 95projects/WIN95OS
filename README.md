@@ -12,18 +12,36 @@ in C und Assembler im Stil von Windows 95.
 
 ## Download
 
-The current image is attached to the latest release:
+The current image (`win95os.img.xz`) is attached to the latest
+release: https://github.com/95projects/WIN95OS/releases/latest
+
+Write it to a USB stick (at least 4 GB) with Rufus or balenaEtcher –
+no need to unpack it first – and boot from the stick via UEFI.
+Writing the image erases everything on the USB stick.
+
+Win95OS starts from the stick as a live system and on its own only
+writes to the stick (settings, accounts). Your disks are changed only
+by the installer: changes in its partition step are written
+immediately, the installation itself at "Install now". The first
+internal disk is preselected as target – check that it is the right
+one. If the wrong disk or partition is chosen, data on it is lost –
+a backup beforehand avoids that. Details: [INSTALL.md](INSTALL.md).
+
+Das aktuelle Image (`win95os.img.xz`) hängt am neuesten Release:
 https://github.com/95projects/WIN95OS/releases/latest
 
-Write `win95os.img.xz` to a USB stick with Rufus or balenaEtcher
-(no need to unpack it first) and boot from it via UEFI.
+Mit Rufus oder balenaEtcher auf einen USB-Stick (mindestens 4 GB)
+schreiben – vorher nicht entpacken – und per UEFI vom Stick starten.
+Beim Schreiben wird alles auf dem USB-Stick gelöscht.
 
-Installing can delete partitions. A backup beforehand avoids
-data loss if the wrong partition is chosen.
-
-Die Installation kann Partitionen löschen. Eine Sicherung
-vorher verhindert Datenverlust, falls die falsche Partition
-gewählt wird.
+Win95OS startet vom Stick als Live-System und schreibt von sich aus
+nur auf den Stick (Einstellungen, Konten). Die Festplatten verändert
+nur der Installer: Änderungen im Partitionsschritt werden sofort
+geschrieben, die Installation selbst bei „Jetzt installieren“. Als
+Ziel ist die erste interne Platte vorgewählt – prüfen, ob es die
+richtige ist. Wird die falsche Platte oder Partition gewählt, gehen
+die Daten darauf verloren – eine Sicherung vorher verhindert das.
+Details: [INSTALL.md](INSTALL.md).
 
 ## Installation
 
