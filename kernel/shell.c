@@ -65,8 +65,14 @@ int qjs_selbsttest(const char* src, char* out, int max);
  * Prompt: "C:\PFAD>"
  */
 
-#define SHELL_COLS    80
-#define SHELL_ROWS    25    /* sichtbare Fensterhoehe in Zeilen */
+#define SHELL_COLS    200   /* Zeilenlaenge im Speicher = groesste Fensterbreite in Zeichen */
+#define SHELL_START_COLS 80 /* Fenstergroesse beim Oeffnen */
+#define SHELL_START_ROWS 25
+/* Dez 2026: Sichtbare Breite/Hoehe folgen dem Fenster (Maximieren, Ziehen) - vorher fest 80x25, maximiert blieb der Rest leer.
+ * Umgebrochen wird an der aktuellen Breite; bereits geschriebene Zeilen werden nicht neu umgebrochen. */
+static int shell_breite = SHELL_START_COLS;
+static int shell_hoehe = SHELL_START_ROWS;
+#define SHELL_ROWS shell_hoehe
 #define SHELL_HISTORY_ROWS 500   /* echter Ruecklauf-Speicher — vorher
     * gab es GAR KEINE Historie: sobald eine Zeile ueber den
     * sichtbaren Bereich hinausging, wurde sie in shell_scroll() fest
@@ -145,11 +151,11 @@ static void shell_putchar(char c) {
             screen[cursor_row][cursor_col] = ' ';
         }
     } else {
-        if (cursor_col < SHELL_COLS) {
+        if (cursor_col < shell_breite) {
             screen[cursor_row][cursor_col] = c;
             cursor_col++;
         }
-        if (cursor_col >= SHELL_COLS) {
+        if (cursor_col >= shell_breite) {
             cursor_col = 0;
             cursor_row++;
             shell_scroll();
@@ -204,7 +210,7 @@ static int diskpart_aktiv = 0;
 struct shell_slot {
     int  win;                      /* -1 = frei */
     char screen[SHELL_HISTORY_ROWS][SHELL_COLS];
-    int  cursor_col, cursor_row, view_top, auto_folgen, cmd_len, diskpart_aktiv;
+    int  cursor_col, cursor_row, view_top, auto_folgen, cmd_len, diskpart_aktiv, breite, hoehe;
     char cmd_buf[CMD_MAX_LEN];
     char current_path[260];
 };
@@ -222,7 +228,7 @@ static void shell_slot_sichern(int i) {
     memcpy(o->screen, screen, sizeof screen);
     o->cursor_col = cursor_col; o->cursor_row = cursor_row;
     o->view_top = view_top; o->auto_folgen = auto_folgen;
-    o->cmd_len = cmd_len; o->diskpart_aktiv = diskpart_aktiv;
+    o->cmd_len = cmd_len; o->diskpart_aktiv = diskpart_aktiv; o->breite = shell_breite; o->hoehe = shell_hoehe;
     memcpy(o->cmd_buf, cmd_buf, sizeof cmd_buf);
     memcpy(o->current_path, current_path, sizeof current_path);
 }
@@ -232,6 +238,7 @@ static void shell_slot_laden(int i) {
     cursor_col = o->cursor_col; cursor_row = o->cursor_row;
     view_top = o->view_top; auto_folgen = o->auto_folgen;
     cmd_len = o->cmd_len; diskpart_aktiv = o->diskpart_aktiv;
+    shell_breite = o->breite ? o->breite : SHELL_START_COLS; shell_hoehe = o->hoehe ? o->hoehe : SHELL_START_ROWS;
     memcpy(cmd_buf, o->cmd_buf, sizeof cmd_buf);
     memcpy(current_path, o->current_path, sizeof current_path);
 }
@@ -3251,10 +3258,18 @@ static void shell_paint(int id, uint32_t x, uint32_t y,
     wg_maus_flaeche((int32_t)x, (int32_t)y, (int32_t)w, (int32_t)h, konsole_maus, id);
     int sa = 0, sb = 0, hs = konsole_sel(&sa, &sb);
     if (max_cols > SHELL_COLS) max_cols = SHELL_COLS;
-    if (max_rows > SHELL_ROWS) max_rows = SHELL_ROWS;
+    if (max_cols < 20) max_cols = 20;
+    if (max_rows > SHELL_HISTORY_ROWS / 2) max_rows = SHELL_HISTORY_ROWS / 2;
+    if (max_rows < 1) max_rows = 1;
+    if ((int)max_cols != shell_breite || (int)max_rows != shell_hoehe) {   /* Fenstergroesse geaendert */
+        shell_breite = (int)max_cols; shell_hoehe = (int)max_rows;
+        if (cursor_col >= shell_breite) cursor_col = shell_breite - 1;
+        if (auto_folgen) { view_top = cursor_row - shell_hoehe + 1; if (view_top < 0) view_top = 0; }
+    }
 
     for (uint32_t row = 0; row < max_rows; row++) {
         for (uint32_t col = 0; col < max_cols; col++) {
+            if (view_top + (int)row >= SHELL_HISTORY_ROWS) break;
             char c = screen[view_top + (int)row][col];
             int zi = (view_top + (int)row) * SHELL_COLS + (int)col;
             int mk = hs && zi >= sa && zi < sb;
@@ -3415,10 +3430,10 @@ void shell_linux_ausgabe(int win, const char* s, int n) {
             switch (c) {
                 case 'A': cursor_row -= n1; if (cursor_row < 0) cursor_row = 0; break;
                 case 'B': cursor_row += n1; if (cursor_row >= SHELL_HISTORY_ROWS) cursor_row = SHELL_HISTORY_ROWS - 1; break;
-                case 'C': cursor_col += n1; if (cursor_col > SHELL_COLS - 1) cursor_col = SHELL_COLS - 1; break;
+                case 'C': cursor_col += n1; if (cursor_col > shell_breite - 1) cursor_col = shell_breite - 1; break;
                 case 'D': cursor_col -= n1; if (cursor_col < 0) cursor_col = 0; break;
-                case 'G': cursor_col = n1 - 1; if (cursor_col > SHELL_COLS - 1) cursor_col = SHELL_COLS - 1; break;
-                case 'H': case 'f': { int r = par[0] > 0 ? par[0] : 1, k = par[1] > 0 ? par[1] : 1; cursor_row = view_top + r - 1; if (cursor_row < 0) cursor_row = 0; cursor_col = k - 1; if (cursor_col > SHELL_COLS - 1) cursor_col = SHELL_COLS - 1; break; }
+                case 'G': cursor_col = n1 - 1; if (cursor_col > shell_breite - 1) cursor_col = shell_breite - 1; break;
+                case 'H': case 'f': { int r = par[0] > 0 ? par[0] : 1, k = par[1] > 0 ? par[1] : 1; cursor_row = view_top + r - 1; if (cursor_row < 0) cursor_row = 0; cursor_col = k - 1; if (cursor_col > shell_breite - 1) cursor_col = shell_breite - 1; break; }
                 case 'K': { int m = par[0]; int a0 = m == 1 || m == 2 ? 0 : cursor_col, a1 = m == 1 ? cursor_col + 1 : SHELL_COLS; for (int q = a0; q < a1 && q < SHELL_COLS; q++) screen[cursor_row][q] = 0; break; }
                 case 'J': if (par[0] == 2 || par[0] == 3) { for (int r = view_top; r <= cursor_row && r < SHELL_HISTORY_ROWS; r++) memset(screen[r], 0, SHELL_COLS); cursor_row = view_top; cursor_col = 0; } else if (par[0] == 0) { for (int q = cursor_col; q < SHELL_COLS; q++) screen[cursor_row][q] = 0; } break;
                 case 'P': { int k = n1; if (k > SHELL_COLS - cursor_col) k = SHELL_COLS - cursor_col; memmove(&screen[cursor_row][cursor_col], &screen[cursor_row][cursor_col + k], (size_t)(SHELL_COLS - cursor_col - k)); memset(&screen[cursor_row][SHELL_COLS - k], 0, (size_t)k); break; }
@@ -3472,8 +3487,8 @@ static void shell_neues_fenster(void) {
     for (int i = 0; i < SHELL_MAX_FENSTER; i++) if (shell_slots[i].win < 0) { slot = i; break; }
     if (slot < 0) return;
     int neu = wm_create_window("Eingabeaufforderung", 40 + slot * 24, 60 + slot * 24,
-                               SHELL_COLS * FONT_WIDTH + 10,
-                               SHELL_ROWS * FONT_HEIGHT + 30, 0);
+                               SHELL_START_COLS * FONT_WIDTH + 10,
+                               SHELL_START_ROWS * FONT_HEIGHT + 30, 0);
     if (neu < 0) return;
     /* Zustand des bisher aktiven Fensters sichern, dann leeren Zustand aufbauen */
     if (shell_aktiv_slot >= 0 && shell_slots[shell_aktiv_slot].win >= 0)
@@ -3483,6 +3498,7 @@ static void shell_neues_fenster(void) {
     shell_win_id = neu;
     memset(screen, 0, sizeof(screen));
     cursor_col = 0; cursor_row = 0; view_top = 0; auto_folgen = 1; cmd_len = 0;
+    shell_breite = SHELL_START_COLS; shell_hoehe = SHELL_START_ROWS;
     diskpart_aktiv = 0;
     strcpy(current_path, "C:\\");
     shell_print_line("Win95OS Eingabeaufforderung");

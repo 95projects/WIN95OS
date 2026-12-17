@@ -54,7 +54,7 @@
 #define SD_LPIB   0x04
 #define SD_CBL    0x08
 #define SD_LVI    0x0C   /* 16-Bit */
-#define SD_FMT    0x14   /* 16-Bit */
+#define SD_FMT    0x12   /* 16-Bit. Dez 2026: war 0x14 (reserviert) - das Format kam nie im Controller an (blieb 48 kHz/8 Bit/Mono = Rauschen auf echter Hardware; QEMU nimmt das Format nur vom Codec, daher nie aufgefallen) */
 #define SD_BDPL   0x18
 #define SD_BDPU   0x1C
 
@@ -164,6 +164,16 @@ static void     reg_w32(uint32_t off, uint32_t v) { *(volatile uint32_t*)(mmio +
 static uint16_t reg_r16(uint32_t off) { return *(volatile uint16_t*)(mmio + off); }
 static void     reg_w16(uint32_t off, uint16_t v) { *(volatile uint16_t*)(mmio + off) = v; }
 static uint8_t  reg_r8(uint32_t off)  { return *(volatile uint8_t*)(mmio + off); }
+
+/* Dez 2026 (Rauschen statt Klang auf AMD 1022:15E3 mit Realtek): Die CPU schreibt die Klangdaten in den Cache; liest der
+ * Controller den Arbeitsspeicher OHNE Snoop (Kohaerenz), bekommt er alte Speicherreste = Rauschen. Das Snoop-Bit (PCI 0x42)
+ * wird zwar gesetzt, ob der Datenstrom es auf jedem Chip beachtet, ist aber nicht sicher. Darum jede geschriebene Puffer-
+ * stelle ausdruecklich in den Speicher zurueckschreiben (clflush) - kostet bei ~176 KB/s nichts und ist mit Snoop harmlos. */
+static void dma_zurueckschreiben(const void* p, uint32_t n) {
+    uintptr_t a = (uintptr_t)p & ~(uintptr_t)63, e = (uintptr_t)p + n;
+    for (; a < e; a += 64) __asm__ volatile("clflush (%0)" :: "r"(a) : "memory");
+    __asm__ volatile("mfence" ::: "memory");
+}
 static void     reg_w8(uint32_t off, uint8_t v)   { *(volatile uint8_t*)(mmio + off) = v; }
 
 static void mmio_bereich_mappen(uint64_t phys_basis, uint64_t groesse) {
@@ -801,6 +811,7 @@ const char* hda_versuch_zeile(int n) {
     return "";
 }
 
+static struct pci_device* hda_erfolg_dev;   /* Vorwaerts (Definition weiter unten) */
 const char* hda_info_zeile(int n) {
     static char t[4][48];
     if (n < 0 || n > 3) return "";
@@ -809,6 +820,7 @@ const char* hda_info_zeile(int n) {
     if (n == 3) {   /* Verstaerker im Pfad: NID:Stufe/0dB-Stufe/Stufenzahl, '*' = Lautstaerketraeger */
         diag_wort(z, &i, "Amp ");
         for (int k = 0; k < amp_diag_n && i < 33; k++) {
+            if (amp_diag[k].stufen == 0 && !amp_diag[k].traeger) continue;   /* nur Stummschalter: nicht anzeigen (Platz) */
             diag_hex(z, &i, amp_diag[k].nid, 2); z[i++] = amp_diag[k].aus ? 'o' : 'i'; if (amp_diag[k].traeger) z[i++] = '*';
             z[i++] = ':'; diag_hex(z, &i, amp_diag[k].gain, 2); z[i++] = '/'; diag_hex(z, &i, amp_diag[k].offset, 2); z[i++] = '/'; diag_hex(z, &i, amp_diag[k].stufen, 2); z[i++] = ' ';
         }
@@ -816,6 +828,10 @@ const char* hda_info_zeile(int n) {
         diag_wort(z, &i, hdmi_modus ? "HDMI " : "ANALOG ");
         diag_hex(z, &i, diag_vendor, 4); diag_wort(z, &i, ":"); diag_hex(z, &i, diag_device, 4);
         diag_wort(z, &i, " Codec "); diag_hex(z, &i, codec_adresse, 1);
+        if (!hdmi_modus) {   /* Dez 2026: Format im Controller / im Wandler (muessen gleich sein) */
+            diag_wort(z, &i, " Fmt "); diag_hex(z, &i, reg_r16(ausgangs_stream_offset + SD_FMT), 4);
+            z[i++] = '/'; diag_hex(z, &i, codec_verb(codec_adresse, dac_nid, 0xA0000u) & 0xFFFF, 4);
+        }
     } else if (n == 1) {
         diag_wort(z, &i, "Pin "); diag_hex(z, &i, aktiver_pin, 2);
         diag_wort(z, &i, " DAC "); diag_hex(z, &i, dac_nid, 2);
@@ -823,6 +839,7 @@ const char* hda_info_zeile(int n) {
         diag_wort(z, &i, " Vol "); diag_hex(z, &i, aktuelle_lautstaerke, 2);
         diag_wort(z, &i, " F"); diag_hex(z, &i, (uint32_t)konf_fehler, 1);
         diag_wort(z, &i, "x"); diag_hex(z, &i, hdmi_faktor, 1);
+        if (hda_erfolg_dev) { diag_wort(z, &i, " P42 "); diag_hex(z, &i, pci_read8(hda_erfolg_dev->bus, hda_erfolg_dev->device, hda_erfolg_dev->function, 0x42), 2); }
     } else {
         uint32_t k = codec_verb(codec_adresse, aktiver_pin, VERB_GET_CONFIG_DEFAULT << 8);
         uint32_t pc = codec_verb(codec_adresse, aktiver_pin, 0xF07u << 8);   /* Pin-Widget-Control */
@@ -830,6 +847,8 @@ const char* hda_info_zeile(int n) {
         diag_wort(z, &i, "Cfg "); diag_hex(z, &i, k, 8);
         diag_wort(z, &i, " Ctl "); diag_hex(z, &i, pc & 0xFF, 2);
         diag_wort(z, &i, " Sel "); diag_hex(z, &i, sel & 0xFF, 2);
+        diag_wort(z, &i, " ID "); diag_hex(z, &i, get_parameter(codec_adresse, 0, PARAM_VENDOR_ID) & 0xFFFF, 4);
+        diag_wort(z, &i, " SC "); diag_hex(z, &i, codec_verb(codec_adresse, dac_nid, 0xF0600u) & 0xFF, 2);
     }
     z[i] = 0;
     return z;
@@ -941,8 +960,10 @@ static int hda_schreiben_hdmi(const void* data, uint32_t laenge) {
         }
         uint32_t aus_bytes = o * 2;
         if (aus_bytes < slot_bytes) memset((uint8_t*)z + aus_bytes, 0, slot_bytes - aus_bytes);
+        dma_zurueckschreiben(z, PUFFER_GROESSE);
 
         if (!laeuft) {
+            dma_zurueckschreiben(bdl, BDL_EINTRAEGE * sizeof(struct hda_bdl_eintrag));
             hda_krume("wr RUN setzen", 0);
             reg_w32(ausgangs_stream_offset + SD_CTLSTS,
                     reg_r32(ausgangs_stream_offset + SD_CTLSTS) | SDCTL_RUN);
@@ -971,8 +992,10 @@ static int hda_schreiben(const void* data, uint32_t laenge) {
         if (chunk < PUFFER_GROESSE) {
             memset(ziel + chunk, 0, PUFFER_GROESSE - chunk);   /* siehe ac97_schreiben(), gleiche Begruendung */
         }
+        dma_zurueckschreiben(ziel, PUFFER_GROESSE);
 
         if (!laeuft) {
+            dma_zurueckschreiben(bdl, BDL_EINTRAEGE * sizeof(struct hda_bdl_eintrag));
             reg_w32(ausgangs_stream_offset + SD_CTLSTS,
                     reg_r32(ausgangs_stream_offset + SD_CTLSTS) | SDCTL_RUN);
             laeuft = 1;
@@ -1745,6 +1768,8 @@ static int hda_controller_versuchen_innen(struct pci_device* dev) {
         bdl[i].laenge_bytes = PUFFER_GROESSE;
         bdl[i].flags = 0;
     }
+    dma_zurueckschreiben(ring_puffer, BDL_EINTRAEGE * PUFFER_GROESSE);
+    dma_zurueckschreiben(bdl, BDL_EINTRAEGE * sizeof(struct hda_bdl_eintrag));
 
     reg_w32(ausgangs_stream_offset + SD_CTLSTS,
             reg_r32(ausgangs_stream_offset + SD_CTLSTS) | SDCTL_SRST);

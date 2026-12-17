@@ -1064,9 +1064,18 @@ static void calc_waehle(int id) {
     for (int i = 0; i < CALC_FENSTER_MAX; i++) if (calc_slots[i].win_id == id) { cz = &calc_slots[i]; return; }
 }
 
+/* Dez 2026: Tastenfeld fuellt das Fenster in Breite UND Hoehe (Maximieren); Zeichnen und Klick benutzen dieselbe Rechnung. */
+static void calc_raster(uint32_t w, uint32_t h, uint32_t* bw, uint32_t* bh) {
+    *bw = w > 18 ? (w - 10) / 4 : 2;
+    uint32_t frei = h > 32 + 4 ? h - 32 - 4 : 0;
+    *bh = frei / 4 > 2 ? frei / 4 - 2 : 20;
+    if (*bh < 20) *bh = 20;
+}
+
 static void calc_paint(int id, uint32_t x, uint32_t y,
                        uint32_t w, uint32_t h) {
     calc_waehle(id);
+    fb_fill_rect(x, y, w, h, WG_HINTERGRUND);
     /* Display (Sunken) */
     fb_fill_rect(x, y, w, 24, 0x00FFFFFF);
     fb_draw_hline(x, y, w, 0x00808080);
@@ -1087,8 +1096,8 @@ static void calc_paint(int id, uint32_t x, uint32_t y,
         "C", "0", "=", "+",
     };
 
-    uint32_t btn_w = (w - 20) / 4;
-    uint32_t btn_h = 28;
+    uint32_t btn_w, btn_h;
+    calc_raster(w, h, &btn_w, &btn_h);
     uint32_t grid_y = y + 32;
 
     for (int row = 0; row < 4; row++) {
@@ -1170,17 +1179,19 @@ static void calc_event(int id, int type, int p1, int p2) {
 
         case WM_EVENT_CLICK: {
             /* Hit-Test auf die Buttons */
-            int32_t cx, cy;
+            int32_t cx, cy, ox, oy;
             uint32_t cw, ch;
             wm_get_client_rect(id, &cx, &cy, &cw, &ch);
+            wm_client_offset(id, &ox, &oy);
 
-            int local_x = p1 - 5;  /* BORDER + 2 padding */
-            int local_y = p2 - 24 - 32;  /* Titlebar + display + gap */
+            int local_x = p1 - ox - 2;   /* gleiche Rechnung wie calc_paint() */
+            int local_y = p2 - oy - 32;
 
-            uint32_t btn_w = (cw - 24) / 4;
-            uint32_t btn_h = 28;
+            uint32_t btn_w, btn_h;
+            calc_raster(cw, ch, &btn_w, &btn_h);
 
-            if (local_x >= 0 && local_y >= 0) {
+            if (local_x >= 0 && local_y >= 0 &&
+                local_x % (int)(btn_w + 2) < (int)btn_w && local_y % (int)(btn_h + 2) < (int)btn_h) {
                 int col = local_x / (btn_w + 2);
                 int row = local_y / (btn_h + 2);
 
@@ -6553,7 +6564,7 @@ void programm_system_open(void) {
         return;
     }
 
-    system_win_id = wm_create_window("System", 150, 60, 340, 190, 0);
+    system_win_id = wm_create_window("System", 150, 60, 400, 190, 0);   /* Dez 2026: 340 schnitt "Dateisystem ... beschreibbar" ab */
     if (system_win_id >= 0) {
         wm_set_paint_callback(system_win_id, system_paint);
         wm_set_event_callback(system_win_id, system_event);
@@ -12669,8 +12680,8 @@ static void drucker_dokument_drucken(const char* text, int text_len) {
  */
 
 #define TOENE_W 380
-#define TOENE_H 482          /* mit aufgeklappten Details */
-#define TOENE_H_KLEIN 316    /* normale Ansicht */
+#define TOENE_H 540          /* mit aufgeklappten Details (Dez 2026: 482 war zu niedrig, OK/Abbrechen lagen ueber der Diagnose) */
+#define TOENE_H_KLEIN 350    /* normale Ansicht (Dez 2026: 316 war zu niedrig, OK/Abbrechen lagen ueber "Details >>") */
 static int toene_details = 0;
 
 static int toene_win_id = -1;
