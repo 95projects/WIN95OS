@@ -84,6 +84,65 @@ Garantie, dass ein Update auf jedem System installiert wird
 oder danach läuft. Eine Sicherung wichtiger Dateien vor dem
 Update verhindert Datenverlust, falls etwas schiefgeht.
 
+## Hardware
+
+> **Note on the `*_STATUS.md` / `*_REAL_HARDWARE.md` files:** these are development
+> notes and are partly older than the code. Some say "untested on real hardware"
+> for things that work today. The list below is the current state.
+
+### Real hardware (daily use)
+
+Win95OS is installed permanently next to Windows on the developer's PC and is used
+day to day: ASRock B850 Pro-A, AMD Ryzen 7 9700X, 32 GB RAM, NVMe SSD.
+
+**Confirmed working**
+- UEFI boot, all 8 cores (SMP), ACPI with own AML interpreter
+- NVMe SSD (exFAT read/write, SSD health/temperature)
+- USB (xHCI) with USB keyboard and mouse
+- Ethernet: Realtek RTL8125 (2.5 GbE), onboard – no problems
+- USB webcam (UVC)
+- Bluetooth adapter (USB)
+- Sound: HD Audio with Realtek codec, line out (since v0.2.3)
+
+**Not tested yet**
+- HDMI audio and recording (microphone)
+
+**Detected, not working yet**
+- Wi-Fi: MediaTek MT7922 – detected and firmware loaded, but no connection yet
+
+**No own driver**
+- Graphics cards (NVIDIA, AMD integrated graphics): run via the UEFI framebuffer
+  (1920×1080), no hardware acceleration
+
+> **Hinweis zu den `*_STATUS.md`- / `*_REAL_HARDWARE.md`-Dateien:** Das sind
+> Entwicklungsnotizen, die teilweise älter als der Code sind. Manche sagen
+> „auf echter Hardware ungetestet“ zu Dingen, die heute laufen. Der aktuelle
+> Stand steht in der Liste unten.
+
+### Echte Hardware (im Alltag)
+
+Win95OS ist auf dem PC des Entwicklers dauerhaft neben Windows installiert und
+wird im Alltag benutzt: ASRock B850 Pro-A, AMD Ryzen 7 9700X, 32 GB RAM, NVMe-SSD.
+
+**Bestätigt funktionierend**
+- UEFI-Start, alle 8 Kerne (SMP), ACPI mit eigenem AML-Interpreter
+- NVMe-SSD (exFAT lesen/schreiben, SSD-Zustand/Temperatur)
+- USB (xHCI) mit USB-Tastatur und -Maus
+- Ethernet: Realtek RTL8125 (2,5 GbE), onboard – ohne Probleme
+- USB-Webcam (UVC)
+- Bluetooth-Adapter (USB)
+- Ton: HD Audio mit Realtek-Codec, Line-Out (seit v0.2.3)
+
+**Noch nicht getestet**
+- HDMI-Ton und Aufnahme (Mikrofon)
+
+**Erkannt, funktioniert noch nicht**
+- WLAN: MediaTek MT7922 – erkannt, Firmware geladen, aber noch keine Verbindung
+
+**Kein eigener Treiber**
+- Grafikkarten (NVIDIA, integrierte AMD-Grafik): laufen über den UEFI-Framebuffer
+  (1920×1080), ohne Hardwarebeschleunigung
+
 ## Building from source / Selbst bauen
 
 Step-by-step instructions for Linux and Windows (WSL): [BUILD.md](BUILD.md)
