@@ -12,6 +12,7 @@
 #include "konten.h"
 #include "profil.h"
 #include "pe_icon.h"
+#include "symbole.h"
 
 #define SQ_X0      (70 + 6)      /* rechts neben dem Start-Knopf (START_BTN_W = 70 in wm.c) */
 #define SQ_ZELLE   22
@@ -81,54 +82,10 @@ static void griff(uint32_t x, uint32_t ty) {      /* senkrechter Griff: zwei erh
     fb_draw_vline(x + 4, ty + 4, 28 - 8, 0x00808080);
 }
 
-static uint32_t farbe_fuer(const char* s) {
-    static const uint32_t pal[] = { 0x00000080, 0x00006060, 0x00800000, 0x00606000, 0x00600060, 0x00004080 };
-    uint32_t h = 7; while (*s) h = h * 31 + (uint8_t)*s++;
-    return pal[h % 6];
-}
-
+/* Symbole: siehe symbole.c (Dez 2026 dorthin umgezogen; farbe_fuer heisst dort symbol_farbe_fuer) */
 static void symbol(uint32_t x, uint32_t y, const struct schnell_eintrag* e) {
-    if (e->art == SQ_DESKTOP) {                    /* Schreibtisch mit Stift */
-        fb_fill_rect(x + 1, y + 1, 14, 11, 0x00008080);
-        fb_draw_rect(x + 1, y + 1, 14, 11, 0x00000000);
-        fb_fill_rect(x + 5, y + 12, 6, 2, 0x00808080);
-        fb_fill_rect(x + 3, y + 14, 10, 1, 0x00808080);
-        fb_fill_rect(x + 3, y + 3, 4, 4, 0x00FFFFFF);
-        fb_draw_rect(x + 3, y + 3, 4, 4, 0x00000000);
-        return;
-    }
-    if (e->art == SQ_PROGRAMM && strcmp(e->ziel, "Explorer") == 0) {   /* Ordner */
-        fb_fill_rect(x + 1, y + 3, 6, 2, 0x0000CCFF);
-        fb_fill_rect(x + 1, y + 4, 14, 10, 0x0000DDFF);
-        fb_draw_rect(x + 1, y + 4, 14, 10, 0x00008080);
-        return;
-    }
-    if (e->art == SQ_PROGRAMM && strcmp(e->ziel, "Browser") == 0) {    /* Kugel */
-        fb_fill_rect(x + 2, y + 2, 12, 12, 0x00FF8000);
-        fb_fill_rect(x + 3, y + 3, 10, 10, 0x000060D0);
-        fb_fill_rect(x + 5, y + 5, 4, 3, 0x0000A000);
-        fb_fill_rect(x + 9, y + 8, 3, 3, 0x0000A000);
-        fb_draw_rect(x + 2, y + 2, 12, 12, 0x00000000);
-        return;
-    }
-    if (e->art == SQ_PROGRAMM && strcmp(e->ziel, "Eingabeaufforderung") == 0) {
-        fb_fill_rect(x + 1, y + 2, 14, 12, 0x00000000);
-        fb_draw_rect(x + 1, y + 2, 14, 12, 0x00C0C0C0);
-        fb_draw_hline(x + 3, y + 6, 4, 0x00C0C0C0);
-        fb_draw_hline(x + 3, y + 9, 3, 0x00C0C0C0);
-        return;
-    }
-    if (e->art == SQ_ELF && pe_icon_ist_exe(e->ziel)) {                 /* Windows-Programm: eigenes Symbol aus der .EXE */
-        const uint32_t* px = pe_icon_16(e->ziel);
-        if (px) { pe_icon_zeichnen(px, 16, (int32_t)x, (int32_t)y); return; }
-    }
-    /* allgemein: kleines Fenster, Titelleistenfarbe je Name */
-    fb_fill_rect(x + 1, y + 2, 14, 12, 0x00C0C0C0);
-    fb_draw_rect(x + 1, y + 2, 14, 12, 0x00000000);
-    fb_fill_rect(x + 2, y + 3, 12, 3, farbe_fuer(e->name));
-    fb_fill_rect(x + 2, y + 7, 12, 6, 0x00FFFFFF);
-    fb_draw_hline(x + 4, y + 9, 7, 0x00808080);
-    fb_draw_hline(x + 4, y + 11, 5, 0x00808080);
+    if (e->art == SQ_DESKTOP) { symbol_zeichnen(SYM_DESKTOP, 16, (int32_t)x, (int32_t)y); return; }
+    symbol_programm_zeichnen(e->ziel, e->name, 16, (int32_t)x, (int32_t)y);
 }
 
 void schnellstart_zeichnen(uint32_t ty) {

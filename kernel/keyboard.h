@@ -122,4 +122,8 @@ void keyboard_led_ps2_tick(void);
 /* Warten auf Tastendruck und Zeichen zurückgeben */
 char keyboard_wait_char(void);
 
+/* Dez 2026: hat die PS/2-Probe (oder ein PS/2-Tastendruck) eine Tastatur gezeigt? + Geraete-Manager nachziehen */
+int keyboard_ps2_da(void);
+void keyboard_ps2_eintrag_tick(void);
+
 #endif /* KEYBOARD_H */

@@ -804,17 +804,27 @@ void kmain(struct boot_info* binfo) {
     uint8_t kb_cfg = keyboard_init_sanft();
     keyboard_ps2_pruefen();   /* Echo-Probe: ist ueberhaupt eine PS/2-Tastatur dran? (Bildschirmtastatur, osk.h) */
     boot_log("PS/2 Keyboard (sanfte Init)");
-    treiber_eintragen("keyboard", "1.2",
-                      (keyboard_get_scancode_set() == 1)
-                          ? "PS/2, Scancode-Satz 1"
-                          : "PS/2, Scancode-Satz 2",
-                      TR_LAEUFT, TK_TASTATUREN);
+    /* Dez 2026: nur "laeuft", wenn die Echo-Probe eine Tastatur gefunden hat - Boards ohne PS/2 (z.B. ASRock B850)
+     * zeigten sonst eine PS/2-Tastatur, obwohl alles ueber USB laeuft. Kommen spaeter doch PS/2-Tasten an, zieht
+     * keyboard_ps2_eintrag_tick() den Eintrag nach. USB-Tastaturen traegt usb_hid.c selbst ein. */
+    if (keyboard_ps2_da())
+        treiber_eintragen("keyboard", "1.2",
+                          (keyboard_get_scancode_set() == 1)
+                              ? "PS/2, Scancode-Satz 1"
+                              : "PS/2, Scancode-Satz 2",
+                          TR_LAEUFT, TK_TASTATUREN);
+    else
+        treiber_eintragen("keyboard", "1.2", "PS/2: keine Tastatur geantwortet", TR_KEIN_GERAET, TK_TASTATUREN);
     console_printf("       Config: %x\n", (unsigned int)kb_cfg);
 
     /* 11. Maus */
     mouse_init();
     boot_log("PS/2 Mouse");
-    treiber_eintragen("mouse", "1.1", "PS/2-Maus, 3 Tasten", TR_LAEUFT, TK_MAEUSE);
+    /* Dez 2026: nur "laeuft" mit echtem ACK der Maus (mouse_ps2_bestaetigt), sonst ehrlich "kein Geraet" */
+    if (mouse_ps2_bestaetigt())
+        treiber_eintragen("mouse", "1.1", "PS/2-Maus, 3 Tasten", TR_LAEUFT, TK_MAEUSE);
+    else
+        treiber_eintragen("mouse", "1.1", "PS/2: keine Maus geantwortet", TR_KEIN_GERAET, TK_MAEUSE);
 
     /* Synaptics-Touchpad (Phase 9.5) — haengt am selben PS/2-Port,
      * eigener Geraete-Manager-Eintrag, damit sichtbar wird, OB die

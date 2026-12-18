@@ -32,6 +32,8 @@
 #include "auswahlrahmen.h"
 #include "oeffnen_mit.h"
 #include "schnellstart.h"
+#include "symbole.h"
+#include "blockdev.h"
 
 /* WM-Konstanten (müssen mit wm.c übereinstimmen) */
 #define BORDER_W   3
@@ -75,7 +77,8 @@
  * Obergrenze nur gegen Speichermangel; ein FAT32-Ordner hat ohnehin hoechstens 65536 Eintraege. Wird sie erreicht, sagt
  * die letzte Zeile es offen. */
 #define EXPLORER_MAX_ENTRIES 131072
-#define ENTRY_HEIGHT 18
+#define ENTRY_HEIGHT 18   /* Dez 2026: 16x16-Symbol mit je 1 Pixel Luft oben/unten */
+#define EX_TEXT_X    22   /* Name rechts vom Symbol (vorher 18 bei 10-Pixel-Symbolen) */
 
 struct explorer_instanz {
     int      in_use;
@@ -91,6 +94,9 @@ struct explorer_instanz {
     uint8_t* ausgewaehlt;                  /* je Eintrag, gleiche Kapazitaet */
     struct auswahlrahmen ar;               /* Auswahlrechteck (Koordinaten: x Client-lokal, y im Listeninhalt, d.h. inkl. gescrollter Zeilen) */
     uint8_t* ar_basis;                     /* Markierung vor dem Rechteck (bleibt mit Strg bestehen) */
+    uint8_t* symbol;                       /* je Eintrag: Symbolcode (0 = noch nicht ermittelt), siehe ex_symbol_code() */
+    char     sym_prog[8][160];             /* Programmpfade fuer Symbolcodes 100..107 (gemerkte/Paket-Zuordnungen) */
+    int      sym_prog_n;
 
     /* Fuer echte, zeitbasierte Doppelklick-Erkennung — dasselbe
      * Muster wie bei Desktop-Icons (desktop.c) und der Dateiliste
@@ -116,22 +122,25 @@ static int eintraege_platz(struct explorer_instanz* ist, int n) {
     struct vfs_dirent* e = (struct vfs_dirent*)kmalloc((size_t)neu * sizeof(struct vfs_dirent));
     uint8_t* a = (uint8_t*)kmalloc((size_t)neu);
     uint8_t* b = (uint8_t*)kmalloc((size_t)neu);
-    if (!e || !a || !b) { if (e) kfree(e); if (a) kfree(a); if (b) kfree(b); return -1; }
-    memset(a, 0, (size_t)neu); memset(b, 0, (size_t)neu);
+    uint8_t* sy = (uint8_t*)kmalloc((size_t)neu);
+    if (!e || !a || !b || !sy) { if (e) kfree(e); if (a) kfree(a); if (b) kfree(b); if (sy) kfree(sy); return -1; }
+    memset(a, 0, (size_t)neu); memset(b, 0, (size_t)neu); memset(sy, 0, (size_t)neu);
     if (ist->entries) {
         memcpy(e, ist->entries, (size_t)ist->kapazitaet * sizeof(struct vfs_dirent));
         memcpy(a, ist->ausgewaehlt, (size_t)ist->kapazitaet);
         memcpy(b, ist->ar_basis, (size_t)ist->kapazitaet);
-        kfree(ist->entries); kfree(ist->ausgewaehlt); kfree(ist->ar_basis);
+        memcpy(sy, ist->symbol, (size_t)ist->kapazitaet);
+        kfree(ist->entries); kfree(ist->ausgewaehlt); kfree(ist->ar_basis); kfree(ist->symbol);
     }
-    ist->entries = e; ist->ausgewaehlt = a; ist->ar_basis = b; ist->kapazitaet = neu;
+    ist->entries = e; ist->ausgewaehlt = a; ist->ar_basis = b; ist->symbol = sy; ist->kapazitaet = neu;
     return 0;
 }
 static void eintraege_frei(struct explorer_instanz* ist) {
     if (ist->entries) kfree(ist->entries);
     if (ist->ausgewaehlt) kfree(ist->ausgewaehlt);
     if (ist->ar_basis) kfree(ist->ar_basis);
-    ist->entries = 0; ist->ausgewaehlt = 0; ist->ar_basis = 0; ist->kapazitaet = 0; ist->entry_count = 0;
+    if (ist->symbol) kfree(ist->symbol);
+    ist->entries = 0; ist->ausgewaehlt = 0; ist->ar_basis = 0; ist->symbol = 0; ist->kapazitaet = 0; ist->entry_count = 0;
 }
 
 static struct explorer_instanz* instanz_von_id(int id) {
@@ -157,7 +166,7 @@ static int auswahl_anzahl(struct explorer_instanz* ist) {
 static int ex_ar_name_breite(const struct vfs_dirent* e) {
     int n = (int)strlen(e->name);
     if (n > 24) n = 24;
-    return 18 + n * FONT_WIDTH + 2;
+    return EX_TEXT_X + n * FONT_WIDTH + 2;
 }
 static int ex_ist_punktname(const struct vfs_dirent* e) {
     return e->name[0] == '.' && (e->name[1] == 0 || (e->name[1] == '.' && e->name[2] == 0));
@@ -270,6 +279,8 @@ static int explorer_ist_laufwerkswurzel(const char* p) {
 }
 
 static void explorer_load_dir(struct explorer_instanz* ist) {
+    if (ist->symbol) memset(ist->symbol, 0, (size_t)ist->kapazitaet);   /* Symbole neu ermitteln (beim Zeichnen) */
+    ist->sym_prog_n = 0;
     ist->entry_count = 0;
     ist->selected_entry = -1;
     ist->scroll_offset = 0;
@@ -348,24 +359,8 @@ static void explorer_load_dir(struct explorer_instanz* ist) {
     }
 }
 
-/* Mini-Icons (8x8 Pixel) */
-static void draw_folder_icon(uint32_t x, uint32_t y) {
-    /* Gelber Ordner */
-    fb_fill_rect(x, y + 1, 5, 2, 0x0000CCFF);     /* Tab oben */
-    fb_fill_rect(x, y + 2, 10, 7, 0x0000DDFF);     /* Körper */
-    fb_draw_rect(x, y + 2, 10, 7, 0x00008080);      /* Rand */
-    fb_draw_hline(x, y + 1, 5, 0x00008080);         /* Tab-Rand */
-}
-
-static void draw_file_icon(uint32_t x, uint32_t y) {
-    /* Weißes Dokument mit Eselsohr */
-    fb_fill_rect(x, y, 8, 10, 0x00FFFFFF);          /* Papier */
-    fb_draw_rect(x, y, 8, 10, 0x00808080);           /* Rand */
-    fb_fill_rect(x + 5, y, 3, 3, 0x00C0C0C0);       /* Eselsohr */
-    fb_draw_hline(x + 2, y + 3, 4, 0x00808080);      /* Textlinie 1 */
-    fb_draw_hline(x + 2, y + 5, 4, 0x00808080);      /* Textlinie 2 */
-    fb_draw_hline(x + 2, y + 7, 3, 0x00808080);      /* Textlinie 3 */
-}
+/* Symbole (Dez 2026): 16x16 aus symbole.c, je Dateityp - siehe ex_symbol_code()/ex_symbol_zeichnen() weiter unten. */
+static void ex_symbol_zeichnen(struct explorer_instanz* ist, int idx, int32_t x, int32_t y);
 
 /* Pfad-Leiste zeichnen */
 static void draw_path_bar(uint32_t x, uint32_t y, uint32_t w, const char* pfad) {
@@ -464,16 +459,12 @@ static void explorer_paint(int id, uint32_t x, uint32_t y,
             }
         }
 
-        /* Icon */
-        if (e->attributes & VFS_ATTR_DIRECTORY) {
-            draw_folder_icon(x + 4, ey + 3);
-        } else {
-            draw_file_icon(x + 4, ey + 3);
-        }
+        /* Symbol (16x16) */
+        ex_symbol_zeichnen(ist, idx, (int32_t)x + 2, (int32_t)ey + (ENTRY_HEIGHT - 16) / 2);
 
         /* Name — auf 24 Zeichen begrenzt, damit rechts Platz
          * fuer Groesse und Datum bleibt */
-        int tx = x + 18;
+        int tx = x + EX_TEXT_X;
         font_text_fb(tx, ey + 1, e->name, text_color, -1, 0, 24);
 
         /* ── Groesse und Datum ──
@@ -494,7 +485,7 @@ static void explorer_paint(int id, uint32_t x, uint32_t y,
                     const char* t2 = tr(" frei von "); while (*t2) rechts[p++] = *t2++;
                     t1 = b; while (*t1) rechts[p++] = *t1++;
 
-                    uint32_t bx = x + 18 + 4 * FONT_WIDTH, bw = 90, bh = 10, by = ey + 4;
+                    uint32_t bx = x + EX_TEXT_X + 4 * FONT_WIDTH, bw = 90, bh = 10, by = ey + 4;
                     uint64_t g = ist->lw_gesamt[idx], f = ist->lw_frei[idx];
                     uint64_t belegt = g > f ? g - f : 0;
                     uint32_t fuell = g ? (uint32_t)(belegt * bw / g) : 0;
@@ -1614,14 +1605,173 @@ static void explorer_datei_drucken(const char* voller_pfad, const char* name) {
     }
 }
 
+/* ── Zuordnung Dateiendung -> Art (Dez 2026) ──
+ * Die eine Endungskette des Explorers: explorer_datei_oeffnen() startet anhand der Art das passende Programm,
+ * explorer_symbol_fuer() waehlt anhand derselben Art das Symbol. Neue Endungen nur HIER eintragen. */
+enum ex_art {
+    EXA_UNBEKANNT = 0, EXA_TEXT, EXA_EINST_TEXT, EXA_PAINT, EXA_PROGRAMM, EXA_MSIX, EXA_PKG, EXA_DEB, EXA_BATCH,
+    EXA_WORDPAD, EXA_REG, EXA_WAV, EXA_VIDEO, EXA_CAD, EXA_HEX, EXA_EINST_HEX, EXA_ARCHIV, EXA_SUDOKU, EXA_MINIC,
+    EXA_TREIBER, EXA_KALENDER, EXA_DOK, EXA_EBENEN, EXA_BILD, EXA_PDF, EXA_EML, EXA_HTML, EXA_SCHRIFT
+};
+static enum ex_art explorer_zuordnung(const char* name) {
+    if (explorer_endet_auf(name, ".TXT")) return EXA_TEXT;
+    if (explorer_endet_auf(name, ".W95")) return EXA_PAINT;
+    if (explorer_endet_auf(name, ".ELF") || explorer_endet_auf(name, ".EXE")) return EXA_PROGRAMM;   /* .EXE: Windows-Schicht (windows_abi.c) */
+    if (explorer_endet_auf(name, ".MSIX") || explorer_endet_auf(name, ".APPX")) return EXA_MSIX;
+    if (explorer_endet_auf(name, ".PKG")) return EXA_PKG;
+    if (explorer_endet_auf(name, ".DEB")) return EXA_DEB;
+    if (explorer_endet_auf(name, ".BAT") || explorer_endet_auf(name, ".CMD")) return EXA_BATCH;
+    if (explorer_endet_auf(name, ".WPD")) return EXA_WORDPAD;
+    if (explorer_endet_auf(name, ".INI") || explorer_endet_auf(name, ".CFG")) return EXA_EINST_TEXT;   /* Text, aber Einstellungen */
+    if (explorer_endet_auf(name, ".LOG") ||
+        explorer_endet_auf(name, ".MD")  ||
+        explorer_endet_auf(name, ".C")   ||
+        explorer_endet_auf(name, ".H")   ||
+        explorer_endet_auf(name, ".JS")  ||
+        explorer_endet_auf(name, ".CSS") ||
+        explorer_endet_auf(name, ".JSON") ||
+        explorer_endet_auf(name, ".XML") ||
+        explorer_endet_auf(name, ".CSV") ||
+        explorer_endet_auf(name, ".PY")  ||
+        explorer_endet_auf(name, ".SH")  ||
+        explorer_endet_auf(name, ".PS1") ||
+        explorer_endet_auf(name, ".VBS")) return EXA_TEXT;   /* reine Textformate, nur mit anderer Endung */
+    if (explorer_endet_auf(name, ".REG")) return EXA_REG;
+    if (explorer_endet_auf(name, ".WAV")) return EXA_WAV;
+    if (explorer_endet_auf(name, ".MP4") || explorer_endet_auf(name, ".M4V") || explorer_endet_auf(name, ".MOV") || explorer_endet_auf(name, ".WEBM") || explorer_endet_auf(name, ".MKV")) return EXA_VIDEO;
+    if (explorer_endet_auf(name, ".CAD")) return EXA_CAD;
+    if (explorer_endet_auf(name, ".BIN")) return EXA_HEX;
+    if (explorer_endet_auf(name, ".DAT")) return EXA_EINST_HEX;   /* Hex-Editor, aber Einstellungs-/Systemdatei */
+    if (explorer_endet_auf(name, ".ZIP") || explorer_endet_auf(name, ".7Z") || explorer_endet_auf(name, ".GZ") || explorer_endet_auf(name, ".TGZ") ||
+        explorer_endet_auf(name, ".TAR") || explorer_endet_auf(name, ".ISO") || explorer_endet_auf(name, ".IMG") ||
+        explorer_endet_auf(name, ".IMA") || explorer_endet_auf(name, ".FLP") || explorer_endet_auf(name, ".VFD")) return EXA_ARCHIV;
+    if (explorer_endet_auf(name, ".SDK")) return EXA_SUDOKU;
+    if (explorer_endet_auf(name, ".MC")) return EXA_MINIC;
+    if (explorer_endet_auf(name, ".W95D")) return EXA_TREIBER;
+    if (explorer_endet_auf(name, ".KAL")) return EXA_KALENDER;
+    if (explorer_endet_auf(name, ".DOK")) return EXA_DOK;
+    if (explorer_endet_auf(name, ".EBN")) return EXA_EBENEN;
+    if (explorer_endet_auf(name, ".BMP") ||
+        explorer_endet_auf(name, ".PNG") ||
+        explorer_endet_auf(name, ".JPG") ||
+        explorer_endet_auf(name, ".JPEG") ||
+        explorer_endet_auf(name, ".GIF")) return EXA_BILD;
+    if (explorer_endet_auf(name, ".PDF")) return EXA_PDF;
+    if (explorer_endet_auf(name, ".EML")) return EXA_EML;
+    if (explorer_endet_auf(name, ".HTM") || explorer_endet_auf(name, ".HTML") || explorer_endet_auf(name, ".SVG")) return EXA_HTML;
+    /* Schriften: kein eigenes Programm - Oeffnen wie bei unbekannten Typen ("Oeffnen mit"), aber eigenes Symbol */
+    if (explorer_endet_auf(name, ".TTF") || explorer_endet_auf(name, ".OTF") || explorer_endet_auf(name, ".FON") || explorer_endet_auf(name, ".FNT")) return EXA_SCHRIFT;
+    return EXA_UNBEKANNT;
+}
+
+/* ── Dateisymbol (Dez 2026) ──
+ * Leitet sich aus derselben Zuordnung ab wie das Oeffnen: gemerkte "Oeffnen mit"-Zuordnung -> Symbol dieses Programms;
+ * sonst explorer_zuordnung() -> Symbol der Art bzw. des Programms, das sie oeffnet; Paket-Endung -> Symbol des Pakets.
+ * Ermittelt wird je Eintrag einmal beim ersten Zeichnen (Registry/Paketliste lesen kostet), gemerkt in ist->symbol:
+ *   1..SYM_ANZAHL-1 = Symbol-ID, 99 = die Datei selbst (.EXE: eigenes Symbol aus der Datei),
+ *   100..107 = Programmpfad in ist->sym_prog[], 150+Art = Programm, das diese Art oeffnet (explorer_art_programm). */
+static const char* explorer_art_programm(enum ex_art a) {
+    switch (a) {
+    case EXA_CAD: return "CAD.ELF";        case EXA_HEX: return "HEX.ELF";        case EXA_SUDOKU: return "SUDOKU.ELF";
+    case EXA_MINIC: return "MINIC.ELF";    case EXA_KALENDER: return "KALENDER.ELF"; case EXA_DOK: return "TEXTVERARB.ELF";
+    case EXA_EBENEN: return "EBENEN.ELF";  case EXA_EML: return "EMAIL.ELF";
+    default: return 0;
+    }
+}
+static int ex_sym_prog(struct explorer_instanz* ist, const char* pfad) {
+    for (int k = 0; k < ist->sym_prog_n; k++) if (strcmp(ist->sym_prog[k], pfad) == 0) return 100 + k;
+    if (ist->sym_prog_n >= 8 || strlen(pfad) >= sizeof ist->sym_prog[0]) return SYM_PROGRAMM;
+    strcpy(ist->sym_prog[ist->sym_prog_n], pfad);
+    return 100 + ist->sym_prog_n++;
+}
+static int ex_gleich_gross(const char* a, const char* b) {   /* ohne Gross-/Kleinschreibung */
+    for (; *a && *b; a++, b++) {
+        char x = *a, y = *b;
+        if (x >= 'a' && x <= 'z') x = (char)(x - 32);
+        if (y >= 'a' && y <= 'z') y = (char)(y - 32);
+        if (x != y) return 0;
+    }
+    return *a == *b;
+}
+static int ex_laufwerk_symbol(char b) {
+    uint8_t ip[4]; uint16_t port;
+    if (vfs_netzlaufwerk_info(b, ip, &port)) return SYM_NETZLW;
+    int ata = vfs_laufwerk_ata_drive(b);
+    if (ata >= 0)
+        for (int i = 0; i < blockdev_anzahl(); i++) {
+            const struct blockdev* d = blockdev_get(i);
+            if (d && d->ata_drive == ata && d->name[0] == 'u' && d->name[1] == 's' && d->name[2] == 'b') return SYM_USB;
+        }
+    return SYM_FESTPLATTE;
+}
+static int ex_symbol_code(struct explorer_instanz* ist, const struct vfs_dirent* e) {
+    if (strcmp(ist->pfad, EXPLORER_ARBEITSPLATZ_PFAD) == 0) return ex_laufwerk_symbol(e->name[0]);
+    if (e->attributes & VFS_ATTR_DIRECTORY) {
+        if (explorer_ist_laufwerkswurzel(ist->pfad) && (ist->pfad[0] == 'C' || ist->pfad[0] == 'c') &&
+            ex_gleich_gross(e->name, PAPIERKORB_PFAD + 3)) return SYM_PAPIERKORB;
+        return SYM_ORDNER;
+    }
+    if (!e->name[0] || e->name[0] == '(') return SYM_DOKUMENT;   /* Hinweiszeilen wie "(Kein Dateisystem)" */
+    char k[200];
+    if (oeffnen_mit_zuordnung_kennung(e->name, k, sizeof k)) {
+        if (k[0] == 'K') { int s = symbol_fuer_eingebaut(k + 2); return s != SYM_KEINS ? s : SYM_PROGRAMM; }
+        return ex_sym_prog(ist, k + 2);
+    }
+    enum ex_art a = explorer_zuordnung(e->name);
+    switch (a) {
+    case EXA_TEXT: return SYM_TEXT;
+    case EXA_EINST_TEXT: case EXA_EINST_HEX: case EXA_REG: case EXA_TREIBER: return SYM_EINSTELLUNG;
+    case EXA_PAINT: return SYM_PAINT;
+    case EXA_PROGRAMM: return explorer_endet_auf(e->name, ".EXE") ? 99 : SYM_ELF;
+    case EXA_MSIX: case EXA_PKG: case EXA_DEB: case EXA_ARCHIV: return SYM_ARCHIV;
+    case EXA_BATCH: return SYM_BATCH;
+    case EXA_WORDPAD: return SYM_WORDPAD;
+    case EXA_WAV: return SYM_AUDIO;
+    case EXA_VIDEO: return SYM_VIDEO;
+    case EXA_BILD: return SYM_BILD;
+    case EXA_PDF: return SYM_PDF;
+    case EXA_HTML: return SYM_HTML;
+    case EXA_SCHRIFT: return SYM_SCHRIFT;
+    case EXA_UNBEKANNT: {
+        char inst[260];
+        if (paket_endung_start(e->name, inst, sizeof inst)) return ex_sym_prog(ist, inst);
+        return SYM_DOKUMENT;   /* unbekannt: das bisherige Dokumentsymbol */
+    }
+    default: return explorer_art_programm(a) ? 150 + (int)a : SYM_DOKUMENT;
+    }
+}
+static void ex_symbol_zeichnen(struct explorer_instanz* ist, int idx, int32_t x, int32_t y) {
+    const struct vfs_dirent* e = &ist->entries[idx];
+    int c = ist->symbol ? ist->symbol[idx] : 0;
+    if (c == 0) { c = ex_symbol_code(ist, e); if (ist->symbol) ist->symbol[idx] = (uint8_t)c; }
+    if (c == 99) {   /* .EXE: Symbol aus der Datei, sonst allgemeines Programmsymbol */
+        char voll[260]; int p = 0;
+        for (int i = 0; ist->pfad[i] && p < 200; i++) voll[p++] = ist->pfad[i];
+        if (p > 0 && voll[p - 1] != '\\') voll[p++] = '\\';
+        for (int i = 0; e->name[i] && p < 258; i++) voll[p++] = e->name[i];
+        voll[p] = 0;
+        symbol_programm_zeichnen(voll, e->name, 16, x, y);
+    } else if (c >= 100 && c < 108) {
+        symbol_programm_zeichnen(ist->sym_prog[c - 100], 0, 16, x, y);
+    } else if (c >= 150) {
+        const char* pr = explorer_art_programm((enum ex_art)(c - 150));
+        symbol_programm_zeichnen(pr, pr, 16, x, y);
+    } else {
+        symbol_zeichnen(c, 16, x, y);
+    }
+}
+
 void explorer_datei_oeffnen(const char* voller_pfad, const char* name) {
     /* Vom Nutzer per "Oeffnen mit ... / Immer" gemerkte Zuordnung hat Vorrang vor der eingebauten */
     if (oeffnen_mit_zuordnung_starten(voller_pfad, name)) return;
-    if (explorer_endet_auf(name, ".TXT")) {
+    switch (explorer_zuordnung(name)) {
+    case EXA_TEXT: case EXA_EINST_TEXT:
         programm_notepad_open_pfad(voller_pfad);
-    } else if (explorer_endet_auf(name, ".W95")) {
+        break;
+    case EXA_PAINT:
         programm_paint_open_pfad(voller_pfad);
-    } else if (explorer_endet_auf(name, ".ELF") || explorer_endet_auf(name, ".EXE")) {   /* .EXE: Windows-Schicht (windows_abi.c) */
+        break;
+    case EXA_PROGRAMM: {
         int ergebnis = programm_run_elf(voller_pfad);
         if (ergebnis == ELF_ERR_ABGESICHERT) {
             programm_hinweis_open("Explorer",
@@ -1631,86 +1781,82 @@ void explorer_datei_oeffnen(const char* voller_pfad, const char* name) {
             programm_hinweis_open("Explorer",
                 "Das Programm liess sich nicht starten.", elf_fehlertext(ergebnis), "");
         }
-    } else if (explorer_endet_auf(name, ".MSIX") || explorer_endet_auf(name, ".APPX")) {
+        break;
+    }
+    case EXA_MSIX:
         explorer_mit_programm_oeffnen("SQUIRREL.ELF", voller_pfad);     /* MSIX/APPX-Paket entpacken und als Programm eintragen */
-    } else if (explorer_endet_auf(name, ".PKG")) {
+        break;
+    case EXA_PKG:
         paket_dialog_oeffnen(voller_pfad);                              /* Programmpaket installieren */
-    } else if (explorer_endet_auf(name, ".DEB")) {
+        break;
+    case EXA_DEB:
         /* Ohne Linux-Paket gibt es keine Zuordnung (die legt LINUX.PKG an): klarer Hinweis statt "Oeffnen mit" */
         programm_hinweis_open("Explorer",
             "Zum Installieren von .deb-Dateien wird das",
             "Linux-Paket benoetigt: Doppelklick auf",
             "C:\\Pakete\\LINUX.PKG.");
-    } else if (explorer_endet_auf(name, ".BAT") ||
-               explorer_endet_auf(name, ".CMD")) {
+        break;
+    case EXA_BATCH:
         batch_datei_im_fenster(voller_pfad);                            /* Batchdatei in der Eingabeaufforderung */
-    } else if (explorer_endet_auf(name, ".WPD")) {
+        break;
+    case EXA_WORDPAD:
         programm_wordpad_open_pfad(voller_pfad);                        /* WordPad-Dokument */
-    } else if (explorer_endet_auf(name, ".INI") ||
-              explorer_endet_auf(name, ".LOG") ||
-              explorer_endet_auf(name, ".CFG") ||
-              explorer_endet_auf(name, ".MD")  ||
-              explorer_endet_auf(name, ".C")   ||
-              explorer_endet_auf(name, ".H")   ||
-              explorer_endet_auf(name, ".JS")  ||
-              explorer_endet_auf(name, ".CSS") ||
-              explorer_endet_auf(name, ".JSON") ||
-              explorer_endet_auf(name, ".XML") ||
-              explorer_endet_auf(name, ".CSV") ||
-              explorer_endet_auf(name, ".PY")  ||
-              explorer_endet_auf(name, ".SH")  ||
-              explorer_endet_auf(name, ".PS1") ||
-              explorer_endet_auf(name, ".VBS")) {
-        /* Reine Textformate, nur mit anderer Endung — dieselbe
-         * Anwendung wie .TXT ist hier ehrlich richtig, kein
-         * Sonderfall noetig. */
-        programm_notepad_open_pfad(voller_pfad);
-    } else if (explorer_endet_auf(name, ".REG")) {
+        break;
+    case EXA_REG:
         explorer_mit_programm_oeffnen("REGEDIT.ELF", voller_pfad);      /* Registrierungsdatei: Editor fragt, ob sie uebernommen werden soll */
-    } else if (explorer_endet_auf(name, ".WAV")) {
+        break;
+    case EXA_WAV:
         programm_medienwiedergabe_open_pfad(voller_pfad);
-    } else if (explorer_endet_auf(name, ".MP4") || explorer_endet_auf(name, ".M4V") || explorer_endet_auf(name, ".MOV") || explorer_endet_auf(name, ".WEBM") || explorer_endet_auf(name, ".MKV")) {
+        break;
+    case EXA_VIDEO:
         programm_videoplayer_open_pfad(voller_pfad);
-    } else if (explorer_endet_auf(name, ".CAD")) {
+        break;
+    case EXA_CAD:
         explorer_mit_programm_oeffnen("CAD.ELF", voller_pfad);          /* 3D-CAD */
-    } else if (explorer_endet_auf(name, ".BIN") ||
-               explorer_endet_auf(name, ".DAT")) {
+        break;
+    case EXA_HEX: case EXA_EINST_HEX:
         explorer_mit_programm_oeffnen("HEX.ELF", voller_pfad);          /* Hex-Editor */
-    } else if (explorer_endet_auf(name, ".ZIP") || explorer_endet_auf(name, ".7Z") || explorer_endet_auf(name, ".GZ") || explorer_endet_auf(name, ".TGZ") ||
-               explorer_endet_auf(name, ".TAR") || explorer_endet_auf(name, ".ISO") || explorer_endet_auf(name, ".IMG") ||
-               explorer_endet_auf(name, ".IMA") || explorer_endet_auf(name, ".FLP") || explorer_endet_auf(name, ".VFD")) {
+        break;
+    case EXA_ARCHIV:
         explorer_mit_programm_oeffnen("ARCHIV.ELF", voller_pfad);       /* Archive: ZIP/GZ/TAR/ISO/Diskettenabbilder */
-    } else if (explorer_endet_auf(name, ".SDK")) {
+        break;
+    case EXA_SUDOKU:
         explorer_mit_programm_oeffnen("SUDOKU.ELF", voller_pfad);       /* Sudoku-Spielstand */
-    } else if (explorer_endet_auf(name, ".MC")) {
+        break;
+    case EXA_MINIC:
         explorer_mit_programm_oeffnen("MINIC.ELF", voller_pfad);        /* MiniC-Programme */
-    } else if (explorer_endet_auf(name, ".W95D")) {
+        break;
+    case EXA_TREIBER:
         /* Treiberdatei (Bytecode aus MiniC oder nativ): wird nur beim Start geladen, nicht geoeffnet. */
         programm_hinweis_open("Treiberdatei",
             "Treiber werden nur beim Systemstart geladen, nicht geoeffnet.",
             "Systemsteuerung: Eigene Treiber beim naechsten Start laden.",
             "Quelltext (.MC): in MiniC oeffnen, Strg+T erzeugt den Treiber.");
-    } else if (explorer_endet_auf(name, ".KAL")) {
+        break;
+    case EXA_KALENDER:
         explorer_mit_programm_oeffnen("KALENDER.ELF", voller_pfad);     /* Kalender-Termine */
-    } else if (explorer_endet_auf(name, ".DOK")) {
+        break;
+    case EXA_DOK:
         explorer_mit_programm_oeffnen("TEXTVERARB.ELF", voller_pfad);   /* Textverarbeitung */
-    } else if (explorer_endet_auf(name, ".EBN")) {
+        break;
+    case EXA_EBENEN:
         explorer_mit_programm_oeffnen("EBENEN.ELF", voller_pfad);       /* Paint mit Ebenen */
-    } else if (explorer_endet_auf(name, ".BMP") ||
-               explorer_endet_auf(name, ".PNG") ||
-               explorer_endet_auf(name, ".JPG") ||
-               explorer_endet_auf(name, ".JPEG") ||
-               explorer_endet_auf(name, ".GIF")) {
+        break;
+    case EXA_BILD:
         explorer_mit_programm_oeffnen("BILD.ELF", voller_pfad);         /* Bildbetrachter */
-    } else if (explorer_endet_auf(name, ".PDF")) {
+        break;
+    case EXA_PDF:
         explorer_mit_programm_oeffnen("PDF.ELF", voller_pfad);          /* PDF-Betrachter */
-    } else if (explorer_endet_auf(name, ".EML")) {
+        break;
+    case EXA_EML:
         explorer_mit_programm_oeffnen("EMAIL.ELF", voller_pfad);        /* E-Mail-Programm */
-    } else if (explorer_endet_auf(name, ".HTM") ||
-               explorer_endet_auf(name, ".HTML") ||
-               explorer_endet_auf(name, ".SVG")) {
+        break;
+    case EXA_HTML:
         programm_browser_open_pfad(voller_pfad);                        /* Browser (Kernel-Programm) */
-    } else {
+        break;
+    case EXA_SCHRIFT:
+    case EXA_UNBEKANNT:
+    default: {
         /* Endung eines installierten Programms (Paket mit "Endung=")? */
         char inst_start[260];
         if (paket_endung_start(name, inst_start, sizeof inst_start)) {
@@ -1727,6 +1873,8 @@ void explorer_datei_oeffnen(const char* voller_pfad, const char* name) {
         }
         /* Keine Zuordnung bekannt: statt eines Hinweises das "Oeffnen mit"-Fenster zeigen (der Nutzer waehlt) */
         oeffnen_mit_dialog(voller_pfad, name, 1);
+        break;
+    }
     }
 }
 

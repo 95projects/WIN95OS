@@ -165,7 +165,7 @@ static void skalieren(const uint32_t* q, int qw, int qh, uint32_t* z, int zs) {
 }
 
 /* ─── Zwischenspeicher ─── */
-#define PI_CACHE 24
+#define PI_CACHE 64   /* Dez 2026: 24 -> 64, der Explorer zeigt jetzt je .EXE-Zeile das Symbol (sonst staendiges Neuladen beim Blaettern) */
 struct pi_eintrag { char pfad[160]; int zustand; /* 0 frei, 1 ok, -1 keins */ uint32_t p32[1024]; uint32_t p16[256]; };
 static struct pi_eintrag* cache[PI_CACHE];
 static int cache_n, cache_next;

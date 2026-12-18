@@ -14,5 +14,6 @@ void oeffnen_mit_dialog(const char* voller_pfad, const char* name, int unbekannt
 
 /* Gibt es fuer die Endung von name eine gemerkte Wahl und laesst sich das Programm starten? 1 = Datei wurde damit geoeffnet. */
 int  oeffnen_mit_zuordnung_starten(const char* voller_pfad, const char* name);
+int  oeffnen_mit_zuordnung_kennung(const char* name, char* kennung, int max);   /* nur nachsehen: "K:Name" / "E:Pfad" */
 
 #endif

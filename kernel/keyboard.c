@@ -3,6 +3,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 #include "keyboard.h"
+#include "treiber.h"
 #include "wintasten.h"
 #include "bildschirmfoto.h"
 #include "pic.h"
@@ -876,6 +877,18 @@ void keyboard_ps2_pruefen(void) {
         serial_dbg('E'); serial_dbg(ps2_tastatur_da ? '1' : '0');
     }
     if (flags & 0x200) __asm__ volatile("sti");
+}
+
+int keyboard_ps2_da(void) { return ps2_tastatur_da; }
+
+/* Dez 2026: Geraete-Manager-Eintrag "keyboard" nachziehen, falls die Echo-Probe beim Start nichts fand, spaeter aber
+ * doch PS/2-Tasten ankommen (keyboard_irq_handler setzt dann ps2_tastatur_da). Aus der Hauptschleife, nicht im IRQ. */
+void keyboard_ps2_eintrag_tick(void) {
+    static int gemeldet = 0;
+    if (gemeldet || !ps2_tastatur_da) return;
+    gemeldet = 1;
+    treiber_aktualisieren("keyboard", keyboard_get_scancode_set() == 1 ? "PS/2, Scancode-Satz 1" : "PS/2, Scancode-Satz 2",
+                          TR_LAEUFT);
 }
 
 int keyboard_physisch_da(void) {

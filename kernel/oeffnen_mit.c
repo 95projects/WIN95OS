@@ -85,12 +85,20 @@ static int om_kennung_starten(const char* k, const char* datei) {
     return 0;
 }
 
-int oeffnen_mit_zuordnung_starten(const char* voller_pfad, const char* name) {
+/* Dez 2026: gemerkte Zuordnung nur nachsehen (fuer das Dateisymbol im Explorer), ohne zu starten.
+ * 1 = gefunden: kennung = "K:<eingebautes Programm>" oder "E:<Pfad>". */
+int oeffnen_mit_zuordnung_kennung(const char* name, char* kennung, int max) {
     char endung[16]; om_endung_von(name, endung, sizeof endung);
-    if (!endung[0]) return 0;
-    char k[270]; uint32_t typ = 0, len = 0;
-    if (reg_wert_lesen(ZUORDNUNG_SCHLUESSEL, endung, &typ, k, sizeof k - 2, &len) != REG_OK || typ != REG_SZ || len < 3) return 0;
-    k[len < sizeof k - 1 ? len : sizeof k - 1] = 0;
+    if (!endung[0] || max < 4) return 0;
+    uint32_t typ = 0, len = 0;
+    if (reg_wert_lesen(ZUORDNUNG_SCHLUESSEL, endung, &typ, kennung, (uint32_t)max - 2, &len) != REG_OK || typ != REG_SZ || len < 3) return 0;
+    kennung[len < (uint32_t)max - 1 ? len : (uint32_t)max - 1] = 0;
+    return 1;
+}
+
+int oeffnen_mit_zuordnung_starten(const char* voller_pfad, const char* name) {
+    char k[270];
+    if (!oeffnen_mit_zuordnung_kennung(name, k, sizeof k)) return 0;
     return om_kennung_starten(k, voller_pfad);
 }
 

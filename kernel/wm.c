@@ -6,6 +6,7 @@
 #include "haenger.h"
 #include "wlan80211.h"
 #include "wm.h"
+#include "symbole.h"
 #include "monitore.h"
 #include "schnellstart.h"
 #include "bildschirmfoto.h"
@@ -1606,9 +1607,10 @@ static const struct startmenu_kategorie startmenu_kategorien[STARTMENU_KATEGORIE
 /* Dynamische Kategorien (programme.c): art 0 = installierte Programme (Pakete), art 1 = portable .ELF aus \Programme */
 extern int startmenu_dyn_anzahl(int art);
 extern const char* startmenu_dyn_name(int art, int i);
+extern const char* startmenu_dyn_pfad(int art, int i);
 extern void startmenu_dyn_starten(int art, int i);
 extern void startmenu_dyn_neu(void);
-#define STARTSUB_W 200
+#define STARTSUB_W 240   /* Dez 2026: +40 fuer das 16x16-Symbol vor jedem Eintrag ("Installierte Programme" + Pfeil) */
 #define KAT_ZEILEN_MAX 16
 /* Kategorien 2/3 (installierte/portable Programme) zeigen in Ebene 3 zwei Gruppen, die ihrerseits aufklappen (Ebene 4) */
 static const char* const kat_gruppen[2] = { "Fuer alle Benutzer", "Nur fuer den aktuellen Benutzer" };
@@ -1616,7 +1618,7 @@ static int kat_ist_gruppiert(int k) { return k >= 2; }
 static int gruppe_liste(int k, int g) { return (k - 2) + 2 * g; }   /* -> Liste in programme.c (0..3) */
 static int kat_anzahl(int k) { return k < 2 ? startmenu_kategorien[k].anzahl : 2; }
 static const char* kat_name(int k, int i) { return k < 2 ? startmenu_kategorien[k].items[i].name : kat_gruppen[i & 1]; }
-static uint32_t kat_breite(int k) { return k < 2 ? 170 : 250; }
+static uint32_t kat_breite(int k) { return k < 2 ? 194 : 274; }   /* Dez 2026: +24 fuer das Symbol */
 /* Zeilen/Spalten/Hoehe der Kategorie (leere dynamische zeigt eine Zeile "(keine)") */
 static void kat_geometrie(int k, uint32_t item_h, uint32_t* zeilen, uint32_t* spalten, uint32_t* h) {
     int n = kat_anzahl(k); if (n < 1) n = 1;
@@ -1676,12 +1678,33 @@ static void sm_blitz(int ebene, int a, int b, int32_t x, int32_t y) {
     zus_voll();
 }
 
+/* ── Hauptmenue-Geometrie (Dez 2026: grosse 32x32-Symbole wie bei Windows 95) ──
+ * Zeichnen und Klick-Erkennung benutzen beide diese Werte. 8 Eintraege + 1 Trennlinie (Index 7). */
+#define SM_MENU_W     210
+#define SM_ZEILE_H    40    /* Hauptmenue: 32x32-Symbol + 4 Pixel Luft oben/unten */
+#define SM_TRENNER_H  10
+#define SM_EINTRAEGE  9
+#define SM_MENU_H     (4 + 8 * SM_ZEILE_H + SM_TRENNER_H + 4)
+#define SM_SUB_H      22    /* Untermenues: 16x16-Symbol, Zeilenhoehe wie bisher */
+#define SM_SYM_X      6     /* Symbol in Untermenues: Abstand vom linken Rand */
+#define SM_TEXT_X     28    /* Text in Untermenues: rechts vom Symbol (vorher 8) */
+static uint32_t sm_haupt_y(int i) { return (uint32_t)(i <= 7 ? i * SM_ZEILE_H : 7 * SM_ZEILE_H + SM_TRENNER_H); }
+static uint32_t sm_haupt_h(int i) { return i == 7 ? SM_TRENNER_H : SM_ZEILE_H; }
+static int sm_haupt_treffer(int32_t dy) {   /* dy = Abstand vom ersten Eintrag; -1 = keiner */
+    for (int i = 0; i < SM_EINTRAEGE; i++)
+        if (dy >= (int32_t)sm_haupt_y(i) && dy < (int32_t)(sm_haupt_y(i) + sm_haupt_h(i))) return i;
+    return -1;
+}
+static const int sm_haupt_symbol[SM_EINTRAEGE] = {
+    SYM_PROGRAMME, SYM_DOKUMENTE, SYM_SYSTEMSTEUERUNG, SYM_SUCHEN, SYM_HILFE, SYM_AUSFUEHREN, SYM_BILDSCHIRMFOTO, 0, SYM_BEENDEN
+};
+
 static void draw_start_menu(void) {
     if (!start_menu_open) return;
 
     uint32_t h = fb_get_height();
-    uint32_t menu_w = 160;
-    uint32_t menu_h = 224;
+    uint32_t menu_w = SM_MENU_W;
+    uint32_t menu_h = SM_MENU_H;
     uint32_t menu_x = 2;
     uint32_t menu_y = h - TASKBAR_H - menu_h;
 
@@ -1727,42 +1750,37 @@ static void draw_start_menu(void) {
     int item_count = 9;
 
     uint32_t item_x = menu_x + 26;
-    uint32_t item_y = menu_y + 4;
-    uint32_t item_h = 22;
+    uint32_t item_y0 = menu_y + 4;
+    uint32_t item_h = SM_SUB_H;   /* Zeilenhoehe der Untermenues (Hauptmenue: SM_ZEILE_H) */
 
     for (int i = 0; i < item_count; i++) {
+        uint32_t item_y = item_y0 + sm_haupt_y(i);
+        uint32_t zh = sm_haupt_h(i);
         if (items[i] == 0) {
             /* Trennlinie */
-            fb_draw_hline(item_x, item_y + 10, menu_w - 30, COL_SHADOW);
-            fb_draw_hline(item_x, item_y + 11, menu_w - 30, COL_HIGHLIGHT);
-            item_y += item_h;
+            fb_draw_hline(item_x, item_y + zh / 2 - 1, menu_w - 30, COL_SHADOW);
+            fb_draw_hline(item_x, item_y + zh / 2, menu_w - 30, COL_HIGHLIGHT);
             continue;
         }
 
         /* Eintrag 0 ("Programme") ist hervorgehoben, wenn sein
          * Untermenue offen ist */
-        int hh1 = sm_heiss((int32_t)item_x, (int32_t)item_y, (int32_t)(menu_w - 30), (int32_t)item_h);
-        if ((i == 0 && startsub_offen) || hh1) {
-            fb_fill_rect(item_x, item_y, menu_w - 30, item_h,
-                         COL_ACTIVE_TITLE);
-            draw_text(item_x + 4, item_y + (item_h - FONT_HEIGHT) / 2,
-                      items[i], COL_TITLE_TEXT, COL_ACTIVE_TITLE, 1);
-        } else {
-            draw_text(item_x + 4, item_y + (item_h - FONT_HEIGHT) / 2,
-                      items[i], COL_BLACK, COL_WINDOW_BG, 1);
-        }
+        int hh1 = sm_heiss((int32_t)item_x, (int32_t)item_y, (int32_t)(menu_w - 30), (int32_t)zh);
+        int hell = (i == 0 && startsub_offen) || hh1;
+        if (hell) fb_fill_rect(item_x, item_y, menu_w - 30, zh, COL_ACTIVE_TITLE);
+        symbol_zeichnen(sm_haupt_symbol[i], 32, (int32_t)(item_x + 4), (int32_t)(item_y + (zh - 32) / 2));
+        draw_text(item_x + 4 + 32 + 8, item_y + (zh - FONT_HEIGHT) / 2,
+                  items[i], hell ? COL_TITLE_TEXT : COL_BLACK, hell ? COL_ACTIVE_TITLE : COL_WINDOW_BG, 1);
 
         /* Dreieck bei Eintraegen mit Untermenue */
         if (i == 0) {
             uint32_t px = menu_x + menu_w - 14;
-            uint32_t py = item_y + (item_h - 9) / 2;
-            uint32_t f = (startsub_offen || sm_heiss((int32_t)item_x, (int32_t)(item_y), (int32_t)(menu_w - 30), (int32_t)item_h)) ? COL_TITLE_TEXT : COL_BLACK;
+            uint32_t py = item_y + (zh - 9) / 2;
+            uint32_t f = hell ? COL_TITLE_TEXT : COL_BLACK;
             for (int k = 0; k < 5; k++) {
                 fb_draw_vline(px + k, py + k, (5 - k) * 2 - 1, f);
             }
         }
-
-        item_y += item_h;
     }
 
     /* ── Aufgeklapptes Untermenue (Ebene 2: "Programme") ── */
@@ -1789,14 +1807,12 @@ static void draw_start_menu(void) {
                                  se->ziel == startsub_kategorie_offen) ||
                                 sm_heiss((int32_t)(sx + 2), (int32_t)iy, (int32_t)(sw - 4), (int32_t)item_h);
 
-            if (hervorgehoben) {
-                fb_fill_rect(sx + 2, iy, sw - 4, item_h, COL_ACTIVE_TITLE);
-                draw_text(sx + 8, iy + (item_h - FONT_HEIGHT) / 2,
-                         (*se).name, COL_TITLE_TEXT, COL_ACTIVE_TITLE, 1);
-            } else {
-                draw_text(sx + 8, iy + (item_h - FONT_HEIGHT) / 2,
-                         (*se).name, COL_BLACK, COL_WINDOW_BG, 1);
-            }
+            if (hervorgehoben) fb_fill_rect(sx + 2, iy, sw - 4, item_h, COL_ACTIVE_TITLE);
+            /* 16x16-Symbol: Ordner vor Eintraegen mit Untermenue, sonst das Programmsymbol */
+            if (se->ist_kategorie) symbol_zeichnen(SYM_ORDNER, 16, (int32_t)(sx + SM_SYM_X), (int32_t)(iy + (item_h - 16) / 2));
+            else symbol_programm_zeichnen(se->name, 0, 16, (int32_t)(sx + SM_SYM_X), (int32_t)(iy + (item_h - 16) / 2));
+            draw_text(sx + SM_TEXT_X, iy + (item_h - FONT_HEIGHT) / 2, (*se).name,
+                      hervorgehoben ? COL_TITLE_TEXT : COL_BLACK, hervorgehoben ? COL_ACTIVE_TITLE : COL_WINDOW_BG, 1);
 
             /* Dreieck bei Kategorien (haben selbst ein Untermenue) */
             if ((*se).ist_kategorie) {
@@ -1832,7 +1848,12 @@ static void draw_start_menu(void) {
                 int h3 = sm_heiss((int32_t)(s2x + sp * s2w + 2), (int32_t)(s2y + 3 + zl * item_h), (int32_t)(s2w - 4), (int32_t)item_h)
                          || (kat_ist_gruppiert(k) && i == startsub_gruppe_offen);
                 if (h3) fb_fill_rect(s2x + sp * s2w + 2, s2y + 3 + zl * item_h, s2w - 4, item_h, COL_ACTIVE_TITLE);
-                draw_text(s2x + sp * s2w + 8, s2y + 3 + zl * item_h + (item_h - FONT_HEIGHT) / 2,
+                {   /* Symbol: Gruppen (mit Untermenue) bekommen den Ordner, Programme ihr eigenes */
+                    int32_t syx = (int32_t)(s2x + sp * s2w + SM_SYM_X), syy = (int32_t)(s2y + 3 + zl * item_h + (item_h - 16) / 2);
+                    if (kat_ist_gruppiert(k)) symbol_zeichnen(SYM_ORDNER, 16, syx, syy);
+                    else symbol_programm_zeichnen(kat_name(k, i), 0, 16, syx, syy);
+                }
+                draw_text(s2x + sp * s2w + SM_TEXT_X, s2y + 3 + zl * item_h + (item_h - FONT_HEIGHT) / 2,
                          kat_name(k, i), h3 ? COL_TITLE_TEXT : COL_BLACK, h3 ? COL_ACTIVE_TITLE : COL_WINDOW_BG, 1);
                 if (kat_ist_gruppiert(k)) {   /* Dreieck: Gruppe hat ein Untermenue */
                     uint32_t px = s2x + sp * s2w + s2w - 14, py = s2y + 3 + zl * item_h + (item_h - 9) / 2;
@@ -1855,7 +1876,9 @@ static void draw_start_menu(void) {
                     uint32_t sp = (uint32_t)i / z3, zl = (uint32_t)i % z3;
                     int h4 = sm_heiss((int32_t)(s3x + sp * s3w + 2), (int32_t)(s3y + 3 + zl * item_h), (int32_t)(s3w - 4), (int32_t)item_h);
                     if (h4) fb_fill_rect(s3x + sp * s3w + 2, s3y + 3 + zl * item_h, s3w - 4, item_h, COL_ACTIVE_TITLE);
-                    draw_text(s3x + sp * s3w + 8, s3y + 3 + zl * item_h + (item_h - FONT_HEIGHT) / 2,
+                    symbol_programm_zeichnen(startmenu_dyn_pfad(liste, i), startmenu_dyn_name(liste, i), 16,
+                                             (int32_t)(s3x + sp * s3w + SM_SYM_X), (int32_t)(s3y + 3 + zl * item_h + (item_h - 16) / 2));
+                    draw_text(s3x + sp * s3w + SM_TEXT_X, s3y + 3 + zl * item_h + (item_h - FONT_HEIGHT) / 2,
                              startmenu_dyn_name(liste, i), h4 ? COL_TITLE_TEXT : COL_BLACK, h4 ? COL_ACTIVE_TITLE : COL_WINDOW_BG, 1);
                 }
             }
@@ -2880,12 +2903,12 @@ void wm_handle_mouse(int32_t mx, int32_t my, uint8_t buttons, uint8_t prev_butto
             if (blitz.art) return;          /* waehrend des Aufleuchtens werden Klicks verbraucht */
             /* Prüfen ob ein Menüeintrag angeklickt wurde */
             uint32_t menu_x = 2;
-            uint32_t menu_w = 160;
-            uint32_t menu_h = 224;
+            uint32_t menu_w = SM_MENU_W;
+            uint32_t menu_h = SM_MENU_H;
             uint32_t menu_y_pos = fb_get_height() - TASKBAR_H - menu_h;
             uint32_t item_x_start = menu_x + 26;
             uint32_t item_y_start = menu_y_pos + 4;
-            uint32_t item_h = 22;
+            uint32_t item_h = SM_SUB_H;   /* Untermenues; Hauptmenue siehe sm_haupt_treffer() */
 
             /* ── Ganz zuerst: Klick in Ebene 4 (Programme einer Benutzergruppe)? ── */
             if (startsub_offen && startsub_kategorie_offen >= 2 && startsub_kategorie_offen < STARTMENU_KATEGORIEN_ANZAHL && startsub_gruppe_offen >= 0) {
@@ -2975,9 +2998,9 @@ void wm_handle_mouse(int32_t mx, int32_t my, uint8_t buttons, uint8_t prev_butto
                 my >= (int32_t)menu_y_pos &&
                 my < (int32_t)(menu_y_pos + menu_h)) {
 
-                int clicked_item = (my - item_y_start) / item_h;
+                int clicked_item = sm_haupt_treffer(my - (int32_t)item_y_start);
                 if (clicked_item >= 1 && clicked_item <= 8 && clicked_item != 7) {
-                    sm_blitz(1, clicked_item, 0, (int32_t)item_x_start, (int32_t)(item_y_start + (uint32_t)clicked_item * item_h));
+                    sm_blitz(1, clicked_item, 0, (int32_t)item_x_start, (int32_t)(item_y_start + sm_haupt_y(clicked_item)));
                     return;
                 }
 

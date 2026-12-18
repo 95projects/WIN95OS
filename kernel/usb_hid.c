@@ -9,6 +9,8 @@
 #include "usb_hid_touchpad.h"
 #include "webgeraete.h"
 #include "hid_report_parser.h"
+#include "treiber.h"
+#include "serial.h"
 
 /*
  * USB-HID (Phase 8a, letzter Baustein) — Boot-Protocol Tastatur/Maus.
@@ -146,8 +148,72 @@ static void usb_hid_leds_senden(void) {
  * usb_hid_slot_freigeben() sie zuruecksetzen kann, wenn ein Geraet abgezogen wird. */
 static int touchpad_geprueft[USB_MAX_GERAETE];
 
+/* ── Geraete-Manager (Dez 2026) ──
+ * Jede erkannte USB-Tastatur/-Maus bekommt einen Eintrag, wie bt_hid.c es fuer Bluetooth macht. Der Eintragsname
+ * haengt an VID:PID + Schnittstelle (nicht am Geraete-Index, der nach Abziehen neu vergeben wird) - so landet ein
+ * wieder eingestecktes Geraet im selben Eintrag und die Kategorie (Tastaturen/Maeuse) bleibt richtig.
+ * treiber.c kennt kein Entfernen: beim Abziehen wird der Eintrag auf "kein Geraet" + "abgezogen" gesetzt. */
+static uint8_t hid_eingetragen[USB_MAX_GERAETE];   /* 0 = noch nicht, 1 = eingetragen, 2 = Maus mit Rad eingetragen */
+static char hid_eintrag_name[USB_MAX_GERAETE][16];
+static char hid_eintrag_info[USB_MAX_GERAETE][48];
+
+static void hex4(char* z, uint16_t v) {
+    const char* h = "0123456789ABCDEF";
+    for (int k = 0; k < 4; k++) z[k] = h[(v >> (12 - 4 * k)) & 0xF];
+}
+
+/* Name "u04D9A1CD.0K": VID, PID, Schnittstelle, Art (K/M/T). Die Art gehoert dazu: manche Geraete (z.B. alle
+ * USB-Eingabegeraete in QEMU) haben dieselbe VID:PID UND dieselbe Schnittstellennummer. */
+static void hid_eintrag_schluessel(const struct usb_geraet* g, char art, char name[16]) {
+    name[0] = 'u'; hex4(name + 1, g->dev_desc.idVendor); hex4(name + 5, g->dev_desc.idProduct);
+    name[9] = '.'; name[10] = (char)('0' + (g->interface_nummer % 10)); name[11] = art; name[12] = 0;
+}
+
+static void hid_geraet_eintragen(int i, const struct usb_geraet* g, const struct hid_touch_felder* bm, int rad_gesehen) {
+    const char* art; enum treiber_kategorie kat = TK_MAEUSE;
+    if (usb_hid_touchpad_erkannt(i)) art = "USB-Touchpad";
+    else if (g->interface_protokoll == 0x01 || (bm && hid_hat_tastatur(bm))) { art = "USB-Tastatur"; kat = TK_TASTATUREN; }
+    else if (g->interface_protokoll == 0x02 || (bm && hid_hat_maus(bm)))
+        art = (rad_gesehen || (bm && bm->maus_rad.gefunden)) ? "USB-Maus mit Rad" : "USB-Maus";
+    else { hid_eingetragen[i] = 1; hid_eintrag_name[i][0] = 0; return; }   /* andere HID-Schnittstelle (z.B. Medientasten): kein Eintrag */
+
+    char* info = hid_eintrag_info[i]; int p = 0;
+    for (int k = 0; art[k]; k++) info[p++] = art[k];
+    info[p++] = ' '; info[p++] = '(';
+    hex4(info + p, g->dev_desc.idVendor); p += 4; info[p++] = ':';
+    hex4(info + p, g->dev_desc.idProduct); p += 4; info[p++] = ')'; info[p] = 0;
+    hid_eintrag_schluessel(g, kat == TK_TASTATUREN ? 'K' : (art[4] == 'T' ? 'T' : 'M'), hid_eintrag_name[i]);
+    treiber_eintragen(hid_eintrag_name[i], "1.0", info, TR_LAEUFT, kat);
+    serial_debug_print("[usb_hid] Geraete-Manager: "); serial_debug_print(hid_eintrag_name[i]); serial_debug_print(" "); serial_debug_print(info); serial_debug_print("\n");
+    hid_eingetragen[i] = (art[8] == ' ' && art[9] == 'm') ? 2 : 1;   /* "USB-Maus mit Rad" */
+}
+
 void usb_hid_slot_freigeben(int geraete_index) {
     if (geraete_index < 0 || geraete_index >= USB_MAX_GERAETE) return;
+    if (hid_eingetragen[geraete_index] && hid_eintrag_name[geraete_index][0]) {
+        /* Steckt ein gleiches Geraet (gleiche VID:PID/Schnittstelle) noch? Dann bleibt der Eintrag "laeuft". */
+        int noch_da = 0, anzahl = usb_geraete_anzahl();
+        for (int k = 0; k < anzahl; k++) {
+            if (k == geraete_index || !hid_eingetragen[k]) continue;
+            int gleich = 1;
+            for (int c = 0; c < 16; c++) {
+                if (hid_eintrag_name[k][c] != hid_eintrag_name[geraete_index][c]) { gleich = 0; break; }
+                if (!hid_eintrag_name[k][c]) break;
+            }
+            if (gleich) { noch_da = 1; break; }
+        }
+        if (!noch_da) {
+            char info[48]; int p = 0;
+            for (int c = 0; hid_eintrag_info[geraete_index][c] && p < 30; c++) info[p++] = hid_eintrag_info[geraete_index][c];
+            const char* z = " - abgezogen";
+            for (int c = 0; z[c] && p < 47; c++) info[p++] = z[c];
+            info[p] = 0;
+            treiber_aktualisieren(hid_eintrag_name[geraete_index], info, TR_KEIN_GERAET);
+            serial_debug_print("[usb_hid] Geraete-Manager: "); serial_debug_print(info); serial_debug_print("\n");
+        }
+    }
+    hid_eingetragen[geraete_index] = 0;
+    hid_eintrag_name[geraete_index][0] = 0;
     touchpad_geprueft[geraete_index] = 0;
     for (int i = 0; i < 6; i++) letzte_tasten[geraete_index][i] = 0;
     usb_hid_touchpad_vergessen(geraete_index);
@@ -157,6 +223,7 @@ void usb_hid_poll(void) {
     keyboard_usb_wiederholung_tick();
     if (keyboard_led_neu()) { keyboard_led_ps2_markieren(); if (USB_LEDS_SENDEN) usb_hid_leds_senden(); }
     keyboard_led_ps2_tick();
+    keyboard_ps2_eintrag_tick();
 
     /* Merkt sich je Geraete-Index, ob usb_hid_touchpad_pruefen()
      * (HID-Report-Deskriptor abholen + parsen) schon versucht wurde —
@@ -185,6 +252,7 @@ void usb_hid_poll(void) {
             touchpad_geprueft[i] = 1;
         }
         const struct hid_touch_felder* bm = usb_hid_berichtsmodus(i);
+        if (!hid_eingetragen[i]) hid_geraet_eintragen(i, g, bm, 0);
 
         /* ALLE gerade wartenden Berichte dieses Geraets abholen, nicht
          * nur einen — die Warteschlange in xhci.c kann mehrere
@@ -220,6 +288,9 @@ void usb_hid_poll(void) {
                     usb_hid_touchpad_bericht_verarbeiten(i, bericht, n);
                 else (void)hid_maus_bericht_verarbeiten(bm, bericht, n);
             } else if (g->interface_protokoll == 0x02 && n >= 3) {
+                /* Boot-Maus: ob sie ein Rad hat, zeigt erst ein Bericht mit 4. Byte - Eintrag dann nachbessern */
+                if (n >= 4 && hid_eingetragen[i] == 1 && hid_eintrag_name[i][0] && !usb_hid_touchpad_erkannt(i))
+                    hid_geraet_eintragen(i, g, bm, 1);
                 usb_hid_maus_verarbeiten(bericht, n);
             } else if (g->interface_protokoll == 0x01 && n >= 8) {
                 usb_hid_tastatur_verarbeiten(i, bericht);

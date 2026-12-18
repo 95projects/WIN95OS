@@ -5,6 +5,7 @@
 #include "cursor.h"
 #include "desktop.h"
 #include "pe_icon.h"
+#include "symbole.h"
 #include "sprache.h"
 #include "framebuffer.h"
 #include "monitore.h"
@@ -107,81 +108,7 @@ int desktop_doppelklick_zeit_lesen(void) {
     return doppelklick_ticks;
 }
 
-/* ─── Mini-Icons (32x32 vereinfacht als farbige Blöcke + Details) ─── */
-
-static void draw_computer_icon(int32_t x, int32_t y) {
-    /* Monitor */
-    fb_fill_rect(x + 4, y + 2, 24, 18, 0x00808080);    /* Gehäuse */
-    fb_fill_rect(x + 6, y + 4, 20, 13, 0x00000080);     /* Bildschirm (blau) */
-    fb_draw_rect(x + 4, y + 2, 24, 18, 0x00404040);     /* Rand */
-    /* Fuß */
-    fb_fill_rect(x + 12, y + 20, 8, 3, 0x00808080);
-    fb_fill_rect(x + 8, y + 23, 16, 2, 0x00808080);
-    /* Desktop auf dem Bildschirm */
-    fb_fill_rect(x + 7, y + 5, 18, 11, 0x00008080);     /* Teal */
-    fb_draw_hline(x + 7, y + 14, 18, 0x00C0C0C0);       /* Mini-Taskbar */
-}
-
-static void draw_recycle_icon(int32_t x, int32_t y) {
-    /* Mülleimer */
-    fb_fill_rect(x + 8, y + 6, 16, 20, 0x00C0C0C0);     /* Körper */
-    fb_draw_rect(x + 8, y + 6, 16, 20, 0x00404040);
-    /* Deckel */
-    fb_fill_rect(x + 6, y + 3, 20, 4, 0x00808080);
-    fb_draw_rect(x + 6, y + 3, 20, 4, 0x00404040);
-    fb_fill_rect(x + 13, y + 1, 6, 3, 0x00808080);
-    /* Streifen */
-    fb_draw_vline(x + 12, y + 8, 16, 0x00404040);
-    fb_draw_vline(x + 16, y + 8, 16, 0x00404040);
-    fb_draw_vline(x + 20, y + 8, 16, 0x00404040);
-}
-
-static void draw_folder_icon_big(int32_t x, int32_t y) {
-    /* Ordner (groß) */
-    fb_fill_rect(x + 2, y + 6, 10, 4, 0x0000CCFF);      /* Tab */
-    fb_fill_rect(x + 2, y + 8, 28, 18, 0x0000DDFF);      /* Körper */
-    fb_draw_rect(x + 2, y + 8, 28, 18, 0x00008080);       /* Rand */
-    fb_draw_hline(x + 2, y + 6, 10, 0x00008080);
-    fb_draw_vline(x + 2, y + 6, 2, 0x00008080);
-    fb_draw_vline(x + 11, y + 6, 2, 0x00008080);
-}
-
-static void draw_cmd_icon(int32_t x, int32_t y) {
-    /* Schwarzes Fenster */
-    fb_fill_rect(x + 3, y + 3, 26, 22, 0x00000000);
-    fb_draw_rect(x + 3, y + 3, 26, 22, 0x00C0C0C0);
-    /* Titelleiste */
-    fb_fill_rect(x + 4, y + 4, 24, 3, 0x00808080);
-    /* Prompt "C:\>" */
-    fb_put_pixel(x + 6, y + 10, 0x00C0C0C0);
-    fb_put_pixel(x + 8, y + 10, 0x00C0C0C0);
-    fb_put_pixel(x + 10, y + 10, 0x00C0C0C0);
-    fb_draw_hline(x + 6, y + 12, 8, 0x00C0C0C0);
-    /* Blinkender Cursor */
-    fb_fill_rect(x + 16, y + 10, 2, 4, 0x00C0C0C0);
-}
-
-/* Generisches Programm-Icon fuer benutzerdefinierte Verknuepfungen
- * (siehe desktop_verknuepfung_hinzufuegen()) — ein einfaches
- * Fenster-Sinnbild mit Titelleiste, aehnlich dem "generic.exe"-Icon
- * aus dem echten Windows 95, wenn ein Programm kein eigenes Icon
- * mitbringt. */
-static void draw_generic_program_icon(int32_t x, int32_t y);
-static void draw_programm_icon(int i, int32_t x, int32_t y) {
-    if (icons[i].ist_elf && pe_icon_ist_exe(icons[i].programm_name)) {
-        const uint32_t* px = pe_icon_32(icons[i].programm_name);
-        if (px) { pe_icon_zeichnen(px, 32, x, y); return; }
-    }
-    draw_generic_program_icon(x, y);
-}
-static void draw_generic_program_icon(int32_t x, int32_t y) {
-    fb_fill_rect(x + 3, y + 3, 26, 22, 0x00C0C0C0);
-    fb_draw_bevel_raised(x + 3, y + 3, 26, 22);
-    fb_fill_rect(x + 6, y + 8, 20, 3, 0x00000080);      /* Titelleiste, blau */
-    fb_fill_rect(x + 6, y + 13, 20, 9, 0x00FFFFFF);     /* "Inhalt" */
-    fb_draw_hline(x + 8, y + 16, 12, 0x00808080);
-    fb_draw_hline(x + 8, y + 19, 8, 0x00808080);
-}
+/* Symbole: siehe symbole.c (Dez 2026 dorthin umgezogen, gemeinsam mit Schnellstart, Startmenue und Explorer) */
 
 /* Icon-Text zeichnen (zentriert unter dem Icon, mit Schatten) */
 static void draw_icon_text(int32_t x, int32_t y, const char* text, int selected) {
@@ -439,11 +366,11 @@ void desktop_draw(void) {
 
         /* Icon zeichnen */
         switch (i) {
-            case 0: draw_computer_icon(x, y); break;
-            case 1: draw_folder_icon_big(x, y); break;
-            case 2: draw_recycle_icon(x, y); break;
-            case 3: draw_cmd_icon(x, y); break;
-            default: draw_programm_icon(i, x, y); break;
+            case 0: symbol_zeichnen(SYM_ARBEITSPLATZ, 32, x, y); break;
+            case 1: symbol_zeichnen(SYM_ORDNER, 32, x, y); break;
+            case 2: symbol_zeichnen(SYM_PAPIERKORB, 32, x, y); break;
+            case 3: symbol_zeichnen(SYM_CMD, 32, x, y); break;
+            default: symbol_programm_zeichnen(icons[i].programm_name, 0, 32, x, y); break;
         }
 
         /* Text */

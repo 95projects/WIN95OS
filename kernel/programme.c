@@ -2321,6 +2321,7 @@ int programm_run_elf_suchen(const char* name) {
 #include "tastcfg.h"
 #include "osk.h"
 #include "skalierung.h"
+#include "symbole.h"
 #include "wiederherstellung.h"
 #include "update_quelle.h"
 #include "scandisk.h"
@@ -7091,78 +7092,8 @@ void programm_virenscan_pfad_pruefen(const char* pfad) {
 static int systst_win_id = -1;
 WM_ID_REG(systst_win_id)
 
-/* Schlichte Platzhalter-Icons im Stil von desktop.c: flache
- * Formen aus fb_fill_rect/fb_draw_rect, keine externen Bilder. */
+/* Symbole der Systemsteuerung: Dez 2026 unveraendert nach symbole.c umgezogen (systst_icon_*), hier nur noch die IDs. */
 
-static void systst_icon_schloss(int32_t x, int32_t y) {
-    fb_draw_rect(x + 9, y + 4, 14, 10, 0x00806000);      /* Buegel */
-    fb_fill_rect(x + 6, y + 12, 20, 16, 0x00FFD700);      /* Koerper */
-    fb_draw_rect(x + 6, y + 12, 20, 16, 0x00806000);
-    fb_fill_rect(x + 14, y + 18, 4, 6, 0x00806000);       /* Schluesselloch */
-}
-
-static void systst_icon_schild(int32_t x, int32_t y) {
-    /* Schild mit Haken */
-    fb_fill_rect(x + 6, y + 3, 20, 14, 0x00C08000);
-    fb_fill_rect(x + 8, y + 17, 16, 6, 0x00C08000);
-    fb_fill_rect(x + 11, y + 23, 10, 4, 0x00C08000);
-    fb_draw_rect(x + 6, y + 3, 20, 14, 0x00604000);
-    fb_fill_rect(x + 11, y + 11, 3, 3, 0x00FFFFFF);
-    fb_fill_rect(x + 14, y + 14, 3, 3, 0x00FFFFFF);
-    fb_fill_rect(x + 17, y + 8, 3, 6, 0x00FFFFFF);
-}
-
-static void systst_icon_person(int32_t x, int32_t y) {
-    fb_fill_rect(x + 12, y + 4, 8, 8, 0x00E0A070);        /* Kopf */
-    fb_draw_rect(x + 12, y + 4, 8, 8, 0x00805030);
-    fb_fill_rect(x + 8, y + 14, 16, 14, 0x000060C0);      /* Koerper */
-    fb_draw_rect(x + 8, y + 14, 16, 14, 0x00003080);
-}
-
-static void systst_icon_anzeige(int32_t x, int32_t y) {
-    fb_fill_rect(x + 4, y + 4, 24, 16, 0x00FF6000);
-    fb_fill_rect(x + 4, y + 4, 12, 16, 0x00FFA000);
-    fb_fill_rect(x + 16, y + 4, 12, 8, 0x00FFD000);
-    fb_draw_rect(x + 4, y + 4, 24, 16, 0x00804000);
-    fb_fill_rect(x + 12, y + 22, 8, 3, 0x00808080);
-}
-
-static void systst_icon_system(int32_t x, int32_t y) {
-    fb_fill_rect(x + 4, y + 4, 24, 16, 0x00808080);
-    fb_fill_rect(x + 6, y + 6, 20, 12, 0x00000080);
-    fb_draw_rect(x + 4, y + 4, 24, 16, 0x00404040);
-    fb_fill_rect(x + 12, y + 21, 8, 2, 0x00808080);
-    fb_fill_rect(x + 9, y + 24, 14, 2, 0x00808080);
-}
-
-static void systst_icon_geraete(int32_t x, int32_t y) {
-    /* Schraubenschluessel */
-    fb_fill_rect(x + 6, y + 20, 6, 6, 0x00707070);
-    fb_fill_rect(x + 10, y + 16, 14, 4, 0x00A0A0A0);
-    fb_draw_rect(x + 10, y + 16, 14, 4, 0x00404040);
-    fb_fill_rect(x + 20, y + 6, 8, 8, 0x00A0A0A0);
-    fb_draw_rect(x + 20, y + 6, 8, 8, 0x00404040);
-}
-
-static void systst_icon_software(int32_t x, int32_t y) {
-    fb_fill_rect(x + 5, y + 4, 22, 24, 0x000090D0);       /* Diskette */
-    fb_draw_rect(x + 5, y + 4, 22, 24, 0x00003060);
-    fb_fill_rect(x + 9, y + 4, 12, 8, 0x00C0C0C0);
-    fb_fill_rect(x + 8, y + 18, 16, 8, 0x00FFFFFF);
-}
-
-static void systst_icon_maus(int32_t x, int32_t y) {
-    fb_fill_rect(x + 10, y + 4, 12, 20, 0x00E0E0E0);
-    fb_draw_rect(x + 10, y + 4, 12, 20, 0x00404040);
-    fb_draw_vline(x + 16, y + 4, 8, 0x00404040);
-}
-
-static void systst_icon_fingerabdruck(int32_t x, int32_t y) {
-    /* Fingerkuppe aus konzentrischen Bogen (eigene, schlichte Form) */
-    fb_fill_rect(x + 6, y + 3, 20, 26, 0x00E8D0B0);
-    fb_draw_rect(x + 6, y + 3, 20, 26, 0x00404040);
-    for (int k = 0; k < 4; k++) fb_draw_rect(x + 9 + k * 2, y + 7 + k * 2, 14 - k * 4, 18 - k * 3, 0x00804020);
-}
 
 static int fp_app_win = -1;
 static void fp_app_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
@@ -7206,254 +7137,51 @@ void programm_fingerabdruck_open(void) {
     if (fp_app_win >= 0) { wm_set_paint_callback(fp_app_win, fp_app_paint); wm_set_event_callback(fp_app_win, fp_app_event); }
 }
 
-static void systst_icon_usb(int32_t x, int32_t y) {
-    /* Stecker: Griff oben, zwei Kontaktstifte unten — grob an das
-     * bekannte USB-Symbol angelehnt, ohne den geschuetzten Trident
-     * nachzubilden. */
-    fb_fill_rect(x + 8, y + 4, 16, 10, 0x00C0C0C0);
-    fb_draw_rect(x + 8, y + 4, 16, 10, 0x00404040);
-    fb_fill_rect(x + 11, y + 14, 4, 10, 0x00A0A0A0);
-    fb_fill_rect(x + 17, y + 14, 4, 10, 0x00A0A0A0);
-    fb_draw_rect(x + 11, y + 14, 4, 10, 0x00404040);
-    fb_draw_rect(x + 17, y + 14, 4, 10, 0x00404040);
-}
-
-static void systst_icon_bluetooth(int32_t x, int32_t y) {
-    /* Blaues Rund mit weissem Zickzack (eigene, schlichte Form) */
-    fb_fill_rect(x + 6, y + 2, 20, 28, 0x000050C0);
-    fb_draw_rect(x + 6, y + 2, 20, 28, 0x00003070);
-    for (int i = 0; i < 6; i++) { fb_put_pixel(x + 11 + i, y + 9 + i, 0x00FFFFFF); fb_put_pixel(x + 17 - i, y + 15 + i - 0, 0x00FFFFFF); }
-    fb_fill_rect(x + 16, y + 6, 2, 20, 0x00FFFFFF);
-}
-
-static void systst_icon_freigabe(int32_t x, int32_t y) {   /* Bildschirm mit Pfeilen nach aussen */
-    fb_fill_rect(x + 4, y + 6, 24, 17, 0x00404040);
-    fb_fill_rect(x + 6, y + 8, 20, 13, 0x00008080);
-    fb_fill_rect(x + 13, y + 23, 6, 3, 0x00404040);
-    fb_fill_rect(x + 9, y + 26, 14, 2, 0x00404040);
-    fb_fill_rect(x + 10, y + 13, 12, 2, COLOR_WHITE);
-    fb_fill_rect(x + 18, y + 11, 2, 6, COLOR_WHITE);
-    fb_fill_rect(x + 20, y + 12, 2, 4, COLOR_WHITE);
-}
-
-static void systst_icon_wlan(int32_t x, int32_t y) {
-    /* Drei Funkbogen ueber einem Punkt */
-    for (int r = 0; r < 3; r++) {
-        int rad = 6 + r * 6;
-        for (int dx = -rad; dx <= rad; dx++) {
-            int dy2 = rad * rad - dx * dx; int dy = 0; while ((dy + 1) * (dy + 1) <= dy2) dy++;
-            if (dx * dx * 2 >= rad * rad * 0 && dy * 2 >= rad) { fb_put_pixel(x + 16 + dx, y + 24 - dy, 0x00000080); fb_put_pixel(x + 16 + dx, y + 25 - dy, 0x00000080); }
-        }
-    }
-    fb_fill_rect(x + 14, y + 23, 4, 4, 0x00000080);
-}
-
-static void systst_icon_wiederherstellung(int32_t x, int32_t y) {
-    fb_draw_rect(x + 6, y + 6, 20, 20, 0x00404040);
-    fb_fill_rect(x + 12, y + 12, 8, 8, 0x0000A000);
-    fb_fill_rect(x + 20, y + 2, 6, 6, 0x00C0C0C0);
-    fb_draw_hline(x + 14, y + 4, 12, 0x00404040);
-    fb_fill_rect(x + 10, y + 1, 4, 6, 0x00404040);
-}
-
-static void systst_icon_festplatten(int32_t x, int32_t y) {
-    fb_fill_rect(x + 3, y + 8, 26, 16, 0x00C0C0C0);
-    fb_draw_rect(x + 3, y + 8, 26, 16, 0x00404040);
-    fb_fill_rect(x + 6, y + 12, 9, 8, 0x000000A0);
-    fb_fill_rect(x + 17, y + 12, 6, 8, 0x0000A000);
-    fb_fill_rect(x + 25, y + 20, 2, 2, 0x0000C000);
-}
-
-static void systst_icon_tastatur(int32_t x, int32_t y) {
-    fb_fill_rect(x + 2, y + 8, 28, 16, 0x00E0E0E0);
-    fb_draw_rect(x + 2, y + 8, 28, 16, 0x00404040);
-    /* Ein paar Tasten andeuten */
-    for (int reihe = 0; reihe < 2; reihe++) {
-        for (int spalte = 0; spalte < 6; spalte++) {
-            fb_fill_rect(x + 4 + spalte * 4, y + 10 + reihe * 6, 3, 4, 0x00A0A0A0);
-        }
-    }
-}
-
-static void systst_icon_uhr(int32_t x, int32_t y) {
-    fb_fill_rect(x + 6, y + 4, 20, 20, 0x00FFFFFF);
-    fb_draw_rect(x + 6, y + 4, 20, 20, 0x00000000);
-    fb_draw_hline(x + 16, y + 14, 6, 0x00000000);
-    fb_draw_vline(x + 16, y + 8, 6, 0x00000000);
-}
-
-static void systst_icon_info(int32_t x, int32_t y) {
-    fb_fill_rect(x + 6, y + 2, 20, 24, 0x000060C0);
-    fb_draw_rect(x + 6, y + 2, 20, 24, 0x00003080);
-    fb_fill_rect(x + 14, y + 6, 4, 4, 0x00FFFFFF);
-    fb_fill_rect(x + 14, y + 12, 4, 12, 0x00FFFFFF);
-}
-
-static void systst_icon_systempruefung(int32_t x, int32_t y) {
-    /* Lupe ueber einer Diskette — "System pruefen" */
-    fb_fill_rect(x + 3, y + 14, 16, 14, 0x000090D0);
-    fb_draw_rect(x + 3, y + 14, 16, 14, 0x00003060);
-    fb_draw_rect(x + 14, y + 3, 12, 12, 0x00404040);
-    fb_fill_rect(x + 16, y + 5, 8, 8, 0x00FFFFFF);
-    fb_draw_hline(x + 23, y + 14, 6, 0x00404040);
-}
-
-static void systst_icon_update(int32_t x, int32_t y) {
-    /* Pfeil nach oben in einen Kreis — "Update" */
-    fb_draw_rect(x + 4, y + 4, 24, 24, 0x00006000);
-    fb_fill_rect(x + 6, y + 6, 20, 20, 0x0000A000);
-    fb_fill_rect(x + 14, y + 10, 4, 12, 0x00FFFFFF);
-    fb_fill_rect(x + 11, y + 10, 10, 2, 0x00FFFFFF);
-    fb_fill_rect(x + 9, y + 12, 4, 2, 0x00FFFFFF);
-    fb_fill_rect(x + 19, y + 12, 4, 2, 0x00FFFFFF);
-}
-
-static void systst_icon_sicherung(int32_t x, int32_t y) {
-    /* Diskette mit rueckwaertigem Pfeil — "Sicherung" */
-    fb_fill_rect(x + 4, y + 4, 22, 24, 0x00A0A0E0);
-    fb_draw_rect(x + 4, y + 4, 22, 24, 0x00404080);
-    fb_fill_rect(x + 8, y + 4, 12, 8, 0x00FFFFFF);
-    fb_fill_rect(x + 7, y + 18, 14, 8, 0x00FFFFFF);
-    fb_fill_rect(x + 12, y + 20, 4, 4, 0x00404080);
-}
-
-static void systst_icon_ressourcenmonitor(int32_t x, int32_t y) {
-    /* Kleines Balkendiagramm — "Ressourcenmonitor" */
-    fb_draw_rect(x + 3, y + 4, 26, 22, 0x00404040);
-    fb_fill_rect(x + 6, y + 16, 4, 8, 0x0000C000);
-    fb_fill_rect(x + 12, y + 10, 4, 14, 0x000060FF);
-    fb_fill_rect(x + 18, y + 6, 4, 18, 0x00FF6000);
-}
-
-static void systst_icon_scandisk(int32_t x, int32_t y) {
-    /* Festplatte mit Haekchen — "ScanDisk" */
-    fb_fill_rect(x + 3, y + 10, 26, 14, 0x00A0A0A0);
-    fb_draw_rect(x + 3, y + 10, 26, 14, 0x00404040);
-    fb_fill_rect(x + 22, y + 4, 3, 3, 0x00404040);
-    fb_fill_rect(x + 20, y + 22, 3, 3, 0x0000A000);
-    fb_fill_rect(x + 23, y + 19, 3, 6, 0x0000A000);
-    fb_fill_rect(x + 26, y + 14, 3, 11, 0x0000A000);
-}
-
-static void systst_icon_defrag(int32_t x, int32_t y) {
-    /* Zwei Reihen Kaestchen (bunt = fragmentiert, grau = geordnet) —
-     * "Defragmentierung" */
-    fb_draw_rect(x + 2, y + 3, 28, 26, 0x00404040);
-    fb_fill_rect(x + 4, y + 5, 5, 5, 0x00FF6000);
-    fb_fill_rect(x + 12, y + 5, 5, 5, 0x00808080);
-    fb_fill_rect(x + 20, y + 5, 5, 5, 0x000060FF);
-    fb_fill_rect(x + 4, y + 13, 5, 5, 0x00808080);
-    fb_fill_rect(x + 12, y + 13, 5, 5, 0x00808080);
-    fb_fill_rect(x + 20, y + 13, 5, 5, 0x00808080);
-    fb_fill_rect(x + 4, y + 21, 5, 5, 0x00808080);
-    fb_fill_rect(x + 12, y + 21, 5, 5, 0x00808080);
-    fb_fill_rect(x + 20, y + 21, 5, 5, 0x00808080);
-}
-
-static void systst_icon_netzwerk(int32_t x, int32_t y) {
-    /* Zwei verbundene Rechteckterminals — "Netzwerk" */
-    fb_fill_rect(x + 2, y + 6, 12, 10, 0x00A0A0E0);
-    fb_draw_rect(x + 2, y + 6, 12, 10, 0x00404080);
-    fb_fill_rect(x + 18, y + 6, 12, 10, 0x00A0A0E0);
-    fb_draw_rect(x + 18, y + 6, 12, 10, 0x00404080);
-    fb_draw_hline(x + 14, y + 11, 4, 0x00404080);
-    fb_fill_rect(x + 6, y + 20, 4, 6, 0x00808080);
-    fb_fill_rect(x + 22, y + 20, 4, 6, 0x00808080);
-}
-
-static void systst_icon_akku(int32_t x, int32_t y) {
-    /* Groessere Fassung des Tray-Symbols, siehe
-     * wm.c:wm_draw_akku_symbol(). */
-    fb_draw_rect(x + 4, y + 8, 22, 14, 0x00404040);
-    fb_fill_rect(x + 26, y + 12, 3, 6, 0x00404040);
-    fb_fill_rect(x + 6, y + 10, 14, 10, 0x0000A000);
-}
-
-static void systst_icon_energie(int32_t x, int32_t y) {
-    /* Aufgeklapptes Laptop-Symbol (Bildschirm + Basis) fuer das
-     * Deckel-Verhalten. */
-    fb_draw_rect(x + 6, y + 4, 20, 14, 0x00404080);
-    fb_fill_rect(x + 8, y + 6, 16, 10, 0x00A0A0E0);
-    fb_fill_rect(x + 2, y + 18, 28, 4, 0x00808080);
-}
-
-static void systst_icon_drucker(int32_t x, int32_t y) {
-    /* Drucker-Gehaeuse mit herausragendem Blatt Papier. */
-    fb_fill_rect(x + 8, y + 2, 16, 8, 0x00FFFFFF);
-    fb_draw_rect(x + 8, y + 2, 16, 8, 0x00808080);
-    fb_fill_rect(x + 2, y + 10, 28, 12, 0x00A0A0A0);
-    fb_draw_rect(x + 2, y + 10, 28, 12, 0x00404040);
-    fb_fill_rect(x + 10, y + 14, 4, 3, 0x0000A000);
-    fb_fill_rect(x + 6, y + 22, 20, 6, 0x00FFFFFF);
-    fb_draw_rect(x + 6, y + 22, 20, 6, 0x00808080);
-}
-
-static void systst_icon_toene(int32_t x, int32_t y) {
-    /* Lautsprecher-Symbol (Trapez + Schallwellen). */
-    fb_fill_rect(x + 4, y + 12, 6, 8, 0x00404040);
-    fb_fill_rect(x + 10, y + 8, 6, 16, 0x00404040);
-    fb_draw_hline(x + 20, y + 10, 6, 0x00404040);
-    fb_draw_hline(x + 20, y + 16, 8, 0x00404040);
-    fb_draw_hline(x + 20, y + 22, 6, 0x00404040);
-}
-
 void programm_sprache_open(void);
-
-static void systst_icon_sprache(int32_t x, int32_t y) {
-    /* Zwei Sprechblasen mit je einem Buchstaben-Strich. */
-    fb_fill_rect(x + 2, y + 4, 18, 12, 0x000000A0);
-    fb_fill_rect(x + 6, y + 16, 4, 4, 0x000000A0);
-    fb_fill_rect(x + 6, y + 8, 10, 2, 0x00FFFFFF);
-    fb_fill_rect(x + 6, y + 12, 6, 2, 0x00FFFFFF);
-    fb_fill_rect(x + 12, y + 12, 18, 12, 0x00008000);
-    fb_fill_rect(x + 22, y + 24, 4, 4, 0x00008000);
-    fb_fill_rect(x + 16, y + 16, 10, 2, 0x00FFFFFF);
-    fb_fill_rect(x + 16, y + 20, 6, 2, 0x00FFFFFF);
-}
 
 struct systst_eintrag {
     const char* name;
-    void (*icon)(int32_t x, int32_t y);
+    int symbol;              /* symbole.h: SYM_... (32x32) */
     void (*oeffnen)(void);   /* NULL = noch nicht implementiert */
 };
 
 void programm_fingerabdruck_open(void);
 void programm_bildschirme_open(void);
 static const struct systst_eintrag systst_eintraege[SYSTST_ANZAHL] = {
-    { "Sicherheit",       systst_icon_schloss,  programm_sicherheit_open },
-    { "Benutzer",         systst_icon_person,   programm_benutzer_open },
-    { "Anzeige",          systst_icon_anzeige,  programm_anzeige_open },
-    { "System",           systst_icon_system,   programm_system_open },
-    { "Geraete-Manager",  systst_icon_geraete,  programm_geraete_open },
-    { "USB",              systst_icon_usb,      programm_usbcfg_open },
-    { "Bluetooth",        systst_icon_bluetooth, programm_bluetooth_open },
-    { "WLAN",             systst_icon_wlan,     programm_wlan_open },
-    { "Bildschirmfreigabe", systst_icon_freigabe, programm_freigabe_open },
-    { "Software",         systst_icon_software, programm_software_open },
-    { "Maus",             systst_icon_maus,     programm_maus_open },
-    { "Tastatur",         systst_icon_tastatur, programm_tastatur_open },
-    { "Datum/Uhrzeit",    systst_icon_uhr,      programm_datum_open },
-    { "Info",             systst_icon_info,     programm_info_open },
-    { "Systempruefung",   systst_icon_systempruefung, programm_systempruefung_open },
-    { "Updates",          systst_icon_update,   programm_updatecfg_open },
-    { "Sicherung",        systst_icon_sicherung, programm_sicherung_open },
-    { "Ressourcenmonitor", systst_icon_ressourcenmonitor, programm_ressourcenmonitor_open },
-    { "ScanDisk",         systst_icon_scandisk, programm_scandisk_open },
-    { "Defragmentierung", systst_icon_defrag, programm_defrag_open },
-    { "Netzwerk",         systst_icon_netzwerk, programm_netzwerk_open },
-    { "Akkustand",        systst_icon_akku, programm_akku_open },
-    { "Energieoptionen",  systst_icon_energie, programm_energie_open },
-    { "Drucker",          systst_icon_drucker, programm_drucker_open },
-    { "Toene",            systst_icon_toene, programm_toene_open },
-    { "Wiederherstellung", systst_icon_wiederherstellung, programm_wiederherstellung_open },
-    { "Festplatten",      systst_icon_festplatten, programm_festplatten_open },
-    { "Fingerabdruck",    systst_icon_fingerabdruck, programm_fingerabdruck_open },
-    { "Win95OS Sicherheit", systst_icon_schild, programm_virenscan_open },
-    { "Win95OS Reparatur", systst_icon_wiederherstellung, reparatur_applet_open },
-    { "Sprache",          systst_icon_sprache, programm_sprache_open },
-    { "Netzlaufwerke",    systst_icon_netzwerk, programm_netzlaufwerke_open },
-    { "Dateifreigabe",    systst_icon_freigabe, programm_dateifreigabe_open },
-    { "Bildschirme",      systst_icon_anzeige,  programm_bildschirme_open },
+    { "Sicherheit",       SYM_SICHERHEIT,  programm_sicherheit_open },
+    { "Benutzer",         SYM_BENUTZER,   programm_benutzer_open },
+    { "Anzeige",          SYM_ANZEIGE,  programm_anzeige_open },
+    { "System",           SYM_SYSTEM,   programm_system_open },
+    { "Geraete-Manager",  SYM_GERAETE,  programm_geraete_open },
+    { "USB",              SYM_USB_EINST,      programm_usbcfg_open },
+    { "Bluetooth",        SYM_BLUETOOTH, programm_bluetooth_open },
+    { "WLAN",             SYM_WLAN,     programm_wlan_open },
+    { "Bildschirmfreigabe", SYM_FREIGABE, programm_freigabe_open },
+    { "Software",         SYM_SOFTWARE, programm_software_open },
+    { "Maus",             SYM_MAUS,     programm_maus_open },
+    { "Tastatur",         SYM_TASTATUR, programm_tastatur_open },
+    { "Datum/Uhrzeit",    SYM_UHR,      programm_datum_open },
+    { "Info",             SYM_INFO,     programm_info_open },
+    { "Systempruefung",   SYM_SYSPRUEF, programm_systempruefung_open },
+    { "Updates",          SYM_UPDATE,   programm_updatecfg_open },
+    { "Sicherung",        SYM_SICHERUNG, programm_sicherung_open },
+    { "Ressourcenmonitor", SYM_RESMON, programm_ressourcenmonitor_open },
+    { "ScanDisk",         SYM_SCANDISK, programm_scandisk_open },
+    { "Defragmentierung", SYM_DEFRAG, programm_defrag_open },
+    { "Netzwerk",         SYM_NETZWERK, programm_netzwerk_open },
+    { "Akkustand",        SYM_AKKU, programm_akku_open },
+    { "Energieoptionen",  SYM_ENERGIE, programm_energie_open },
+    { "Drucker",          SYM_DRUCKER, programm_drucker_open },
+    { "Toene",            SYM_TOENE, programm_toene_open },
+    { "Wiederherstellung", SYM_WIEDERHERST, programm_wiederherstellung_open },
+    { "Festplatten",      SYM_PLATTENVERW, programm_festplatten_open },
+    { "Fingerabdruck",    SYM_FINGERABDRUCK, programm_fingerabdruck_open },
+    { "Win95OS Sicherheit", SYM_SCHILD, programm_virenscan_open },
+    { "Win95OS Reparatur", SYM_WIEDERHERST, reparatur_applet_open },
+    { "Sprache",          SYM_SPRACHE, programm_sprache_open },
+    { "Netzlaufwerke",    SYM_NETZWERK, programm_netzlaufwerke_open },
+    { "Dateifreigabe",    SYM_FREIGABE, programm_dateifreigabe_open },
+    { "Bildschirme",      SYM_ANZEIGE,  programm_bildschirme_open },
 };
 
 static int systst_auswahl = -1;                 /* markiertes Applet (erster Klick) */
@@ -7470,7 +7198,7 @@ static void systst_paint(int id, uint32_t x, uint32_t y,
         int32_t ix = x + col * SYSTST_CELL_W + (SYSTST_CELL_W - SYSTST_ICON_SIZE) / 2;
         int32_t iy = y + row * SYSTST_CELL_H + 8;
 
-        systst_eintraege[i].icon(ix, iy);
+        symbol_zeichnen(systst_eintraege[i].symbol, 32, ix, iy);
 
         const char* name = systst_eintraege[i].name;
         int len = strlen(tr(name));
@@ -13000,6 +12728,10 @@ int startmenu_dyn_anzahl(int art) { return (art >= 0 && art < STARTDYN_LISTEN) ?
 const char* startmenu_dyn_name(int art, int i) {
     if (art < 0 || art >= STARTDYN_LISTEN || i < 0 || i >= startdyn_n[art]) return "";
     return startdyn_name[art][i];
+}
+const char* startmenu_dyn_pfad(int art, int i) {   /* Dez 2026: fuer das Symbol im Startmenue (symbole.c) */
+    if (art < 0 || art >= STARTDYN_LISTEN || i < 0 || i >= startdyn_n[art]) return "";
+    return startdyn_pfad[art][i];
 }
 void startmenu_dyn_starten(int art, int i) {
     if (art < 0 || art >= STARTDYN_LISTEN || i < 0 || i >= startdyn_n[art]) return;
