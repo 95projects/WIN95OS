@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0 */
+/* Copyright (c) 2026 Quadrat */
 #ifndef WATCHDOG_H
 #define WATCHDOG_H
 #include <stdint.h>

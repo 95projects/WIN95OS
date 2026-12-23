@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -66,6 +67,7 @@ void usb_hid_touchpad_pruefen(int device_index, struct usb_geraet* g);
 /* 1 = fuer dieses Geraet wurde erfolgreich ein Touchpad erkannt
  * (X, Y und TipSwitch alle im Report-Deskriptor gefunden). */
 int usb_hid_touchpad_erkannt(int device_index);
+int usb_hid_touchscreen_erkannt(int device_index);   /* Teilmenge davon: Touchscreen statt Touchpad */
 
 /* Geraet abgezogen: Touchpad-Zustand an diesem Listenplatz verwerfen. */
 void usb_hid_touchpad_vergessen(int device_index);

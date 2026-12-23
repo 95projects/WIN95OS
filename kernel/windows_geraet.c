@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -638,11 +639,12 @@ static uint64_t f_w95k_Volume(struct w_proz* w, struct interrupt_frame* f) {
     return 1;
 }
 
+uint64_t f_w95k_Ton(struct w_proz* w, struct interrupt_frame* f);   /* windows_ton.c */
 #define A(n) { #n, f_##n, 0 }
 const struct w_api w_api_geraet[] = {
     A(DeviceIoControl), A(GetVolumeNameForVolumeMountPointW), A(GetVolumeNameForVolumeMountPointA),
     A(FindFirstVolumeW), A(FindFirstVolumeA), A(FindNextVolumeW), A(FindNextVolumeA), A(FindVolumeClose),
     A(GetVolumePathNamesForVolumeNameW), A(GetVolumePathNamesForVolumeNameA), A(SetVolumeMountPointW), A(SetVolumeMountPointA), A(DeleteVolumeMountPointW), A(DeleteVolumeMountPointA),
-    A(QueryDosDeviceW), A(QueryDosDeviceA), A(DefineDosDeviceA), A(DefineDosDeviceW), A(w95k_Datentraeger), A(w95k_Formatieren), A(w95k_Volume),
+    A(QueryDosDeviceW), A(QueryDosDeviceA), A(DefineDosDeviceA), A(DefineDosDeviceW), A(w95k_Datentraeger), A(w95k_Formatieren), A(w95k_Volume), A(w95k_Ton),
 };
 const int w_api_geraet_n = (int)(sizeof w_api_geraet / sizeof w_api_geraet[0]);

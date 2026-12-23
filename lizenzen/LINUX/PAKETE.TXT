@@ -2,6 +2,19 @@ Pakete im Linux-Dateisystem (LINUX.000 ...). Herkunft: Ubuntu 24.04 LTS (noble).
 bitgleich mit den Dateien dieser Pakete (gegen den Bauhost geprueft, 26.11.2026). Je Paket liegt hier die
 Copyright-/Lizenzdatei des Pakets (<Paket>.TXT, aus /usr/share/doc/<Paket>/copyright).
 
+
+QUELLCODE / SOURCE CODE (GPL, LGPL u. a. / GPL, LGPL and others)
+Den Quellcode jedes Pakets in GENAU der hier genannten Quellversion gibt es:
+ 1. im Ubuntu-Archiv: https://archive.ubuntu.com/ubuntu/pool/  (Quellpaket und Quellversion aus den letzten zwei Spalten; Befehl: apt-get source <Quellpaket>=<Quellversion>)
+ 2. bei Launchpad: https://launchpad.net/ubuntu/+source/<Quellpaket>/<Quellversion>
+ 3. auf Anfrage von uns, drei Jahre lang ab Weitergabe: Anfrage ueber https://github.com/95projects/WIN95OS (Issues)
+The source code of every package in EXACTLY the source version named here is available:
+ 1. in the Ubuntu archive: https://archive.ubuntu.com/ubuntu/pool/  (source package and version from the last two columns; command: apt-get source <source package>=<source version>)
+ 2. at Launchpad: https://launchpad.net/ubuntu/+source/<source package>/<source version>
+ 3. from us on request, for three years from the date of distribution: request via https://github.com/95projects/WIN95OS (Issues)
+Die Pakete sind unveraendert (bitgleich); eigene Programme (wlkomp, wlclient, vkthree, x11-start) stehen im Quellbaum unter MPL-2.0.
+The packages are unmodified (bit-identical); own programs (wlkomp, wlclient, vkthree, x11-start) are in the source tree under MPL-2.0.
+
 Paket (Architektur)                Version                            Quellpaket               Quellversion
 
 bash                               5.2.21-2ubuntu4                    bash                     5.2.21-2ubuntu4
@@ -9,6 +22,8 @@ coreutils                          9.4-3ubuntu6.3                     coreutils 
 curl                               8.5.0-2ubuntu10.16                 curl                     8.5.0-2ubuntu10.16
 libacl1:amd64                      2.3.2-1build1.1                    acl                      2.3.2-1build1.1
 libatomic1:i386                    14.2.0-4ubuntu2~24.04.1            gcc-14                   14.2.0-4ubuntu2~24.04.1
+libasound2t64:amd64            1.2.11-1ubuntu0.3                  alsa-lib                 1.2.11-1ubuntu0.3
+libasound2-data                    1.2.11-1ubuntu0.3                  alsa-lib                 1.2.11-1ubuntu0.3
 libbrotli1:amd64                   1.1.0-2ubuntu0.1                   brotli                   1.1.0-2ubuntu0.1
 libbsd0:amd64                      0.12.1-1build1.1                   libbsd                   0.12.1-1build1.1
 libbsd0:i386                       0.12.1-1build1.1                   libbsd                   0.12.1-1build1.1
@@ -162,3 +177,6 @@ xwayland                           2:23.2.6-1ubuntu0.8                xwayland  
 zlib1g:amd64                       1:1.3.dfsg-3.1ubuntu2.3            zlib                     1:1.3.dfsg-3.1ubuntu2.3
 zlib1g:i386                        1:1.3.dfsg-3.1ubuntu2.3            zlib                     1:1.3.dfsg-3.1ubuntu2.3
 busybox-static:amd64               1:1.36.1-6ubuntu3.1                busybox                  1:1.36.1-6ubuntu3.1
+dotnet-host-8.0:amd64              8.0.34-0ubuntu1~24.04.1            dotnet8                  8.0.34-0ubuntu1~24.04.1
+dotnet-hostfxr-8.0:amd64           8.0.34-0ubuntu1~24.04.1            dotnet8                  8.0.34-0ubuntu1~24.04.1
+dotnet-runtime-8.0:amd64           8.0.34-0ubuntu1~24.04.1            dotnet8                  8.0.34-0ubuntu1~24.04.1

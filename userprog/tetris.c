@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -6,6 +7,9 @@
  * Links/Rechts = bewegen, Hoch (oder X) = drehen, Runter = schneller,
  * Leertaste = fallen lassen, P = Pause, Enter/R = neu. */
 #include "spiel.h"
+#include "spielton.h"
+#define TON_X (BB * Z + 12)
+#define TON_Y 392
 
 #define BB 10
 #define BH 20
@@ -96,6 +100,7 @@ static void festsetzen(void) {
     linien += voll;
     stufe = 1 + linien / 10;
     neuer_stein();
+    st_spielen(vorbei ? ST_VERLOREN : voll ? ST_REIHE : ST_ABLEGEN);
 }
 
 static int fall_intervall(void) {
@@ -144,6 +149,7 @@ static void zeichnen(void) {
     gfx_draw_text(win, sx + 12, 328, "Hoch: Drehen", COLOR_DARK_GREY);
     gfx_draw_text(win, sx + 12, 346, "Leer: Fallen", COLOR_DARK_GREY);
     gfx_draw_text(win, sx + 12, 364, "P: Pause", COLOR_DARK_GREY);
+    st_knopf(win, TON_X, TON_Y);
     if (vorbei) {
         gfx_fill_rect(win, 20, 200, 200, 64, COLOR_GREY);
         gfx_draw_bevel(win, 20, 200, 200, 64, 1);
@@ -168,8 +174,12 @@ void _start(void) {
         while (evt_poll(&e)) {
             if (e.type == EVT_CLOSE) laeuft = 0;
             else if (e.type == EVT_REDRAW) dirty = 1;
+            else if (e.type == EVT_CLICK) {
+                if (st_knopf_getroffen(TON_X, TON_Y, e.param1, e.param2)) { st_umschalten(); dirty = 1; }
+            }
             else if (e.type == EVT_KEY) {
                 int c = e.param1;
+                if (st_taste(c)) { dirty = 1; continue; }
                 if (c >= 'A' && c <= 'Z') c += 32;
                 if (vorbei) { if (c == '\n' || c == '\r' || c == 'r') { neu(); dirty = 1; next = sys_get_ticks() + fall_intervall(); } continue; }
                 if (c == 'p') { pause = !pause; dirty = 1; continue; }
@@ -179,7 +189,7 @@ void _start(void) {
                 else if ((c == KEY_RECHTS || c == 'd') && passt(typ, rot, px + 1, py)) { px++; dirty = 1; }
                 else if (c == KEY_HOCH || c == 'w' || c == 'x') {
                     int nr = (rot + 1) & 3;
-                    if (passt(typ, nr, px, py)) { rot = nr; dirty = 1; }
+                    if (passt(typ, nr, px, py)) { rot = nr; dirty = 1; st_spielen(ST_KLICK); }
                     else if (passt(typ, nr, px - 1, py)) { rot = nr; px--; dirty = 1; }
                     else if (passt(typ, nr, px + 1, py)) { rot = nr; px++; dirty = 1; }
                 }

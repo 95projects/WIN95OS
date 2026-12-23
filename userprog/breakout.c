@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -6,6 +7,7 @@
  * Schlaeger: Maus (bewegen) oder Links/Rechts. Klick/Leertaste = Ball starten.
  * P = Pause, N = neu. Festkomma 8.8 statt Gleitkomma. */
 #include "spiel.h"
+#include "spielton.h"
 
 #define KLIENT_B 480
 #define KLIENT_H 420
@@ -58,9 +60,9 @@ static void schritt(void) {
     for (int t = 0; t < 2; t++) {
         bx += vx / 2; by += vy / 2;
         int px = bx / 256, py = by / 256;
-        if (px < 0) { bx = 0; vx = -vx; }
-        if (px + BS > KLIENT_B) { bx = (KLIENT_B - BS) * 256; vx = -vx; }
-        if (py < KOPF) { by = KOPF * 256; vy = -vy; }
+        if (px < 0) { bx = 0; vx = -vx; st_spielen(ST_PRALL); }
+        if (px + BS > KLIENT_B) { bx = (KLIENT_B - BS) * 256; vx = -vx; st_spielen(ST_PRALL); }
+        if (py < KOPF) { by = KOPF * 256; vy = -vy; st_spielen(ST_PRALL); }
         py = by / 256; px = bx / 256;
         /* Schlaeger */
         if (vy > 0 && py + BS >= SP_Y && py + BS <= SP_Y + SP_H + 6 && px + BS > sp_x && px < sp_x + sp_b) {
@@ -71,6 +73,7 @@ static void schritt(void) {
             if (vx < -speed * 3 / 4) vx = -speed * 3 / 4;
             vy = -(speed * 9 / 10 + (mitte < 0 ? -mitte : mitte) * 2);
             by = (SP_Y - BS) * 256;
+            st_spielen(ST_PRALL);
         }
         /* Bloecke */
         int c0 = (px - BX0) / (BW + 2), r0 = (py - BY0) / (BHH + 2);
@@ -81,15 +84,17 @@ static void schritt(void) {
                 int rx = BX0 + c * (BW + 2), ry = BY0 + r * (BHH + 2);
                 if (px + BS > rx && px < rx + BW && py + BS > ry && py < ry + BHH) {
                     block[r][c] = 0; uebrig--; punkte += (BZ - r) * 10;
+                    st_spielen(ST_PUNKT);
                     int ox = (px + BS - rx < rx + BW - px) ? px + BS - rx : rx + BW - px;
                     int oy = (py + BS - ry < ry + BHH - py) ? py + BS - ry : ry + BHH - py;
                     if (ox < oy) vx = -vx; else vy = -vy;
                     dr = dc = 2;
                 }
             }
-        if (uebrig == 0) { stufe++; blocks_neu(); ball_parken(); return; }
+        if (uebrig == 0) { stufe++; blocks_neu(); ball_parken(); st_spielen(ST_GEWONNEN); return; }
         if (by / 256 > KLIENT_H) {
             leben--;
+            st_spielen(leben <= 0 ? ST_VERLOREN : ST_FEHLER);
             if (leben <= 0) { vorbei = 1; if (punkte > rekord) { rekord = punkte; sp_hi_speichern("BREAKOUT", rekord); } }
             ball_parken();
             return;
@@ -101,9 +106,10 @@ static void zeichnen(void) {
     gfx_fill_rect(win, 0, 0, KLIENT_B, KLIENT_H, rgb(10, 10, 30));
     gfx_fill_rect(win, 0, 0, KLIENT_B, KOPF - 2, COLOR_GREY);
     sp_beschriftet(win, 8, 6, "Punkte: ", punkte, COLOR_BLACK);
-    sp_beschriftet(win, 170, 6, "Leben: ", leben, COLOR_BLACK);
-    sp_beschriftet(win, 290, 6, "Stufe: ", stufe, COLOR_BLACK);
-    sp_beschriftet(win, 390, 6, "Rek: ", rekord, COLOR_BLACK);
+    sp_beschriftet(win, 120, 6, "Leben: ", leben, COLOR_BLACK);
+    sp_beschriftet(win, 196, 6, "Stufe: ", stufe, COLOR_BLACK);
+    sp_beschriftet(win, 276, 6, "Rek: ", rekord, COLOR_BLACK);
+    st_knopf(win, KLIENT_B - ST_KNOPF_B - 4, 1);
     for (int r = 0; r < BZ; r++)
         for (int c = 0; c < BR; c++)
             if (block[r][c]) sp_stein(win, BX0 + c * (BW + 2), BY0 + r * (BHH + 2), BW, BHH, REIHE[r]);
@@ -136,9 +142,13 @@ void _start(void) {
                 if (sp_x < 0) sp_x = 0;
                 if (sp_x > KLIENT_B - sp_b) sp_x = KLIENT_B - sp_b;
                 dirty = 1;
-            } else if (e.type == EVT_CLICK) starten();
+            } else if (e.type == EVT_CLICK) {
+                if (st_knopf_getroffen(KLIENT_B - ST_KNOPF_B - 4, 1, e.param1, e.param2)) { st_umschalten(); dirty = 1; }
+                else starten();
+            }
             else if (e.type == EVT_KEY) {
                 int c = e.param1;
+                if (st_taste(c)) { dirty = 1; continue; }
                 if (c >= 'A' && c <= 'Z') c += 32;
                 if (c == 'n') { neu(); dirty = 1; }
                 else if (c == 'p' && !vorbei) { pause = !pause; dirty = 1; }

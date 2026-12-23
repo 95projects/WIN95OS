@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -44,6 +45,7 @@ struct bt_fund {
     uint8_t  hid_dienst;       /* LE: Werbung nennt den HID-Dienst (0x1812) */
     uint8_t  audio_dienst;     /* LE/EIR: nennt Audio-Senke (0x110B) */
     uint8_t  name_gefragt;     /* intern: Namensabfrage wurde gestellt */
+    uint8_t  uhr_dienst;       /* LE: Werbung nennt den Uhr-Dienst (128-Bit-UUID aus uhr_protokoll.h) */
     int8_t   rssi;
     char     name[32];
 };
@@ -77,6 +79,7 @@ void bt_hci_init_starten(void);
 int  bt_befehl_sync(uint16_t opcode, const void* par, uint8_t len, uint8_t* ret, uint8_t* ret_n, uint32_t timeout_ticks);
 void bt_tick(void);                                  /* Hauptschleife */
 int  bt_bereit(void);                                /* Adapter initialisiert */
+struct usb_geraet* bt_hci_usb_geraet(void);          /* USB-Geraet des Adapters, 0 = keiner (bt_sco.c) */
 const uint8_t* bt_adapter_adresse(void);
 
 /* Befehl einreihen (wird nacheinander gesendet, jeweils nach dem Abschluss des vorigen). */

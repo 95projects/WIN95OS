@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -9,10 +10,13 @@
  * Suchen, Koppeln/Verbinden, Trennen und Entfernen. Technische Angaben (Adapter, Adressen, Zustaende)
  * stehen hinter "Details >>". Gekoppelt wird nur, wenn man selbst auf "Koppeln" klickt.
  */
+#include "uhr.h"
+#include "uhr_einbau.h"
 #include "programme.h"
 #include "bt.h"
 #include "bt_hid.h"
 #include "bt_a2dp.h"
+#include "bt_hfp.h"
 #include "bt_pair.h"
 #include "bt_store.h"
 #include "wm.h"
@@ -27,7 +31,7 @@
 #define BU_MAX    32
 #define BU_ZEILE_B 80
 
-enum { ART_UNBEKANNT = 0, ART_MAUS, ART_TASTATUR, ART_HID, ART_AUDIO, ART_ANDERE };
+enum { ART_UNBEKANNT = 0, ART_MAUS, ART_TASTATUR, ART_HID, ART_AUDIO, ART_ANDERE, ART_UHR };
 
 struct bu_eintrag {
     uint8_t addr[6];
@@ -62,6 +66,7 @@ static int gleich(const uint8_t* a, const uint8_t* b) { return memcmp(a, b, 6) =
 /* ─── Geraeteart bestimmen ─── */
 static int art_aus_fund(const struct bt_fund* f) {
     if (f->le) {
+        if (f->uhr_dienst) return ART_UHR;
         if (f->erscheinung == 0x03C2) return ART_MAUS;
         if (f->erscheinung == 0x03C1) return ART_TASTATUR;
         if (f->hid_dienst) return ART_HID;
@@ -82,6 +87,7 @@ static const char* art_text(int a) {
     case ART_TASTATUR: return "Tastatur";
     case ART_HID: return "Eingabegeraet";
     case ART_AUDIO: return "Audio";
+    case ART_UHR: return "Uhr";
     case ART_ANDERE: return "anderes Geraet";
     default: return "Geraet";
     }
@@ -102,7 +108,7 @@ static void liste_bauen(void) {
         memset(e, 0, sizeof(*e));
         memcpy(e->addr, b->addr, 6); e->le = b->le; e->addr_typ = b->addr_typ; e->gekoppelt = 1;
         kopie(e->name, b->name[0] ? b->name : "(Name unbekannt)", sizeof(e->name));
-        e->art = b->art == BT_ART_AUDIO ? ART_AUDIO : b->art == BT_ART_HID ? ART_HID : ART_UNBEKANNT;
+        e->art = b->art == BT_ART_AUDIO ? ART_AUDIO : b->art == BT_ART_HID ? ART_HID : b->art == BT_ART_UHR ? ART_UHR : ART_UNBEKANNT;
     }
     for (int i = 0; i < bt_fund_anzahl() && bu_n < BU_MAX; i++) {
         const struct bt_fund* f = bt_fund_lesen(i);
@@ -116,7 +122,8 @@ static void liste_bauen(void) {
         } else if (f->name[0] && (e->name[0] == '(' )) kopie(e->name, f->name, sizeof(e->name));
         e->gefunden = 1; e->rssi = f->rssi; e->addr_typ = f->addr_typ;
         int a = art_aus_fund(f);
-        if (a != ART_UNBEKANNT && (e->art == ART_UNBEKANNT || e->art == ART_HID)) { if (!(e->art == ART_HID && a == ART_ANDERE)) e->art = (uint8_t)a; }
+        if (a == ART_UHR) e->art = ART_UHR;
+        else if (a != ART_UNBEKANNT && e->art != ART_UHR && (e->art == ART_UNBEKANNT || e->art == ART_HID)) { if (!(e->art == ART_HID && a == ART_ANDERE)) e->art = (uint8_t)a; }
     }
     /* Verbindungszustand */
     for (int i = 0; i < 8; i++) {
@@ -140,6 +147,18 @@ static void liste_bauen(void) {
             }
         }
     }
+    for (int i = 0; i < bu_n; i++) {                       /* Freisprechen */
+        struct bu_eintrag* e = &bu_e[i];
+        if (e->le || !bt_hfp_ist_adresse(e->addr)) continue;
+        if (bt_hfp_zustand() == HFP_VERBUNDEN) e->verbunden = 1; else e->verbindet = 1;
+        e->art = ART_AUDIO;
+    }
+    for (int i = 0; i < bu_n; i++) {                       /* Retro Watch: Zustand der Uhr-Verbindung */
+        struct bu_eintrag* e = &bu_e[i];
+        if (!e->le || !uhr_ist_adresse(e->addr)) continue;
+        if (uhr_zustand() == UHR_BEREIT) e->verbunden = 1; else e->verbindet = 1;
+        e->art = ART_UHR;
+    }
     for (int i = 0; i < bu_n; i++) {
         struct bu_eintrag* e = &bu_e[i];
         char* z = bu_zeilen[i]; z[0] = 0;
@@ -150,6 +169,7 @@ static void liste_bauen(void) {
         if (e->verbunden) app(z, "  [verbunden]", BU_ZEILE_B);
         else if (e->verbindet) app(z, "  [verbindet...]", BU_ZEILE_B);
         else if (e->gekoppelt) app(z, "  [gekoppelt]", BU_ZEILE_B);
+        { uint8_t a[6]; if (!e->le && bt_hfp_gemerkt(a, 0) && gleich(a, e->addr)) app(z, "  [fuer Anrufe]", BU_ZEILE_B); }
         if (!e->gefunden && !e->verbunden && !e->verbindet) app(z, "  (nicht in Reichweite gesehen)", BU_ZEILE_B);
         bu_zeiger[i] = z;
     }
@@ -185,11 +205,14 @@ static void aktion_verbinden(void) {
     int le = e->le, typ = e->addr_typ, art = e->art;
     char name[28]; kopie(name, e->name[0] == '(' ? "" : e->name, sizeof(name));
     if (art == ART_ANDERE || (art == ART_AUDIO && le)) {
-        melden("Dieser Geraetetyp wird nicht unterstuetzt (Maus, Tastatur, Audio-Ausgabe).");
+        melden("Dieser Geraetetyp wird nicht unterstuetzt (Maus, Tastatur, Audio-Ausgabe, Retro Watch).");
         return;
     }
     if (!e->gekoppelt) bt_pair_erlauben(addr, le);
-    if (art == ART_AUDIO) {
+    if (art == ART_UHR) {
+        bu_letzte_art = 3;
+        if (!uhr_verbinden(addr, typ, name)) { melden("Verbindung konnte nicht gestartet werden (eine andere Uhr ist aktiv?)."); return; }
+    } else if (art == ART_AUDIO) {
         bu_letzte_art = 2;
         if (!bt_a2dp_verbinden(addr, name)) { melden("Verbindung konnte nicht gestartet werden."); return; }
     } else {
@@ -203,7 +226,8 @@ static void aktion_trennen(void) {
     struct bu_eintrag* e = gewaehlt();
     if (!e) { melden("Zuerst ein Geraet in der Liste auswaehlen."); return; }
     if (!e->verbunden && !e->verbindet) { melden("Dieses Geraet ist nicht verbunden."); return; }
-    if (e->art == ART_AUDIO) bt_a2dp_trennen(); else bt_hid_trennen(e->addr, e->le);
+    if (bt_hfp_ist_adresse(e->addr) && !e->le) bt_hfp_trennen();
+    if (e->art == ART_UHR) uhr_trennen(); else if (e->art == ART_AUDIO) bt_a2dp_trennen(); else bt_hid_trennen(e->addr, e->le);
     melden("Getrennt.");
 }
 
@@ -212,9 +236,31 @@ static void aktion_entfernen(void) {
     if (!e) { melden("Zuerst ein Geraet in der Liste auswaehlen."); return; }
     if (!e->gekoppelt) { melden("Dieses Geraet ist nicht gekoppelt."); return; }
     uint8_t addr[6]; memcpy(addr, e->addr, 6); int le = e->le, art = e->art;
-    if (e->verbunden || e->verbindet) { if (art == ART_AUDIO) bt_a2dp_trennen(); else bt_hid_trennen(addr, le); }
+    if (art == ART_UHR) uhr_trennen();
+    else if (e->verbunden || e->verbindet) { if (art == ART_AUDIO) bt_a2dp_trennen(); else bt_hid_trennen(addr, le); }
+    if (!le && bt_hfp_ist_adresse(addr)) bt_hfp_trennen();
     bt_bond_loeschen(addr, le);
     melden("Kopplung entfernt.");
+}
+
+static void aktion_uhr_zeit(void) {
+    struct bu_eintrag* e = gewaehlt();
+    if (!e || e->art != ART_UHR) return;
+    if (uhr_zustand() != UHR_BEREIT) { melden("Die Uhr ist nicht verbunden."); return; }
+    melden(uhr_zeit_abgleichen() == 0 ? "Zeit wird an die Uhr gesendet. Die Antwort zeigt das Programm Uhr." : "Eine Anfrage an die Uhr laeuft noch.");
+}
+
+static void aktion_anrufton(void) {
+    struct bu_eintrag* e = gewaehlt();
+    if (!e || e->art != ART_AUDIO || e->le) return;
+    if (!bt_bereit()) { melden("Kein Bluetooth-Adapter bereit."); return; }
+    if (bt_hfp_ist_adresse(e->addr)) { bt_hfp_vergessen(); melden("Das Geraet wird nicht mehr fuer Anrufe benutzt."); return; }
+    uint8_t addr[6]; memcpy(addr, e->addr, 6);
+    char name[28]; kopie(name, e->name[0] == '(' ? "" : e->name, sizeof(name));
+    if (!e->gekoppelt) bt_pair_erlauben(addr, 0);
+    bu_letzte_art = 4;
+    if (!bt_hfp_verbinden(addr, name)) { melden("Verbindung konnte nicht gestartet werden."); return; }
+    bu_msg[0] = 0; wm_mark_dirty();
 }
 
 static void pin_fertig(const char* text) {
@@ -234,6 +280,8 @@ static const char* statuszeile(const struct bu_eintrag* sel) {
     if (sel && sel->verbindet) return sel->gekoppelt ? "Verbinde..." : "Koppeln und verbinden...";
     if (bt_pair_pin_offen(0)) return "Das Geraet verlangt eine PIN.";
     char nm[24]; uint8_t ad[6];
+    if (bu_letzte_art == 3 && uhr_zustand() == UHR_FEHLER) { static struct uhr_status us; us.groesse = (int32_t)sizeof us; if (uhr_status(&us) == 0 && us.fehler[0]) return us.fehler; }
+    if (bu_letzte_art == 4 && bt_hfp_zustand() == HFP_FEHLER) return bt_hfp_fehlertext();
     int ap = bt_a2dp_info(nm, ad);
     if (bu_letzte_art == 2 && ap == BTA_FEHLER) return bt_a2dp_fehlertext();
     if (bu_letzte_art == 1 && bt_hid_letzter_zustand() == BTH_FEHLER && bt_hid_fehlertext()[0]) return bt_hid_fehlertext();
@@ -252,9 +300,7 @@ static void bu_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
         wg_text(x, y, "Kein Bluetooth-Adapter bereit.", 1);
         wg_text(x, y + 18, "USB-Adapter; MediaTek und Intel brauchen Firmware (Treiber-Eintrag).", 1);
     } else {
-        z[0] = 0; app(z, "Adapter bereit  ", sizeof(z));
-        char a[18]; bt_adr_text(bt_adapter_adresse(), a); app(z, a, sizeof(z));
-        wg_text(x, y, z, 0);
+        wg_text(x, y, "Adapter bereit", 0);
         wg_text(x, y + 18, bt_suche_laeuft() ? "Suche laeuft..." : "Zum Suchen auf \"Suchen\" klicken.", 1);
     }
     wg_text(x, y + 40, "Geraete:", 0);
@@ -272,6 +318,12 @@ static void bu_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
 
     int32_t dy = ky + WG_KNOPF_H + 34;
     wg_knopf(x, dy, 110, WG_KNOPF_H, bu_details ? "<< Details" : "Details >>", 0, 1);
+    if (sel && sel->art == ART_UHR) {
+        wg_knopf(x + KNOPF_B + 6, dy, KNOPF_B, WG_KNOPF_H, "Zeit stellen", 0, sel->verbunden);
+        wg_knopf(x + 2 * (KNOPF_B + 6), dy, KNOPF_B, WG_KNOPF_H, "Uhr oeffnen", 0, 1);
+    }
+    if (sel && sel->art == ART_AUDIO && !sel->le)
+        wg_knopf(x + KNOPF_B + 6, dy, 2 * KNOPF_B + 6, WG_KNOPF_H, bt_hfp_ist_adresse(sel->addr) ? "Nicht mehr fuer Anrufe" : "Fuer Anrufe benutzen", 0, bt_bereit());
     if (bu_details) {
         int32_t ty = dy + WG_KNOPF_H + 8;
         z[0] = 0; app(z, "Adapter: ", sizeof(z));
@@ -343,6 +395,10 @@ static void bu_event_ext(int id, int type, int p1, int p2) {
     else if (wg_knopf_getroffen(2 * (KNOPF_B + 6), ky, KNOPF_B, WG_KNOPF_H, rx, ry)) aktion_trennen();
     else if (wg_knopf_getroffen(3 * (KNOPF_B + 6), ky, KNOPF_B, WG_KNOPF_H, rx, ry)) aktion_entfernen();
     else if (wg_knopf_getroffen(0, ky + WG_KNOPF_H + 34, 110, WG_KNOPF_H, rx, ry)) { bu_details = !bu_details; bu_fenster_neu(); }
+    else if (bu_liste.ausgewaehlt >= 0 && bu_liste.ausgewaehlt < bu_n && bu_e[bu_liste.ausgewaehlt].art == ART_AUDIO && !bu_e[bu_liste.ausgewaehlt].le &&
+             wg_knopf_getroffen(KNOPF_B + 6, ky + WG_KNOPF_H + 34, 2 * KNOPF_B + 6, WG_KNOPF_H, rx, ry)) aktion_anrufton();
+    else if (wg_knopf_getroffen(KNOPF_B + 6, ky + WG_KNOPF_H + 34, KNOPF_B, WG_KNOPF_H, rx, ry)) aktion_uhr_zeit();
+    else if (wg_knopf_getroffen(2 * (KNOPF_B + 6), ky + WG_KNOPF_H + 34, KNOPF_B, WG_KNOPF_H, rx, ry)) { struct bu_eintrag* e = gewaehlt(); if (e && e->art == ART_UHR) programm_uhr_open(); }
     wm_mark_dirty();
 }
 
@@ -357,7 +413,7 @@ void bt_ui_tick(void) {
     if (bu_win < 0) return;
     uint32_t v = (uint32_t)bt_fund_anzahl() * 3u + (uint32_t)bt_suche_laeuft() * 7u + (uint32_t)bt_bond_anzahl() * 31u
                + (uint32_t)bt_hid_letzter_zustand() * 101u + (uint32_t)bt_a2dp_zustand() * 211u + (uint32_t)bt_pair_status() * 401u
-               + (uint32_t)bt_hid_anzahl() * 809u + (uint32_t)bt_bereit() * 1601u;
+               + (uint32_t)uhr_zustand() * 4099u + (uint32_t)bt_hfp_zustand() * 8209u + (uint32_t)bt_hid_anzahl() * 809u + (uint32_t)bt_bereit() * 1601u;
     for (int i = 0; i < 3; i++) { char nm[24]; uint8_t ad[6]; int le; int ph = bt_hid_info(i, nm, ad, &le); v = v * 31u + (uint32_t)ph; }
     if (v != bu_version_alt) { bu_version_alt = v; wm_mark_dirty(); }
     uint8_t pa[6];

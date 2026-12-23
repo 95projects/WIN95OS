@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -106,6 +107,30 @@ static inline uint64_t syscall3(uint64_t num, uint64_t a1, uint64_t a2, uint64_t
 #define SYS_NETZ_SCHLIESSEN 177
 #define SYS_NETZ_AUFLOESEN 178
 #define SYS_TON_AUS_OEFFNEN 179
+#define SYS_TON_KANAL_OEFFNEN    227   /* Nummern wie kernel/syscall_gui.h */
+#define SYS_TON_KANAL_SCHREIBEN  228
+#define SYS_TON_KANAL_FREI       229
+#define SYS_TON_KANAL_LAUT       230
+#define SYS_TON_KANAL_SCHLIESSEN 231
+#define SYS_TON_KANAL_LAEUFT     232
+#define SYS_TON_DATEI            233
+#define SYS_TON_PUFFER           234
+#define SYS_TON_KANAL_PAUSE      235
+#define SYS_TON_FEHLERTEXT       236
+#define SYS_UHR_STATUS     246
+#define SYS_UHR_AKTION     247
+#define SYS_UHR_SENDEN     248
+#define SYS_UHR_DETAILS    249
+#define SYS_ANRUFTON       250
+#define SYS_MOBIL_STATUS   237
+#define SYS_MOBIL_PIN      238
+#define SYS_MOBIL_SMS_SEND 239
+#define SYS_MOBIL_SMS_ERG  240
+#define SYS_MOBIL_SMS_HOL  241
+#define SYS_MOBIL_SMS_LOE  242
+#define SYS_MOBIL_ANRUF    243
+#define SYS_MOBIL_EINST    244
+#define SYS_MOBIL_PROFIL   245
 #define SYS_TON_AUS_SCHREIBEN 180
 #define SYS_TON_AUS_SCHLIESSEN 181
 #define SYS_TON_AUS_INFO 182
@@ -750,9 +775,39 @@ int ton_aus_oeffnen(int rate, int kanaele) { return (int)(int64_t)syscall2(SYS_T
 int ton_aus_schreiben(const void* buf, int bytes) { return (int)(int64_t)syscall2(SYS_TON_AUS_SCHREIBEN, (uint64_t)buf, (uint64_t)bytes); }
 int ton_aus_latenz_ms(void) { return (int)(int64_t)syscall(SYS_TON_AUS_LATENZ, 0, 0, 0, 0, 0); }
 void ton_aus_schliessen(void) { syscall(SYS_TON_AUS_SCHLIESSEN, 0, 0, 0, 0, 0); }
+int ton_kanal_oeffnen(int rate, int kanaele) { return (int)(int64_t)syscall2(SYS_TON_KANAL_OEFFNEN, (uint64_t)rate, (uint64_t)kanaele); }
+int ton_kanal_schreiben(int h, const void* buf, int bytes) { return (int)(int64_t)syscall(SYS_TON_KANAL_SCHREIBEN, (uint64_t)(int64_t)h, (uint64_t)buf, (uint64_t)(int64_t)bytes, 0, 0); }
+int ton_kanal_frei(int h) { return (int)(int64_t)syscall(SYS_TON_KANAL_FREI, (uint64_t)(int64_t)h, 0, 0, 0, 0); }
+int ton_datei_abspielen(const char* pfad, int lautstaerke, int flags) { return (int)(int64_t)syscall(SYS_TON_DATEI, (uint64_t)pfad, (uint64_t)(int64_t)lautstaerke, (uint64_t)(int64_t)flags, 0, 0); }
+int ton_puffer_abspielen(const void* pcm, int bytes, int rate, int kanaele, int lautstaerke, int flags) {
+    if (bytes <= 0 || rate <= 0 || rate > 0xFFFFFF) return TON_E_KEINE_HW;
+    return (int)(int64_t)syscall(SYS_TON_PUFFER, (uint64_t)pcm, (uint64_t)bytes, (uint64_t)rate | ((uint64_t)(kanaele & 0xFF) << 24), (uint64_t)(int64_t)lautstaerke, (uint64_t)(int64_t)flags);
+}
+int ton_kanal_lautstaerke(int h, int lautstaerke) { return (int)(int64_t)syscall2(SYS_TON_KANAL_LAUT, (uint64_t)(int64_t)h, (uint64_t)(int64_t)lautstaerke); }
+int ton_kanal_pause(int h, int an) { return (int)(int64_t)syscall2(SYS_TON_KANAL_PAUSE, (uint64_t)(int64_t)h, (uint64_t)(int64_t)an); }
+int ton_kanal_laeuft(int h) { return (int)(int64_t)syscall(SYS_TON_KANAL_LAEUFT, (uint64_t)(int64_t)h, 0, 0, 0, 0); }
+int ton_kanal_schliessen(int h, int sofort) { return (int)(int64_t)syscall2(SYS_TON_KANAL_SCHLIESSEN, (uint64_t)(int64_t)h, (uint64_t)(int64_t)sofort); }
+int ton_fehlertext(char* buf, int max) { if (max <= 0) return 0; buf[0] = 0; return (int)(int64_t)syscall2(SYS_TON_FEHLERTEXT, (uint64_t)buf, (uint64_t)(int64_t)max); }
 
 /* Kontoname Nr. index (0, 1, ...); Rueckgabe: Kontoart (0 Administrator, 1 Benutzer, 2 Gast) oder -1, wenn es keins mit dem Index gibt */
 int konto_name(int index, char* name, int max) { return (int)(int64_t)syscall(SYS_KONTEN, (uint64_t)(int64_t)index, (uint64_t)name, (uint64_t)(int64_t)max, 0, 0); }
+
+/* ── Mobilfunk (Modem, siehe kernel/mobilfunk.h) ── */
+int uhr_status(struct uhr_status* s) { return (int)(int64_t)syscall2(SYS_UHR_STATUS, (uint64_t)s, (uint64_t)sizeof(struct uhr_status)); }
+int anrufton_status(struct anrufton_status* s) { return (int)(int64_t)syscall2(SYS_ANRUFTON, (uint64_t)s, (uint64_t)sizeof(struct anrufton_status)); }
+int uhr_aktion(int art) { return (int)(int64_t)syscall2(SYS_UHR_AKTION, (uint64_t)art, 0); }
+int uhr_meldung(const char* text, int wichtig) { return (int)(int64_t)syscall3(SYS_UHR_SENDEN, 1, (uint64_t)text, (uint64_t)(wichtig ? 1 : 0)); }
+int uhr_wecker_setzen(const struct uhr_wecker_st* w, int n) { return (int)(int64_t)syscall3(SYS_UHR_SENDEN, 2, (uint64_t)w, (uint64_t)n); }
+int uhr_details(int zeile, char* buf, int max) { return (int)(int64_t)syscall3(SYS_UHR_DETAILS, (uint64_t)zeile, (uint64_t)buf, (uint64_t)max); }
+int mobil_status(struct mobil_status* s) { return (int)(int64_t)syscall2(SYS_MOBIL_STATUS, (uint64_t)s, (uint64_t)sizeof(struct mobil_status)); }
+int mobil_pin(const char* pin, int speichern) { return (int)(int64_t)syscall2(SYS_MOBIL_PIN, (uint64_t)pin, (uint64_t)(int64_t)speichern); }
+int mobil_sms_senden(const char* pdu_hex, int tpdu_laenge) { return (int)(int64_t)syscall2(SYS_MOBIL_SMS_SEND, (uint64_t)pdu_hex, (uint64_t)(int64_t)tpdu_laenge); }
+int mobil_sms_ergebnis(int kennung, int* code) { return (int)(int64_t)syscall2(SYS_MOBIL_SMS_ERG, (uint64_t)(int64_t)kennung, (uint64_t)code); }
+int mobil_sms_holen(char* pdu_hex, int max, int* index) { return (int)(int64_t)syscall(SYS_MOBIL_SMS_HOL, (uint64_t)pdu_hex, (uint64_t)(int64_t)max, (uint64_t)index, 0, 0); }
+int mobil_sms_loeschen(int index) { return (int)(int64_t)syscall2(SYS_MOBIL_SMS_LOE, (uint64_t)(int64_t)index, 0); }
+int mobil_anruf(int aktion, const char* nummer) { return (int)(int64_t)syscall2(SYS_MOBIL_ANRUF, (uint64_t)(int64_t)aktion, (uint64_t)nummer); }
+int mobil_profil(char* buf, int max) { return (int)(int64_t)syscall(SYS_MOBIL_PROFIL, (uint64_t)buf, (uint64_t)(int64_t)max, 0, 0, 0); }
+int mobil_einstellen(int art, const char* text, int zahl) { return (int)(int64_t)syscall(SYS_MOBIL_EINST, (uint64_t)(int64_t)art, (uint64_t)text, (uint64_t)(int64_t)zahl, 0, 0); }
 
 /* ── Registrierung ── */
 struct reg_aufruf_u {

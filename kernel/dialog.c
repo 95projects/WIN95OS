@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -366,6 +367,11 @@ static void dialog_event(int id, int type, int p1, int p2) {
                            (jetzt - dialog_letzter_klick_tick) < 80);
 
         if (dialog_eintraege[getroffen].ist_ordner) {
+            /* Ordner waehlen: ein Klick uebernimmt den Ordner ins Namensfeld ("Oeffnen" waehlt ihn dann),
+             * ein Doppelklick wechselt hinein (das Feld wird wieder leer = der dann angezeigte Ordner). */
+            if (dialog_modus == DIALOG_ORDNER)
+                wg_textfeld_init(&dialog_dateiname_feld,
+                                 (doppelklick || strcmp(dialog_eintraege[getroffen].name, "..") == 0) ? "" : dialog_eintraege[getroffen].name);
             if (doppelklick) {
                 if (strcmp(dialog_eintraege[getroffen].name, "..") == 0) {
                     dialog_ordner_hoch();

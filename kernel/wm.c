@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -6,6 +7,7 @@
 #include "haenger.h"
 #include "wlan80211.h"
 #include "wm.h"
+#include "mobilfunk.h"
 #include "symbole.h"
 #include "monitore.h"
 #include "schnellstart.h"
@@ -30,6 +32,9 @@
 #include "systemklaenge.h"
 #include "bt.h"
 #include "programme.h"
+#include "telefon_einbau.h"
+#include "uhr_einbau.h"
+#include "elf.h"
 #include "osk.h"
 /* Zusammensetzen ohne Inhaltsaenderung (Fenster verschoben, Menue auf/zu, Stapelfolge) - die Fensterpuffer bleiben
  * gueltig. wm_mark_dirty()/wm_mark_dirty_rect() von aussen heisst dagegen: ein Inhalt hat sich geaendert. */
@@ -277,6 +282,13 @@ void wm_destroy_window(int id) {
             }
         }
     }
+}
+
+/* Id des ersten sichtbaren Fensters einer Task, -1 = keins (z.B. Telefon: schon offen? dann nach vorn) */
+int wm_fenster_der_task(int task_id) {
+    for (int i = 0; i < WM_MAX_WINDOWS; i++)
+        if ((windows[i].flags & WF_VISIBLE) && windows[i].task_id == task_id) return i;
+    return -1;
 }
 
 void wm_destroy_windows_for_task(int task_id) {
@@ -1298,7 +1310,7 @@ static int tl_rect(int art, uint32_t* x, uint32_t* y, uint32_t* w, uint32_t* h) 
         if (!(windows[i].flags & WF_VISIBLE) || fenster_monitor(i) != 0) continue;
         if (i == art) { *x = btn_x; *y = ty + 2; *w = 120; *h = TASKBAR_H - 4; return 1; }
         btn_x += 120 + 2;
-        if (btn_x + 120 > sw - 156 - (osk_symbol_anzeigen() ? 22u : 0u) - (vnc_server_verbunden() ? 22u : 0u)) break;
+        if (btn_x + 120 > sw - 156 - (osk_symbol_anzeigen() ? 22u : 0u) - (vnc_server_verbunden() ? 22u : 0u) - (mobilfunk_symbol_da() ? 22u : 0u)) break;
     }
     return 0;
 }
@@ -1406,7 +1418,7 @@ void wm_draw_taskbar(void) {
                   COL_BLACK, COL_WINDOW_BG, 1);
 
         btn_x += btn_w + 2;
-        if (btn_x + btn_w > w - 156 - (osk_symbol_anzeigen() ? 22u : 0u) - (vnc_server_verbunden() ? 22u : 0u)) break;  /* Platz für System Tray lassen (Akku/Netzwerk/Lautstaerke-Symbole + Uhr, siehe unten) */
+        if (btn_x + btn_w > w - 156 - (osk_symbol_anzeigen() ? 22u : 0u) - (vnc_server_verbunden() ? 22u : 0u) - (mobilfunk_symbol_da() ? 22u : 0u)) break;  /* Platz für System Tray lassen (Akku/Netzwerk/Lautstaerke-Symbole + Uhr, siehe unten) */
     }
 
     /* ─── System Tray (Akku-Symbol + Netzwerk-Symbol + Uhr) ───
@@ -1418,7 +1430,8 @@ void wm_draw_taskbar(void) {
      * vermieden wird — ein fester Tray ist einfacher und reicht aus). */
     /* Platz fuer Akku, Netzwerk, Lautstaerke, Bluetooth, WLAN und Uhr (166 px, ab tray_x_fest); das Tastatursymbol der
      * Bildschirmtastatur kommt links dazu, die anderen Symbole bleiben dadurch an ihrer Stelle. */
-    uint32_t tray_w = 166 + (osk_symbol_anzeigen() ? 22u : 0u) + (vnc_server_verbunden() ? 22u : 0u);
+    uint32_t mob_w = mobilfunk_symbol_da() ? 22u : 0u;   /* Mobilfunk-Symbol ganz links, nur mit Modem */
+    uint32_t tray_w = 166 + (osk_symbol_anzeigen() ? 22u : 0u) + (vnc_server_verbunden() ? 22u : 0u) + mob_w;
     uint32_t tray_x = w - tray_w - 2;
     uint32_t tray_y = ty + 2;
     uint32_t tray_h = TASKBAR_H - 4;
@@ -1426,8 +1439,9 @@ void wm_draw_taskbar(void) {
     fb_fill_rect(tray_x, tray_y, tray_w, tray_h, COL_WINDOW_BG);
     draw_sunken(tray_x, tray_y, tray_w, tray_h);
 
-    if (osk_symbol_anzeigen()) wm_draw_tastatur_symbol(tray_x + 4, tray_y + (tray_h - 14) / 2);
-    if (vnc_server_verbunden()) wm_draw_freigabe_symbol(tray_x + 4 + (osk_symbol_anzeigen() ? 22u : 0u), tray_y + (tray_h - 14) / 2);
+    if (mob_w) mobilfunk_symbol_zeichnen(tray_x + 4, tray_y + (tray_h - 14) / 2);
+    if (osk_symbol_anzeigen()) wm_draw_tastatur_symbol(tray_x + 4 + mob_w, tray_y + (tray_h - 14) / 2);
+    if (vnc_server_verbunden()) wm_draw_freigabe_symbol(tray_x + 4 + mob_w + (osk_symbol_anzeigen() ? 22u : 0u), tray_y + (tray_h - 14) / 2);
     tray_x += tray_w - 166;   /* ab hier die festen Offsets der uebrigen Symbole */
     wm_draw_akku_symbol(tray_x + 6, tray_y + (tray_h - 14) / 2);
     wm_draw_netzwerk_symbol(tray_x + 28, tray_y + (tray_h - 14) / 2);
@@ -1472,9 +1486,10 @@ enum {
     SM_PROG_TASKMGR, SM_PROG_GERAETE, SM_PROG_PAINT, SM_PROG_SYSPRUEF,
     SM_PROG_UPDATE, SM_PROG_SICHERUNG, SM_PROG_RESMON, SM_PROG_SCANDISK,
     SM_PROG_DEFRAG, SM_PROG_BROWSER, SM_PROG_ADRESSBUCH, SM_PROG_KALENDER,
-    SM_PROG_WORDPAD, SM_PROG_MEDIENWIEDERGABE, SM_PROG_VIDEOPLAYER
+    SM_PROG_WORDPAD, SM_PROG_MEDIENWIEDERGABE, SM_PROG_VIDEOPLAYER, SM_PROG_ZEICHENTABELLE, SM_PROG_TERMINAL, SM_PROG_TELEFON, SM_PROG_UHR
 };
 
+extern void programm_hinweis_open(const char*, const char*, const char*, const char*);
 static void startmenu_programm_starten(int prog) {
     extern void programm_shell_open(void);
     extern void programm_notepad_open(void);
@@ -1495,11 +1510,12 @@ static void startmenu_programm_starten(int prog) {
     extern void programm_wordpad_open(void);
     extern void programm_medienwiedergabe_open(void);
     extern void programm_videoplayer_open(void);
+    extern void programm_terminal_open(void);
 
     {   /* Programmliste (Richtlinie): eingebaute Programme ueber den Anzeigenamen pruefen */
         static const char* const nm[] = { "Eingabeaufforderung", "Editor", "Rechner", "Explorer", "Task-Manager", "Geraete-Manager", "Paint",
             "Systempruefung", "Update", "Sicherung", "Ressourcenmonitor", "ScanDisk", "Defragmentierung", "Browser", "Adressbuch", "Kalender",
-            "WordPad", "Medienwiedergabe", "Videoplayer" };
+            "WordPad", "Medienwiedergabe", "Videoplayer", "Zeichentabelle", "Terminal", "Telefon", "Uhr" };
         if (prog >= 0 && prog < (int)(sizeof nm / sizeof nm[0]) && !richtlinie_programm_erlaubt(nm[prog])) return;
     }
     switch (prog) {
@@ -1522,6 +1538,18 @@ static void startmenu_programm_starten(int prog) {
         case SM_PROG_WORDPAD:  programm_wordpad_open();       break;
         case SM_PROG_MEDIENWIEDERGABE: programm_medienwiedergabe_open(); break;
         case SM_PROG_VIDEOPLAYER: programm_videoplayer_open(); break;
+        case SM_PROG_ZEICHENTABELLE: {   /* Dez 2026: Programm ZEICHEN.ELF (userprog/zeichen.c) */
+            extern int programm_run_elf(const char* path);
+            programm_run_elf("\\Programme\\ZEICHEN.ELF");
+            break;
+        }
+        case SM_PROG_TERMINAL: programm_terminal_open(); break;   /* Dez 2026: serielles Terminal (terminal.c) */
+        case SM_PROG_UHR: programm_uhr_open(); break;
+        case SM_PROG_TELEFON: {   /* Dez 2026: Telefon, fest in KERNEL.BIN einkompiliert (telefon_einbau.c) */
+            int r = telefon_starten();
+            if (r < 0) programm_hinweis_open("Telefon", "Das Programm liess sich nicht starten.", elf_fehlertext(r), "");
+            break;
+        }
         default: break;
     }
 }
@@ -1555,6 +1583,10 @@ int wm_eingebaut_starten(const char* name) {
         { "WordPad", SM_PROG_WORDPAD }, { "write", SM_PROG_WORDPAD }, { "write.exe", SM_PROG_WORDPAD },
         { "Medienwiedergabe", SM_PROG_MEDIENWIEDERGABE }, { "wmplayer", SM_PROG_MEDIENWIEDERGABE }, { "wmplayer.exe", SM_PROG_MEDIENWIEDERGABE },
         { "Videoplayer", SM_PROG_VIDEOPLAYER },
+        { "Zeichentabelle", SM_PROG_ZEICHENTABELLE }, { "charmap", SM_PROG_ZEICHENTABELLE }, { "charmap.exe", SM_PROG_ZEICHENTABELLE },
+        { "Terminal", SM_PROG_TERMINAL }, { "hypertrm", SM_PROG_TERMINAL }, { "hypertrm.exe", SM_PROG_TERMINAL },
+        { "Telefon", SM_PROG_TELEFON }, { "Phone", SM_PROG_TELEFON }, { "telefon.exe", SM_PROG_TELEFON },
+        { "Uhr", SM_PROG_UHR },
     };
     if (!name || !name[0]) return 0;
     for (unsigned i = 0; i < sizeof t / sizeof t[0]; i++)
@@ -1568,7 +1600,7 @@ struct startmenu_item {
     int ziel;
 };
 
-#define ZUBEHOER_ANZAHL 8
+#define ZUBEHOER_ANZAHL 11
 static const struct startmenu_item zubehoer_items[ZUBEHOER_ANZAHL] = {
     { "Editor",     0, SM_PROG_EDITOR },
     { "Rechner",    0, SM_PROG_RECHNER },
@@ -1578,6 +1610,9 @@ static const struct startmenu_item zubehoer_items[ZUBEHOER_ANZAHL] = {
     { "WordPad",    0, SM_PROG_WORDPAD },
     { "Medienwiedergabe", 0, SM_PROG_MEDIENWIEDERGABE },
     { "Videoplayer", 0, SM_PROG_VIDEOPLAYER },
+    { "Zeichentabelle", 0, SM_PROG_ZEICHENTABELLE },
+    { "Telefon",    0, SM_PROG_TELEFON },
+    { "Uhr",        0, SM_PROG_UHR },
 };
 
 #define SYSTEMPROGRAMME_ANZAHL 7
@@ -1629,13 +1664,14 @@ static void kat_start(int k, int i) {
     if (k < 2) startmenu_programm_starten(startmenu_kategorien[k].items[i].ziel);
 }
 
-#define STARTSUB_ANZAHL 8
+#define STARTSUB_ANZAHL 9
 static const struct startmenu_item startsub_namen[STARTSUB_ANZAHL] = {
     { "Zubehoer",             1, 0 },   /* 0 = Index in startmenu_kategorien -> zubehoer_items */
     { "Systemprogramme",      1, 1 },   /* 1 = Index in startmenu_kategorien -> systemprogramme_items */
     { "Installierte Programme", 1, 2 },
     { "Portable Programme",   1, 3 },
     { "Eingabeaufforderung",  0, SM_PROG_CMD },
+    { "Terminal",             0, SM_PROG_TERMINAL },   /* Dez 2026: serielles Terminal, wie die Eingabeaufforderung fest eingebaut */
     { "Explorer",             0, SM_PROG_EXPLORER },
     { "Task-Manager",         0, SM_PROG_TASKMGR },
     { "Browser",              0, SM_PROG_BROWSER },
@@ -1644,7 +1680,7 @@ static const struct startmenu_item startsub_namen[STARTSUB_ANZAHL] = {
 /* Vereinfachtes Startmenue (Richtlinie EinfacherDesktop): nur Zubehoer, Explorer und Browser */
 static int startsub_n(void) { return richtlinie_einfacher_desktop() ? 3 : STARTSUB_ANZAHL; }
 static const struct startmenu_item* startsub_eintrag(int i) {
-    static const int einfach[3] = { 0, 5, 7 };
+    static const int einfach[3] = { 0, 6, 8 };
     return &startsub_namen[richtlinie_einfacher_desktop() ? einfach[i] : i];
 }
 
@@ -2858,6 +2894,17 @@ void wm_handle_mouse(int32_t mx, int32_t my, uint8_t buttons, uint8_t prev_butto
             }
         }
 
+        /* Klick auf das Mobilfunk-Symbol (ganz links im Tray, nur mit Modem): oeffnet Systemsteuerung > Mobilfunk. */
+        if (mobilfunk_symbol_da()) {
+            uint32_t tw = fb_get_width();
+            uint32_t mtray_x = tw - 166 - 2 - 22 - (osk_symbol_anzeigen() ? 22u : 0u) - (vnc_server_verbunden() ? 22u : 0u);
+            if (mx >= (int32_t)(mtray_x + 2) && mx < (int32_t)(mtray_x + 24) &&
+                my >= (int32_t)ty && my < (int32_t)(ty + TASKBAR_H)) {
+                programm_mobilfunk_open();
+                return;
+            }
+        }
+
         /* Klick auf das Bluetooth-Symbol im Tray (tray_w=144, Symbol bei tray_x+72). */
         if (bt_bereit()) {
             uint32_t tw = fb_get_width();
@@ -3303,7 +3350,8 @@ void wm_update(void) {
  * ueberhaupt nichts — weder auf dem Desktop noch in Fenstern.
  * ═══════════════════════════════════════════ */
 
-#define KONTEXT_BREITE 150
+#define KONTEXT_BREITE_MIN 150
+static int32_t kontext_breite = KONTEXT_BREITE_MIN;   /* waechst mit dem laengsten (uebersetzten) Eintrag */
 
 static struct wm_kontext_item kontext_items[WM_KONTEXT_MAX];
 static int kontext_anzahl = 0;
@@ -3458,9 +3506,16 @@ void wm_kontext_open(int32_t x, int32_t y,
     /* Am Bildschirmrand nach innen ruecken, damit nichts
      * abgeschnitten wird. */
     uint32_t h = kontext_hoehe();
+    kontext_breite = KONTEXT_BREITE_MIN;
+    for (int i = 0; i < anzahl; i++) {
+        if (!items[i].label) continue;
+        int32_t z = 0;
+        for (const char* c = tr(items[i].label); *c; c++) if (((unsigned char)*c & 0xC0) != 0x80) z++;
+        if (z * 8 + 20 > kontext_breite) kontext_breite = z * 8 + 20;
+    }
     {
         int32_t bl, bo, br, bu; bildschirm_grenzen(x, y, &bl, &bo, &br, &bu);
-        if (x + KONTEXT_BREITE > br) x = br - KONTEXT_BREITE - 2;
+        if (x + kontext_breite > br) x = br - kontext_breite - 2;
         if (y + (int32_t)h > bu)     y = bu - (int32_t)h - 2;
         if (x < bl) x = bl;
         if (y < bo) y = bo;
@@ -3479,8 +3534,8 @@ static void draw_kontext(void) {
 
     uint32_t h = kontext_hoehe();
 
-    fb_fill_rect(kontext_x, kontext_y, KONTEXT_BREITE, h, COLOR_LIGHT_GREY);
-    draw_raised(kontext_x, kontext_y, KONTEXT_BREITE, h);
+    fb_fill_rect(kontext_x, kontext_y, kontext_breite, h, COLOR_LIGHT_GREY);
+    draw_raised(kontext_x, kontext_y, kontext_breite, h);
 
     int32_t y = kontext_y + 2;
     for (int i = 0; i < kontext_anzahl; i++) {
@@ -3491,16 +3546,16 @@ static void draw_kontext(void) {
 
         if (trenner) {
             fb_draw_hline(kontext_x + 4, y + MENU_SEP_H / 2,
-                          KONTEXT_BREITE - 8, COLOR_DARK_GREY);
+                          kontext_breite - 8, COLOR_DARK_GREY);
             fb_draw_hline(kontext_x + 4, y + MENU_SEP_H / 2 + 1,
-                          KONTEXT_BREITE - 8, COLOR_WHITE);
+                          kontext_breite - 8, COLOR_WHITE);
             y += MENU_SEP_H;
             continue;
         }
 
-        int heiss = menue_zeile_heiss(1, i, it->enabled, kontext_x, y, KONTEXT_BREITE, MENU_ITEM_H);
+        int heiss = menue_zeile_heiss(1, i, it->enabled, kontext_x, y, kontext_breite, MENU_ITEM_H);
         uint32_t f = !it->enabled ? COLOR_DARK_GREY : heiss ? COLOR_WHITE : COLOR_BLACK;
-        menue_zeile_zeichnen(kontext_x, y, KONTEXT_BREITE, MENU_ITEM_H, heiss);
+        menue_zeile_zeichnen(kontext_x, y, kontext_breite, MENU_ITEM_H, heiss);
         draw_text(kontext_x + 10, y + 4, it->label, f,
                   heiss ? COLOR_NAVY : COLOR_LIGHT_GREY, 0);
         y += MENU_ITEM_H;
@@ -3514,7 +3569,7 @@ static int kontext_klick(int32_t mx, int32_t my) {
     uint32_t h = kontext_hoehe();
 
     if (blitz.art) return 1;
-    if (mx < kontext_x || mx >= kontext_x + (int32_t)KONTEXT_BREITE ||
+    if (mx < kontext_x || mx >= kontext_x + (int32_t)kontext_breite ||
         my < kontext_y || my >= kontext_y + (int32_t)h) {
         /* Daneben — schliessen und den Klick verbrauchen, damit
          * man nicht versehentlich etwas dahinter ausloest. */

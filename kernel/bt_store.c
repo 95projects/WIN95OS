@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -8,6 +9,7 @@
 
 static struct bt_bond bonds[BT_BOND_MAX];
 static int geladen;
+static int anruf_da; static uint8_t anruf_addr[6]; static char anruf_name[24];
 
 static const char HX[] = "0123456789ABCDEF";
 static void hex_aus(const uint8_t* d, int n, char* o) { for (int i = 0; i < n; i++) { o[2 * i] = HX[d[i] >> 4]; o[2 * i + 1] = HX[d[i] & 15]; } o[2 * n] = 0; }
@@ -38,6 +40,12 @@ void bt_store_sichern(void) {
         w[p] = 0;
         config_setzen(&cfg, sch, w);
     }
+    if (anruf_da) {
+        char w[40]; hex_aus(anruf_addr, 6, w); int p = 12; w[p++] = ';';
+        for (int j = 0; anruf_name[j] && j < 23; j++) w[p++] = (anruf_name[j] == ';' || anruf_name[j] == '=') ? ' ' : anruf_name[j];
+        w[p] = 0;
+        config_setzen(&cfg, "ANRUF", w);
+    }
     config_speichern(BT_BOND_PFAD, &cfg);   /* Fehler (schreibgeschuetzt) werden bewusst nicht gemeldet */
     config_datei_verlegen(BT_BOND_PFAD, BT_BOND_PFAD_ALT);   /* alte Datei nach dem Speichern entfernen */
 }
@@ -52,6 +60,12 @@ void bt_store_laden(void) {
     int n = 0;
     for (int i = 0; i < cfg.anzahl && n < BT_BOND_MAX; i++) {
         const char* w = cfg.eintraege[i].wert;
+        if (!strcmp(cfg.eintraege[i].schluessel, "ANRUF") && strlen(w) >= 13) {
+            hex_ein(w, anruf_addr, 6); anruf_da = 1;
+            int j = 0; while (w[13 + j] && j < 23) { anruf_name[j] = w[13 + j]; j++; }
+            anruf_name[j] = 0;
+            continue;
+        }
         if (cfg.eintraege[i].schluessel[0] != 'B' || strlen(w) < 12 + 1 + 6 + 32) continue;
         struct bt_bond* b = &bonds[n];
         memset(b, 0, sizeof(*b));
@@ -92,7 +106,10 @@ struct bt_bond* bt_bond_anlegen(const uint8_t* addr, int le) {
 
 void bt_bond_loeschen(const uint8_t* addr, int le) {
     struct bt_bond* b = bt_bond_finden(addr, le);
-    if (b) { memset(b, 0, sizeof(*b)); bt_store_sichern(); }
+    if (b) {
+        if (!le && anruf_da && !memcmp(addr, anruf_addr, 6)) anruf_da = 0;
+        memset(b, 0, sizeof(*b)); bt_store_sichern();
+    }
 }
 
 struct bt_bond* bt_bond_nr(int i) {
@@ -103,3 +120,21 @@ struct bt_bond* bt_bond_nr(int i) {
 }
 
 int bt_bond_anzahl(void) { bt_store_laden(); int n = 0; for (int k = 0; k < BT_BOND_MAX; k++) if (bonds[k].belegt) n++; return n; }
+
+void bt_store_anruf_setzen(const uint8_t* addr, const char* name) {
+    bt_store_laden();
+    anruf_da = addr != 0;
+    if (addr) {
+        memcpy(anruf_addr, addr, 6);
+        int j = 0; while (name && name[j] && j < 23) { anruf_name[j] = name[j]; j++; }
+        anruf_name[j] = 0;
+    }
+    bt_store_sichern();
+}
+int bt_store_anruf(uint8_t* addr, char* name24) {
+    bt_store_laden();
+    if (!anruf_da) return 0;
+    if (addr) memcpy(addr, anruf_addr, 6);
+    if (name24) memcpy(name24, anruf_name, 24);
+    return 1;
+}

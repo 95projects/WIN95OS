@@ -1,8 +1,11 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 #include "usb_net.h"
+#include "usb_ax.h"
+#include "usb_rtl8152.h"
 #include "netdev.h"
 #include "treiber.h"
 #include "dma.h"
@@ -16,7 +19,7 @@
 
 /* Protokolle (eigene Umsetzung nach den oeffentlichen Spezifikationen: USB-CDC ECM 1.2, USB-CDC NCM 1.0 (NTB16),
  * Microsoft RNDIS ueber USB; kein Fremdcode uebernommen). */
-enum { NP_ECM = 1, NP_NCM, NP_RNDIS };
+enum { NP_ECM = 1, NP_NCM, NP_RNDIS, NP_AX, NP_RTL };
 
 struct usb_nic {
     int used;
@@ -28,9 +31,15 @@ struct usb_nic {
     uint8_t lowspeed;
     uint16_t ncm_seq;
     uint16_t ncm_div, ncm_rem, ncm_ali;   /* NCM: Ausrichtung der Sende-Datagramme/NDP */
+    uint8_t ax_phy;                       /* AX88772: PHY-Adresse (MII) */
+    uint8_t ax_chip;
+    uint16_t ax_medium;                   /* zuletzt geschriebener Mediumwert (0 = keine Verbindung) */
+    uint64_t ax_naechste;                 /* naechste Verbindungspruefung (timer_get_ticks) */
     int armed;
     uint8_t* rx;
     uint8_t* tx;
+    uint8_t* rx_rtl;                      /* RTL8152: eigener, groesserer Empfangspuffer (bleibt je Platz bestehen) */
+    uint8_t* rx_std;
     struct netdev* dev;
     char tname[8];
 };
@@ -219,16 +228,171 @@ static int ausrichten(int v, int teiler, int rest) {
     return v + ((rest - m) % teiler + teiler) % teiler;
 }
 
+
+/* ─── ASIX AX88772/A/B (herstellereigenes Protokoll; ungetestet auf echter Hardware, siehe USBNET_STATUS.md) ─── */
+static uint8_t axb[16];
+
+static int ax_schreiben(struct usb_geraet* g, uint8_t cmd, uint16_t wv, uint16_t wi, const void* d, uint16_t len) {
+    if (len) memcpy(axb, d, len);
+    return steuer(g->adresse, g->max_paketgroesse0, 0x40, cmd, wv, wi, len ? axb : 0, len, 0, g->lowspeed);
+}
+static int ax_lesen(struct usb_geraet* g, uint8_t cmd, uint16_t wv, uint16_t wi, void* d, uint16_t len) {
+    int r = steuer(g->adresse, g->max_paketgroesse0, 0xC0, cmd, wv, wi, axb, len, 1, g->lowspeed);
+    if (r >= len) memcpy(d, axb, len);
+    return r;
+}
+static int ax_mii_lesen(struct usb_geraet* g, uint8_t phy, uint8_t reg, uint16_t* w) {
+    uint8_t b[2];
+    if (ax_schreiben(g, AX_CMD_SET_SW_MII, 0, 0, 0, 0) < 0) return -1;
+    int r = ax_lesen(g, AX_CMD_READ_MII_REG, phy, reg, b, 2);
+    ax_schreiben(g, AX_CMD_SET_HW_MII, 0, 0, 0, 0);
+    if (r < 2) return -1;
+    *w = (uint16_t)(b[0] | (b[1] << 8));
+    return 0;
+}
+static int ax_mii_schreiben(struct usb_geraet* g, uint8_t phy, uint8_t reg, uint16_t w) {
+    uint8_t b[2] = { (uint8_t)w, (uint8_t)(w >> 8) };
+    if (ax_schreiben(g, AX_CMD_SET_SW_MII, 0, 0, 0, 0) < 0) return -1;
+    int r = ax_schreiben(g, AX_CMD_WRITE_MII_REG, phy, reg, b, 2);
+    ax_schreiben(g, AX_CMD_SET_HW_MII, 0, 0, 0, 0);
+    return r < 0 ? -1 : 0;
+}
+
+/* Bulk-Endpunkte der ersten Konfiguration (beliebige Schnittstelle) suchen */
+static int ax_endpunkte(struct usb_geraet* g, struct ecm_info* e) {
+    int n = steuer(g->adresse, g->max_paketgroesse0, 0x80, 0x06, 0x0200, 0, konfig_puf, 9, 1, g->lowspeed);
+    if (n < 9) return 0;
+    uint16_t gesamt = (uint16_t)(konfig_puf[2] | (konfig_puf[3] << 8));
+    if (gesamt > sizeof(konfig_puf)) gesamt = sizeof(konfig_puf);
+    n = steuer(g->adresse, g->max_paketgroesse0, 0x80, 0x06, 0x0200, 0, konfig_puf, gesamt, 1, g->lowspeed);
+    if (n < 9) return 0;
+    if (gesamt > (uint16_t)n) gesamt = (uint16_t)n;
+    memset(e, 0, sizeof(*e));
+    e->konfig_wert = konfig_puf[5];
+    int pos = konfig_puf[0], cur_if = 0;
+    while (pos + 2 <= (int)gesamt) {
+        uint8_t len = konfig_puf[pos], typ = konfig_puf[pos + 1];
+        if (len == 0) break;
+        if (typ == 4 && pos + 9 <= (int)gesamt) cur_if = konfig_puf[pos + 2];
+        else if (typ == 5 && pos + 7 <= (int)gesamt && (konfig_puf[pos + 3] & 3) == 2) {
+            uint8_t adr = konfig_puf[pos + 2];
+            uint16_t mp = (uint16_t)(konfig_puf[pos + 4] | (konfig_puf[pos + 5] << 8));
+            if (adr & 0x80) { if (!e->ep_in) { e->ep_in = adr; e->mps_in = mp; e->data_if = (uint8_t)cur_if; } }
+            else if (!e->ep_out) { e->ep_out = adr; e->mps_out = mp; }
+        }
+        pos += len;
+    }
+    e->proto = NP_AX;
+    e->gefunden = e->ep_in && e->ep_out;
+    return e->gefunden;
+}
+
+static int mac_gueltig(const uint8_t* m) {
+    int null = 1;
+    for (int i = 0; i < 6; i++) if (m[i]) null = 0;
+    return !null && !(m[0] & 1);
+}
+
+static int ax_einrichten(struct usb_geraet* g, struct usb_nic* n, uint8_t mac[6]) {
+    uint8_t b[8];
+    if (ax_lesen(g, AX_CMD_READ_PHY_ID, 0, 0, b, 2) < 2) { serial_debug_print("[usbnet] AX88772: PHY-Kennung nicht lesbar.\n"); return 0; }
+    n->ax_phy = b[1];
+    uint16_t embd = ((b[1] & 0x1F) == 0x10) ? 1 : 0;
+    if (ax_lesen(g, AX_CMD_STATMNGSTS_REG, 0, 0, b, 1) < 1) return 0;
+    n->ax_chip = ax_chipcode(b[0]);
+
+    if (n->ax_chip == AX_CHIP_772) {
+        ax_schreiben(g, AX_CMD_WRITE_GPIOS, 0x80 | 0x20 | 0x10, 0, 0, 0);          /* RSE | GPO_2 | GPO2EN */
+        timer_busy_delay_ms(5);
+        ax_schreiben(g, AX_CMD_SW_PHY_SELECT, embd, 0, 0, 0);
+        if (embd) {
+            ax_schreiben(g, AX_CMD_SW_RESET, AX_SWRESET_IPPD, 0, 0, 0); timer_busy_delay_ms(11);
+            ax_schreiben(g, AX_CMD_SW_RESET, AX_SWRESET_CLEAR, 0, 0, 0); timer_busy_delay_ms(60);
+            ax_schreiben(g, AX_CMD_SW_RESET, AX_SWRESET_IPRL | AX_SWRESET_PRL, 0, 0, 0);
+        } else ax_schreiben(g, AX_CMD_SW_RESET, AX_SWRESET_IPPD | AX_SWRESET_PRL, 0, 0, 0);
+        timer_busy_delay_ms(150);
+    } else {
+        ax_schreiben(g, AX_CMD_WRITE_GPIOS, 0x80, 0, 0, 0);                        /* RSE */
+        timer_busy_delay_ms(5);
+        ax_schreiben(g, AX_CMD_SW_PHY_SELECT, (uint16_t)(embd | AX_PHYSEL_SSEN), 0, 0, 0); timer_busy_delay_ms(11);
+        ax_schreiben(g, AX_CMD_SW_RESET, AX_SWRESET_IPPD | AX_SWRESET_IPRL, 0, 0, 0); timer_busy_delay_ms(11);
+        ax_schreiben(g, AX_CMD_SW_RESET, AX_SWRESET_IPRL, 0, 0, 0); timer_busy_delay_ms(160);
+        ax_schreiben(g, AX_CMD_SW_RESET, AX_SWRESET_CLEAR, 0, 0, 0);
+        ax_schreiben(g, AX_CMD_SW_RESET, AX_SWRESET_IPRL, 0, 0, 0); timer_busy_delay_ms(200);
+        if (n->ax_chip == AX_CHIP_772B) ax_schreiben(g, AX_CMD_QCTCTRL, 0x8000, 0x8001, 0, 0);
+        /* Die PHY-Register-Korrekturen der AX88772A (0x14..0x16) sind nicht umgesetzt. */
+    }
+
+    /* MAC: Knotenkennung, sonst die ersten drei EEPROM-Worte (4..6) */
+    if (ax_lesen(g, AX_CMD_READ_NODE_ID, 0, 0, mac, 6) < 6 || !mac_gueltig(mac)) {
+        for (int i = 0; i < 3; i++) {
+            if (ax_lesen(g, AX_CMD_READ_EEPROM, (uint16_t)(4 + i), 0, b, 2) < 2) return 0;
+            mac[2 * i] = b[0]; mac[2 * i + 1] = b[1];
+        }
+        if (!mac_gueltig(mac)) { serial_debug_print("[usbnet] AX88772: keine gueltige MAC-Adresse.\n"); return 0; }
+    }
+
+    /* PHY zuruecksetzen und Aushandlung (10/100, voll/halb, Pause) neu starten */
+    ax_mii_schreiben(g, n->ax_phy, 0, 0x8000);
+    for (int i = 0; i < 50; i++) {
+        uint16_t w;
+        timer_busy_delay_ms(10);
+        if (ax_mii_lesen(g, n->ax_phy, 0, &w) == 0 && !(w & 0x8000)) break;
+    }
+    ax_mii_schreiben(g, n->ax_phy, 4, 0x05E1);
+    ax_mii_schreiben(g, n->ax_phy, 0, 0x1200);
+
+    ax_schreiben(g, AX_CMD_WRITE_IPG0, 0x15 | 0x0C, 0x12, 0, 0);
+    ax_schreiben(g, AX_CMD_WRITE_NODE_ID, 0, 0, mac, 6);
+    if (ax_schreiben(g, AX_CMD_WRITE_RX_CTL, AX_RX_STANDARD, 0, 0, 0) < 0) return 0;
+    n->ax_medium = 0;
+    n->ax_naechste = 0;
+    return 1;
+}
+
+/* Verbindung pruefen (alle 2 s): PHY-Status lesen und das Medium passend setzen. */
+static void ax_verbindung(struct usb_nic* n) {
+    uint64_t jetzt = timer_get_ticks();
+    if (jetzt < n->ax_naechste) return;
+    n->ax_naechste = jetzt + 200;
+    static struct usb_geraet g;   /* nur Adresse, EP0-Groesse und Geschwindigkeit werden gebraucht */
+    g.adresse = n->adresse; g.max_paketgroesse0 = n->max0; g.lowspeed = n->lowspeed;
+    uint16_t bmsr = 0, adv = 0, lpa = 0;
+    ax_mii_lesen(&g, n->ax_phy, 1, &bmsr);                  /* zweimal lesen: der Link-Merker haelt Unterbrechungen fest */
+    if (ax_mii_lesen(&g, n->ax_phy, 1, &bmsr) != 0) return;
+    ax_mii_lesen(&g, n->ax_phy, 4, &adv);
+    ax_mii_lesen(&g, n->ax_phy, 5, &lpa);
+    uint16_t m = ax_medium_aus_phy(bmsr, adv, lpa);
+    if (m != n->ax_medium) {
+        ax_schreiben(&g, AX_CMD_WRITE_MEDIUM, m, 0, 0, 0);
+        n->ax_medium = m;
+        if (n->dev) n->dev->verbunden = m != 0;
+    }
+}
+
 static void rx_scharf(struct usb_nic* n) {
     const struct usb_hc_ops* hc = usb_hc_ops_lesen();
     if (n->armed || !hc || !hc->bulk_in_starten) return;
-    if (hc->bulk_in_starten(n->adresse, n->ep_in, n->rx, RX_GROESSE)) n->armed = 1;
+    uint32_t gr = n->proto == NP_RTL ? RTL8152_RX_GROESSE : RX_GROESSE;
+    if (hc->bulk_in_starten(n->adresse, n->ep_in, n->rx, gr)) n->armed = 1;
 }
 
 /* Empfangenen Bulk-Block je nach Protokoll in Ethernet-Rahmen zerlegen. */
 static void rx_verarbeiten(struct netdev* dev, struct usb_nic* n, int len) {
     const uint8_t* b = n->rx;
     if (n->proto == NP_ECM) { netdev_empfangen(dev, n->rx, (uint16_t)len); return; }
+    if (n->proto == NP_AX) {
+        int pos = 0, st, rl;
+        while (ax_rx_weiter(b, len, &pos, &st, &rl) == 1)
+            if (rl >= 14 && rl <= 1600) netdev_empfangen(dev, (void*)(b + st), (uint16_t)rl);
+        return;
+    }
+    if (n->proto == NP_RTL) {
+        int pos = 0, st, rl;
+        while (rtl8152_rx_weiter(b, len, &pos, &st, &rl) == 1)
+            if (rl >= 14 && rl <= 1600) netdev_empfangen(dev, (void*)(b + st), (uint16_t)rl);
+        return;
+    }
     if (n->proto == NP_RNDIS) {
         int off = 0;
         while (off + 8 <= len) {
@@ -264,10 +428,26 @@ static void rx_verarbeiten(struct netdev* dev, struct usb_nic* n, int len) {
     }
 }
 
+/* RTL8152: Kabel alle 2 s pruefen */
+static void rtl_verbindung(struct usb_nic* n) {
+    uint64_t jetzt = timer_get_ticks();
+    if (jetzt < n->ax_naechste) return;
+    n->ax_naechste = jetzt + 200;
+    static struct usb_geraet g;
+    g.adresse = n->adresse; g.max_paketgroesse0 = n->max0; g.lowspeed = n->lowspeed;
+    int v = rtl8152_verbindung(&g);
+    if (v < 0 || v == (n->ax_medium != 0)) return;
+    if (v) rtl8152_nach_link(&g);
+    n->ax_medium = (uint16_t)v;
+    if (n->dev) n->dev->verbunden = v;
+}
+
 static void nic_poll(struct netdev* dev) {
     struct usb_nic* n = (struct usb_nic*)dev->priv;
     const struct usb_hc_ops* hc = usb_hc_ops_lesen();
     if (!n || !n->used || !hc || !hc->bulk_in_ergebnis) return;
+    if (n->proto == NP_AX) ax_verbindung(n);
+    if (n->proto == NP_RTL) rtl_verbindung(n);
     if (!n->armed) { rx_scharf(n); if (!n->armed) return; }
     for (int i = 0; i < 8; i++) {
         int r = hc->bulk_in_ergebnis(n->adresse, n->ep_in);
@@ -305,6 +485,19 @@ static int nic_senden(struct netdev* dev, const void* data, uint16_t len) {
         memcpy(n->tx + dg, data, len);
         put32(n->tx + ndp, 0x304D434Eu); put16(n->tx + ndp + 4, 16); put16(n->tx + ndp + 6, 0);
         put16(n->tx + ndp + 8, (uint16_t)dg); put16(n->tx + ndp + 10, len);
+    } else if (n->proto == NP_AX) {
+        uint32_t k = ax_kopf(len);
+        put32(n->tx, k);
+        memcpy(n->tx + 4, data, len);
+        gesamt = 4 + len;
+        if (n->mps_out && (gesamt % n->mps_out) == 0) {   /* ASIX: statt eines leeren Pakets 4 Fuellbyte (Kopf 0xFFFF0000) anhaengen */
+            put32(n->tx + gesamt, 0xFFFF0000u);
+            gesamt += 4;
+        }
+    } else if (n->proto == NP_RTL) {
+        rtl8152_tx_kopf(n->tx, len);
+        memcpy(n->tx + 8, data, len);
+        gesamt = 8 + len;
     } else {
         memcpy(n->tx, data, len);
         gesamt = len;
@@ -314,7 +507,7 @@ static int nic_senden(struct netdev* dev, const void* data, uint16_t len) {
         steuer(n->adresse, n->max0, 0x02, 0x01, 0, n->ep_out, 0, 0, 0, 0);
         return 0;
     }
-    if (n->mps_out && (gesamt % n->mps_out) == 0)   /* Ende des Blocks per leerem Paket anzeigen */
+    if (n->proto != NP_AX && n->mps_out && (gesamt % n->mps_out) == 0)   /* Ende des Blocks per leerem Paket anzeigen */
         hc->bulk_transfer(n->adresse, n->ep_out, n->tx, 0, 0);
     return 1;
 }
@@ -328,8 +521,17 @@ int usb_net_geraet_pruefen(struct usb_geraet* g) {
 
     struct ecm_info e;
     int gewaehlt = -1;
-    for (int ci = 0; ci < konf; ci++) {
-        if (konfig_pruefen(g, ci, &e)) { gewaehlt = ci; break; }
+    if (ax_geraet_bekannt(g->dev_desc.idVendor, g->dev_desc.idProduct)) {
+        if (ax_endpunkte(g, &e)) gewaehlt = 0;
+    } else {
+        for (int ci = 0; ci < konf; ci++) {
+            if (konfig_pruefen(g, ci, &e)) { gewaehlt = ci; break; }
+        }
+    }
+    /* Realtek RTL8152 ohne Standard-Konfiguration: herstellereigener Modus (erst nach CDC-ECM versuchen) */
+    if (gewaehlt < 0 && rtl8152_geraet_bekannt(g->dev_desc.idVendor, g->dev_desc.idProduct) && ax_endpunkte(g, &e)) {
+        e.proto = NP_RTL;
+        gewaehlt = 0;
     }
     if (gewaehlt < 0) return 0;
 
@@ -338,7 +540,7 @@ int usb_net_geraet_pruefen(struct usb_geraet* g) {
     if (!n) return 0;
 
     uint8_t mac[6];
-    if (e.proto != NP_RNDIS && !mac_lesen(g, e.mac_idx, mac)) { serial_debug_print("[usbnet] MAC nicht lesbar.\n"); return 0; }
+    if (e.proto != NP_RNDIS && e.proto != NP_AX && e.proto != NP_RTL && !mac_lesen(g, e.mac_idx, mac)) { serial_debug_print("[usbnet] MAC nicht lesbar.\n"); return 0; }
 
     /* Konfiguration waehlen (auch wenn schon aktiv: harmlos), Daten-Schnittstelle aktivieren */
     steuer(g->adresse, g->max_paketgroesse0, 0x00, 0x09, e.konfig_wert, 0, 0, 0, 0, g->lowspeed);
@@ -347,7 +549,13 @@ int usb_net_geraet_pruefen(struct usb_geraet* g) {
         return 0;
     }
     n->proto = e.proto;
-    if (e.proto == NP_RNDIS) {
+    n->lowspeed = g->lowspeed; n->max0 = g->max_paketgroesse0; n->adresse = g->adresse;
+    if (e.proto == NP_AX) {
+        if (!ax_einrichten(g, n, mac)) return 0;
+    } else if (e.proto == NP_RTL) {
+        if (!rtl8152_einrichten(g, mac)) return 0;
+        n->ax_medium = 1;   /* netdev gilt zuerst als verbunden; die erste Pruefung korrigiert das */ n->ax_naechste = 0;
+    } else if (e.proto == NP_RNDIS) {
         if (!rndis_einrichten(g, &e, mac)) return 0;
     } else {
         if (e.proto == NP_NCM && !ncm_einrichten(g, &e, n)) return 0;
@@ -361,7 +569,9 @@ int usb_net_geraet_pruefen(struct usb_geraet* g) {
         return 0;
     }
 
-    if (!n->rx) n->rx = (uint8_t*)dma_alloc(RX_GROESSE, 64);
+    if (!n->rx_std) n->rx_std = (uint8_t*)dma_alloc(RX_GROESSE, 64);
+    if (e.proto == NP_RTL && !n->rx_rtl) n->rx_rtl = (uint8_t*)dma_alloc(RTL8152_RX_GROESSE, RTL8152_RX_GROESSE);
+    n->rx = e.proto == NP_RTL ? n->rx_rtl : n->rx_std;
     if (!n->tx) n->tx = (uint8_t*)dma_alloc(TX_GROESSE, 64);
     if (!n->rx || !n->tx) return 0;
 
@@ -382,9 +592,11 @@ int usb_net_geraet_pruefen(struct usb_geraet* g) {
     n->comm_if = e.comm_if; n->data_if = e.data_if; n->armed = 0;
     rx_scharf(n);
 
-    const char* pn = e.proto == NP_RNDIS ? "USB-Ethernet (RNDIS)" : e.proto == NP_NCM ? "USB-Ethernet (CDC-NCM)" : "USB-Ethernet (CDC-ECM)";
+    const char* pn = e.proto == NP_RTL ? "USB-Ethernet (Realtek RTL8152, ungetestet)" : e.proto == NP_AX ? "USB-Ethernet (ASIX AX88772, ungetestet)" : e.proto == NP_RNDIS ? "USB-Ethernet (RNDIS)" : e.proto == NP_NCM ? "USB-Ethernet (CDC-NCM)" : "USB-Ethernet (CDC-ECM)";
     treiber_eintragen(n->tname, "1.0", pn, TR_LAEUFT, TK_NETZWERKADAPTER);
-    serial_debug_print(e.proto == NP_RNDIS ? "[usbnet] USB-Netzwerkkarte (RNDIS) eingerichtet.\n" :
+    serial_debug_print(e.proto == NP_RTL ? "[usbnet] USB-Netzwerkkarte (RTL8152, Herstellermodus) eingerichtet.\n" :
+                       e.proto == NP_AX ? "[usbnet] USB-Netzwerkkarte (ASIX AX88772) eingerichtet.\n" :
+                       e.proto == NP_RNDIS ? "[usbnet] USB-Netzwerkkarte (RNDIS) eingerichtet.\n" :
                        e.proto == NP_NCM ? "[usbnet] USB-Netzwerkkarte (CDC-NCM) eingerichtet.\n" :
                        "[usbnet] USB-Netzwerkkarte (CDC-ECM) eingerichtet.\n");
     return 1;

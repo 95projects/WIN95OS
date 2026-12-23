@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -45,9 +46,20 @@ int css_stil_berechnen(struct dom_node* knoten, const struct style* parent, stru
  * (css_zustand_geaendert_holen) und dann neu layoutet -- aber nur, wenn es solche Regeln gibt (css_zustandsregeln_da). */
 struct dom_node;
 void css_zustand_setzen(struct dom_node* hover, struct dom_node* active);
+/* Welche Teile des Baums aendern sich, wenn sich fuer e die Zustaende (ZZ_*) aendern? Liefert ZA_*-Bits. */
+#define ZZ_HOVER  1
+#define ZZ_ACTIVE 2
+#define ZZ_FOKUS  4
+#define ZA_SELBST 1   /* e selbst */
+#define ZA_UNTER  2   /* auch Nachfahren */
+#define ZA_GESCHW 4   /* nachfolgende Geschwister */
+#define ZA_VOLL   8   /* :has() u. ae.: nur ein ganzes Layout hilft */
+int  css_zustand_art(struct css_stylesheet* autor, struct dom_node* e, int zustaende);
 void css_zustand_melden(void);                 /* z. B. Fokus gewechselt */
 int  css_zustandsregeln_da(void);
 extern int (*css_besucht_fn)(struct dom_node* a);   /* :visited / :link; 0 = nichts besucht */
+void css_zustand_vergessen(struct dom_node* n);   /* Knoten wird freigegeben (html.c) */
+extern void (*css_knoten_vergessen_fn)(struct dom_node* n);
 void css_zustandsregeln_loeschen(void);        /* beim Seitenwechsel */
 int  css_zustand_geaendert_holen(void);        /* 1 = seit dem letzten Aufruf geaendert (setzt zurueck) */
 extern struct dom_node* css_z_hover;

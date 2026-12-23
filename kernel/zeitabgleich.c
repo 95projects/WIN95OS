@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -282,4 +283,17 @@ void zeitabgleich_tick(void) {
         g_laeuft = 0;
         g_naechster = jetzt + 60ULL * TICKS_JE_S;
     }
+}
+
+/* Dez 2026: aktuelle Zeit als UTC-Sekunden seit 1970 plus Zeitzonenversatz in Minuten (fuer die Retro Watch, uhr.c).
+ * Die CMOS-Uhr zeigt Ortszeit; die Umrechnung nutzt dieselbe Regel wie der Zeitabgleich (ZEITZONE aus SYSTEM.DAT). */
+void zeit_jetzt_utc(uint32_t* unix_s, int* versatz_min) {
+    struct rtc_time t; rtc_read(&t);
+    int64_t lokal = tage_seit_1970(t.year, t.month, t.day) * 86400 + t.hours * 3600 + t.minutes * 60 + t.seconds;
+    char nm[16];
+    int64_t v = versatz(lokal - 3600, nm, sizeof nm);      /* erste Naeherung */
+    int64_t utc = lokal - v;
+    v = versatz(utc, nm, sizeof nm);
+    utc = lokal - v;
+    *unix_s = (uint32_t)utc; *versatz_min = (int)(v / 60);
 }

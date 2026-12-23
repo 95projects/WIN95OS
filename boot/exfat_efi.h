@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -401,7 +402,7 @@ static void exf_einbinden(EFI_HANDLE nur_platte, int installieren) {
         if (schon) continue;
         EFI_BLOCK_IO_PROTOCOL* b;
         if (EFI_ERROR(uefi_call_wrapper(BS->HandleProtocol, 3, h[i], &bio_g, (void**)&b))) continue;
-        if (!b->Media || !b->Media->MediaPresent || !b->Media->LogicalPartition
+        if (!b->Media || !b->Media->MediaPresent || (nur_platte && !b->Media->LogicalPartition)   /* auch ein Stick ohne Partitionstabelle */
             || b->Media->BlockSize < 512 || b->Media->BlockSize > 4096 || b->Media->BlockSize % 512) continue;
         if (nur_platte) {
             EFI_DEVICE_PATH* dp = DevicePathFromHandle(h[i]);

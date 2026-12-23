@@ -155,16 +155,16 @@ Methode → Zusammenfassung → Installation → Fertig.
    is not a fixed number: the installer adds up the files on the
    USB stick (including the Linux parts `LINUX.0xx`) plus a reserve.
    Without Linux parts that is about 150 MB, with the release image
-   about 1700 MB. The step shows this number ("min. 1700"; versions
-   up to v0.2.1 still show "min. 64"). If the size is too small, the
+   about 1750 MB (v0.3.0). The step shows the exact number; versions
+   up to v0.2.1 still show "min. 64". If the size is too small, the
    installer says how much is needed and does not go on – nothing is
    written yet.
    Bei „freier Platz“: Größe in MB. Das echte Minimum ist keine feste
    Zahl: Der Installer zählt die Dateien auf dem USB-Stick zusammen
    (auch die Linux-Teile `LINUX.0xx`) und rechnet eine Reserve dazu.
    Ohne Linux-Teile sind das etwa 150 MB, mit dem Release-Image etwa
-   1700 MB. Der Schritt zeigt diese Zahl an („min. 1700“; Versionen
-   bis v0.2.1 zeigen noch „min. 64“). Ist die Größe zu klein, nennt der
+   1750 MB (v0.3.0). Der Schritt zeigt die genaue Zahl an; Versionen
+   bis v0.2.1 zeigen noch „min. 64“. Ist die Größe zu klein, nennt der
    Installer den Bedarf und geht nicht weiter – geschrieben ist bis
    dahin noch nichts.
 5. **Method / Methode** – one FAT32 partition for everything, or a small
@@ -226,7 +226,7 @@ Platz wird vorher unter Windows geschaffen.
 3. **Make space:** Disk Management (`diskmgmt.msc`) → right-click the
    Windows partition → "Shrink Volume". The space appears as
    "Unallocated". With the release image Win95OS needs about
-   1.7 GB (see step 4 of the installer); the Linux part can
+   1.8 GB (see step 4 of the installer); the Linux part can
    grow later.
 
 1. **BitLocker:** Ist das Windows-Laufwerk verschlüsselt, BitLocker
@@ -240,7 +240,7 @@ Platz wird vorher unter Windows geschaffen.
 3. **Platz schaffen:** Datenträgerverwaltung (`diskmgmt.msc`) →
    Rechtsklick auf die Windows-Partition → „Volume verkleinern“. Der
    Platz erscheint als „Nicht zugeordnet“. Mit dem Release-Image
-   braucht Win95OS etwa 1,7 GB (siehe Schritt 4 im Installer);
+   braucht Win95OS etwa 1,8 GB (siehe Schritt 4 im Installer);
    der Linux-Teil kann später wachsen.
 
 **In the installer / Im Installer**

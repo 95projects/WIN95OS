@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -30,6 +31,9 @@ struct boot_info;
 void power_efi_suchen(const struct boot_info* b);
 const char* power_efi_text(void);
 const char* power_reset_text(void);   /* Reset-Register der FADT, fuer den Hardwarebericht */
+
+/* Einzelne GPE des GPE0-Blocks als Weckquelle (Standby) setzen/loeschen, siehe power.c. 0 = ok. */
+int power_gpe_wecken(int gpe, int an, int* war_gesetzt);
 
 /* Rechner ausschalten. Kehrt im Erfolgsfall nicht zurueck. */
 void power_off(void);

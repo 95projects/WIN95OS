@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0 */
+/* Copyright (c) 2026 Quadrat */
 #ifndef ZUSATZGERAETE_H
 #define ZUSATZGERAETE_H
 /*

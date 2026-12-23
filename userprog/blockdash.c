@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -11,6 +12,7 @@
 #include "spiel.h"
 #include "leiste.h"
 #include "dashkern.h"
+#include "spielton.h"
 
 #define BB 480                       /* Spielflaeche (Pixel) */
 #define BHH (DK_R * DK_T)            /* 240 */
@@ -193,6 +195,7 @@ static void abgestuerzt(void) {
 
 static void geschafft(void) {
     modus = M_WIN; win_timer = 0;
+    st_spielen(ST_GEWONNEN);
     if (!uebung) { best[lv] = 100; sp_hi_speichern(HI_NAME[lv], 100); }
 }
 
@@ -204,7 +207,9 @@ static void sim_schritt(void) {
         if (maus_spiel && !held) maus_spiel = 0;
         int want = jump_buf > 0 || held;
         if (jump_buf > 0) jump_buf--;
+        int war_am_boden = st.grounded;
         int r = dk_schritt(&L, &st, want);
+        if (war_am_boden && !st.grounded && want && r == 0) st_spielen(ST_KLICK);   /* abgesprungen */
         steps++;
         /* Drehung: in der Luft ein Viertel pro Sprung, am Boden zum naechsten Vielfachen von 90 Grad */
         int richt = st.inv ? -1 : 1;
@@ -222,7 +227,7 @@ static void sim_schritt(void) {
             tl_neu(cx, cy, -20, st.inv ? 6 : -6, 12, TH[lv].akzent);
         }
         if (uebung && st.grounded && steps - letzter_cp >= 100) cp_setzen();
-        if (r == 1) abgestuerzt();
+        if (r == 1) { st_spielen(ST_EXPLOSION); abgestuerzt(); }
         else if (r == 2) geschafft();
     } else if (modus == M_TOT) {
         if (--tot_timer <= 0) respawn();
@@ -404,6 +409,7 @@ static const lk_t K[] = {
     { "Uebung", 'u', 0, an_uebung, 0 }, { "Check", 'c', 0, 0, ak_check }, { "Zurueck", 'x', 0, 0, ak_zurueck },
     LK_TRENNER,
     { "Sprung", ' ', 0, 0, 0 },
+    LK_TRENNER, ST_LEISTE,
 };
 
 static void zeichnen(void) {
@@ -461,6 +467,7 @@ static void springen(void) {
 
 static void taste(int c, int m) {
     (void)m;
+    if (st_taste(c)) { dirty = 1; return; }
     if (c >= 'A' && c <= 'Z') c += 32;
     if (c == ' ' || c == 'w' || c == 13 || c == 10 || (c == KEY_HOCH && modus != M_MENU)) { springen(); dirty = 1; return; }
     if (modus == M_MENU) {

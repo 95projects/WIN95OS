@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0 */
+/* Copyright (c) 2026 Quadrat */
 #include "watchdog.h"
 #include "pci.h"
 #include "vmm.h"

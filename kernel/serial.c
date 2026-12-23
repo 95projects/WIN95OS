@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -251,6 +252,7 @@ void serial_enable_rx_irq(uint16_t port, int enabled) {
 /* ── Debug-Konsole auf COM1 ─────────────────────────────────── */
 
 int serial_debug_viel = 1;
+int serial_com1_terminal = 0;   /* Dez 2026: 1 = das Terminal (terminal.c) hat COM1 offen - Diagnose-Ausgabe schweigt dort */
 static int debug_ready = 0;
 
 void serial_debug_init(void) {
@@ -322,7 +324,7 @@ void serial_debug_putc(char c) {
     if (zm_an) zm_marke();
     /* Auch ohne erfolgreichen Selbsttest senden — in QEMU
      * funktioniert die Ausgabe oft trotzdem. */
-    serial_putc(COM1, c);
+    if (!serial_com1_terminal) serial_putc(COM1, c);
 
     /* Zusaetzlich auf den Bildschirm — auf echter Hardware ohne
      * COM-Port ist das die einzige Moeglichkeit, diese sehr
@@ -337,7 +339,7 @@ void serial_debug_putc(char c) {
 void serial_debug_print(const char* s) {
     uint64_t t0 = zm_an ? zm_tsc() : 0;
     if (zm_an && s && *s) zm_marke();
-    serial_print(COM1, s);
+    if (!serial_com1_terminal) serial_print(COM1, s);
 
     if (console_ist_bereit()) {
         console_print(s);

@@ -1,11 +1,12 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 /*
  * hex.c — Hex-Editor fuer Win95OS.
  *
- * Dateien bis 16 MB (Puffer per sys_alloc). Zwei Spalten: Hex und Text; Tab
+ * Dateien bis 1 GB, soweit der Arbeitsspeicher reicht (Puffer per sys_alloc, waechst). Zwei Spalten: Hex und Text; Tab
  * wechselt die aktive Spalte. Einfuegen/Ueberschreiben (Einfg), Loeschen (Entf,
  * Rueck), Auswahl (Shift+Pfeile oder Maus ziehen), Kopieren/Einfuegen,
  * Rueckgaengig, Suchen (Text oder Hex), Gehe zu Adresse, Dateninspektor.
@@ -32,7 +33,9 @@
 #define LH LK_H(2)              /* Werkzeugleiste: 2 Zeilen */
 #define KLIENT_H (460 + LH)
 
-#define MAXDATEI (16u * 1024u * 1024u)
+#define START_CAP (16u * 1024u * 1024u)     /* erster Puffer; waechst bei groesseren Dateien */
+#define MAXDATEI (1024u * 1024u * 1024u)    /* die Datei liegt ganz im Arbeitsspeicher */
+#define LUFT 4096u
 #define KLIPP_MAX (1024u * 1024u)
 #define ZEILEN 20
 #define KOPF_Y (4 + LH)
@@ -45,7 +48,8 @@
 #define STAT_Y (418 + LH)
 
 static int win;
-static uint8_t* buf;          /* Dateipuffer (MAXDATEI + etwas Luft) */
+static uint8_t* buf;          /* Dateipuffer (cap + etwas Luft), letzte Zuteilung: kann hinten wachsen */
+static uint32_t cap;
 static uint8_t* klipp;
 static uint32_t klipp_len;
 static uint32_t len;
@@ -56,7 +60,7 @@ static int einfuegen;         /* 1 = Einfuegemodus */
 static int64_t sel_a = -1;    /* Anker der Auswahl, -1 = keine */
 static uint32_t oben;         /* erste sichtbare Zeile */
 static int geaendert;
-static int abgeschnitten;     /* Datei war groesser als 16 MB: Speichern gesperrt */
+static int abgeschnitten;     /* Datei nicht vollstaendig gelesen: Speichern gesperrt */
 static char pfad[260];
 static char meldung[80];
 static int dirty = 1;
@@ -89,16 +93,31 @@ static void un_push(uint32_t pos, uint8_t alt, uint8_t neu, uint8_t art) {
     un_n++;
 }
 
+/* Puffer auf mindestens "noetig" Bytes bringen. sys_alloc haengt hinten an den bisherigen Speicher an. */
+static int platz_fuer(uint32_t noetig) {
+    if (noetig <= cap) return 1;
+    if (noetig > MAXDATEI) return 0;
+    uint32_t dazu = (noetig - cap + 0x3FFFFFu) & ~0x3FFFFFu;      /* in Schritten von 4 MB */
+    uint8_t* p = (uint8_t*)sys_alloc(dazu / 4096);
+    if (p != buf + cap + LUFT) return 0;
+    cap += dazu;
+    return 1;
+}
+
 static void bytes_einfuegen(uint32_t pos, uint8_t v) {
-    for (uint32_t i = len; i > pos; i--) buf[i] = buf[i - 1];
+    uint32_t i = len;
+    while (i >= pos + 8) { uint64_t w; __builtin_memcpy(&w, buf + i - 8, 8); __builtin_memcpy(buf + i - 7, &w, 8); i -= 8; }
+    while (i > pos) { buf[i] = buf[i - 1]; i--; }
     buf[pos] = v; len++;
 }
 static void byte_entfernen(uint32_t pos) {
-    for (uint32_t i = pos; i + 1 < len; i++) buf[i] = buf[i + 1];
+    uint32_t i = pos;
+    while (i + 9 <= len) { uint64_t w; __builtin_memcpy(&w, buf + i + 1, 8); __builtin_memcpy(buf + i, &w, 8); i += 8; }
+    while (i + 1 < len) { buf[i] = buf[i + 1]; i++; }
     len--;
 }
 
-static int platz(void) { return len < MAXDATEI; }
+static int platz(void) { return platz_fuer(len + 1); }
 
 static void op_setzen(uint32_t pos, uint8_t v) { such_treffer = -1; un_push(pos, buf[pos], v, 0); buf[pos] = v; geaendert = 1; }
 static void op_einfuegen(uint32_t pos, uint8_t v) { such_treffer = -1; un_push(pos, 0, v, 1); bytes_einfuegen(pos, v); geaendert = 1; }
@@ -162,28 +181,28 @@ static void neu_datei(void) {
 static int datei_laden(const char* p) {
     int fd = file_open(p);
     if (fd < 0) { text_msg("Datei konnte nicht geoeffnet werden."); return 0; }
-    uint32_t n = 0; int trunc = 0;
-    for (;;) {
-        uint32_t frei = MAXDATEI - n;
-        if (frei == 0) {
-            uint8_t extra;
-            if (file_read(fd, &extra, 1) > 0) trunc = 1;
-            break;
-        }
-        uint32_t chunk = frei > 65536 ? 65536 : frei;
+    /* ganz oder gar nicht: eine halb geladene Datei wuerde beim Speichern den Rest verlieren */
+    int64_t groesse = file_groesse64(fd);
+    if (groesse < 0) { file_close(fd); text_msg("Datei konnte nicht gelesen werden."); return 0; }
+    if (groesse > (int64_t)MAXDATEI) { file_close(fd); text_msg("Datei ist groesser als 1 GB - nicht geoeffnet."); return 0; }
+    if (!platz_fuer((uint32_t)groesse)) { file_close(fd); text_msg("Nicht genug Arbeitsspeicher fuer diese Datei."); return 0; }
+    uint32_t n = 0;
+    while (n < (uint32_t)groesse) {
+        uint32_t chunk = (uint32_t)groesse - n > 65536 ? 65536 : (uint32_t)groesse - n;
         int r = file_read(fd, buf + n, chunk);
         if (r <= 0) break;
         n += (uint32_t)r;
     }
     file_close(fd);
+    int trunc = n < (uint32_t)groesse;
     len = n; cur = 0; oben = 0; nib = 0; sel_a = -1; geaendert = 0; un_n = 0; abgeschnitten = trunc; such_treffer = -1;
     w95_strcpy(pfad, p);
-    text_msg(trunc ? "Nur die ersten 16 MB geladen - Speichern gesperrt." : "Geladen.");
+    text_msg(trunc ? "Lesefehler: nicht vollstaendig geladen - Speichern gesperrt." : "Geladen.");
     return 1;
 }
 
 static int datei_speichern(const char* p) {
-    if (abgeschnitten) { text_msg("Speichern gesperrt: Datei war groesser als 16 MB."); return 0; }
+    if (abgeschnitten) { text_msg("Speichern gesperrt: Datei wurde nicht vollstaendig geladen."); return 0; }
     file_delete(p);
     if (file_create(p) != 0) { text_msg("Fehler beim Anlegen - Daten noch im Speicher!"); return 0; }
     int fd = file_open(p);
@@ -518,7 +537,7 @@ static void einfuegen_aus_klipp(void) {
     if (hat_auswahl()) auswahl_loeschen();
     uint32_t n = klipp_len;
     if (einfuegen || cur >= len) {
-        if (len + n > MAXDATEI) { text_msg("Zu gross (16 MB)."); return; }
+        if (!platz_fuer(len + n)) { text_msg("Zu gross fuer den Arbeitsspeicher."); return; }
         for (uint32_t i = 0; i < n; i++) op_einfuegen(cur + i, klipp[i]);
     } else {
         uint32_t ueber = len - cur < n ? len - cur : n;
@@ -532,7 +551,7 @@ static void einfuegen_aus_klipp(void) {
 static void byte_schreiben_ascii(uint8_t c) {
     neue_gruppe();
     if (hat_auswahl()) auswahl_loeschen();
-    if (cur >= len || einfuegen) { if (!platz()) { text_msg("Datei voll (16 MB)."); return; } op_einfuegen(cur, c); }
+    if (cur >= len || einfuegen) { if (!platz()) { text_msg("Kein Speicher mehr zum Einfuegen."); return; } op_einfuegen(cur, c); }
     else op_setzen(cur, c);
     cur++; nib = 0; sel_a = -1; sichtbar();
 }
@@ -541,7 +560,7 @@ static void nibble_schreiben(int v) {
     if (nib == 0) {
         neue_gruppe();
         if (hat_auswahl()) auswahl_loeschen();
-        if (cur >= len || einfuegen) { if (!platz()) { text_msg("Datei voll (16 MB)."); return; } op_einfuegen(cur, (uint8_t)(v << 4)); }
+        if (cur >= len || einfuegen) { if (!platz()) { text_msg("Kein Speicher mehr zum Einfuegen."); return; } op_einfuegen(cur, (uint8_t)(v << 4)); }
         else op_setzen(cur, (uint8_t)((buf[cur] & 0x0F) | (v << 4)));
         nib = 1; sel_a = -1;
     } else {
@@ -729,7 +748,7 @@ static void bewegung(int x, int y) {
 void _start(void) {
     win = win_create("Hex-Editor", 20, 8, KLIENT_B + 6, KLIENT_H + 24);
     if (win < 0) sys_exit();
-    uint64_t seiten = (MAXDATEI + KLIPP_MAX + 4096 + 4095) / 4096;
+    uint64_t seiten = (START_CAP + LUFT + KLIPP_MAX + 4096 + 4095) / 4096;
     uint8_t* mem = (uint8_t*)sys_alloc(seiten);
     if (!mem) {
         gfx_fill_rect(win, 0, 0, KLIENT_B, KLIENT_H, COLOR_GREY);
@@ -738,7 +757,7 @@ void _start(void) {
         struct event e; while (evt_wait(&e)) if (e.type == EVT_CLOSE) break;
         win_destroy(win); sys_exit();
     }
-    buf = mem; klipp = mem + MAXDATEI + 4096;
+    klipp = mem; buf = mem + KLIPP_MAX + 4096; cap = (uint32_t)(seiten * 4096 - (KLIPP_MAX + 4096) - LUFT);
     neu_datei();
     einfuegen = 0; pane = 0;
     text_msg("Knopf Oeffnen / Strg+O: Datei oeffnen. Eingabe von Hex-Ziffern erzeugt eine neue Datei.");

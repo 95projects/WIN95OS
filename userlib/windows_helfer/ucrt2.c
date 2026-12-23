@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -1072,3 +1073,30 @@ LONG WINAPI w95_NtQuerySystemInformation(ULONG cls, void* b, ULONG n, ULONG* r) 
     }
     if (r) *r = 0; return (LONG)0xC0000003;   /* STATUS_INVALID_INFO_CLASS */
 }
+
+/* ───── fuer die .NET-Laufzeit (coreclr.dll): fehlende UCRT-Funktionen ───── */
+#define MF1(n) float w95_##n(float x) { return (float)n((double)x); }
+MF1(tanf) MF1(asinf) MF1(acosf) MF1(atanf) MF1(sinhf) MF1(coshf) MF1(acoshf) MF1(asinhf) MF1(atanhf) MF1(cbrtf) MF1(truncf)
+int w95_ilogbf(float x) { return ilogb((double)x); }
+int w95__isnanf(float x) { return x != x; }
+int w95_iswascii(unsigned int c) { return c < 128; }
+static int zahl_w(long long v, int vz, wchar_t* b, size_t n, int radix) {
+    if (!b || n == 0) return EINVAL;
+    if (radix < 2 || radix > 36) { b[0] = 0; return EINVAL; }
+    wchar_t t[72]; int k = 0; unsigned long long u = (vz && v < 0) ? (unsigned long long)(-v) : (unsigned long long)v;
+    do { int d = (int)(u % (unsigned)radix); t[k++] = (wchar_t)(d < 10 ? '0' + d : 'a' + d - 10); u /= (unsigned)radix; } while (u);
+    int neg = vz && v < 0; if ((size_t)(k + neg + 1) > n) { b[0] = 0; return ERANGE; }
+    size_t o = 0; if (neg) b[o++] = L'-'; while (k) b[o++] = t[--k]; b[o] = 0; return 0;
+}
+int w95__itow_s(int v, wchar_t* b, size_t n, int radix) { return zahl_w(v, radix == 10, b, n, radix); }
+int w95__ltow_s(long v, wchar_t* b, size_t n, int radix) { return zahl_w(v, radix == 10, b, n, radix); }
+int w95_wcsncat_s(wchar_t* d, size_t dn, const wchar_t* s, size_t cnt) {
+    if (!d || !dn) return EINVAL;
+    size_t l = 0; while (l < dn && d[l]) l++;
+    if (l == dn) return EINVAL;
+    if (!s) { d[0] = 0; return EINVAL; }
+    size_t i = 0; while (s[i] && i < cnt && l + i + 1 < dn) { d[l + i] = s[i]; i++; }
+    if (s[i] && i < cnt) { d[0] = 0; return ERANGE; }
+    d[l + i] = 0; return 0;
+}
+int w95__flushall(void) { return 0; }

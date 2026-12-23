@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -74,4 +75,7 @@ void desktop_doppelklick_zeit_setzen(int ticks);
 int  desktop_doppelklick_zeit_lesen(void);
 
 void desktop_icons_einpassen(void);   /* nach UI-Skalierung: Symbole in den sichtbaren Bereich */
+void desktop_init(void);
+void desktop_icon_position_nach_index(int index, int32_t x, int32_t y);
+
 #endif /* DESKTOP_H */

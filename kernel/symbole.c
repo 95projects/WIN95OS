@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -74,6 +75,113 @@ static void alt_cmd_32(int32_t x, int32_t y) {
     fb_draw_hline(x + 6, y + 12, 8, 0x00C0C0C0);
     /* Blinkender Cursor */
     fb_fill_rect(x + 16, y + 10, 2, 4, 0x00C0C0C0);
+}
+
+static void alt_cmd_16(int32_t x, int32_t y);
+/* Dez 2026: Terminal = Eingabeaufforderung mit kleinem 9-poligem COM-Stecker (D-Sub) unten links */
+static void com_stecker(int32_t x, int32_t y, int breite, int hoehe, int pins_oben, int pins_unten) {
+    for (int r = 0; r < hoehe; r++) {                      /* Trapez: oben breiter */
+        int ein = r * 2 / hoehe + (r == hoehe - 1 ? 1 : 0);
+        uint32_t f = (r == 0 || r == hoehe - 1) ? 0x00303030 : 0x00D0D0D0;
+        fb_draw_hline(x + ein, y + r, (uint32_t)(breite - 2 * ein), f);
+        if (r > 0 && r < hoehe - 1) { fb_put_pixel(x + ein, y + r, 0x00303030); fb_put_pixel(x + breite - 1 - ein, y + r, 0x00303030); }
+    }
+    int r1 = hoehe / 3, r2 = hoehe - 1 - hoehe / 3;
+    for (int i = 0; i < pins_oben; i++) fb_put_pixel(x + breite / 2 - pins_oben + 1 + i * 2 - (pins_oben % 2 ? 0 : 0), y + r1, 0x00000080);
+    for (int i = 0; i < pins_unten; i++) fb_put_pixel(x + breite / 2 - pins_unten + 2 + i * 2, y + r2, 0x00000080);
+}
+static void alt_terminal_32(int32_t x, int32_t y) { alt_cmd_32(x, y); com_stecker(x + 1, y + 21, 15, 9, 5, 4); }
+static void alt_terminal_16(int32_t x, int32_t y) { alt_cmd_16(x, y); com_stecker(x, y + 10, 9, 6, 3, 2); }
+
+/* Dez 2026: Zeichentabelle = kleines Fenster mit Zeichenraster, ein Feld markiert ("A") */
+static void alt_zeichentabelle_32(int32_t x, int32_t y) {
+    fb_fill_rect(x + 2, y + 3, 28, 24, 0x00C0C0C0);
+    fb_draw_rect(x + 2, y + 3, 28, 24, 0x00000000);
+    fb_fill_rect(x + 3, y + 4, 26, 4, 0x00000080);           /* Titelleiste */
+    fb_fill_rect(x + 4, y + 10, 24, 15, 0x00FFFFFF);
+    for (int i = 0; i <= 4; i++) fb_draw_vline(x + 4 + i * 6, y + 10, 15, 0x00808080);
+    for (int j = 0; j <= 3; j++) fb_draw_hline(x + 4, y + 10 + j * 5, 25, 0x00808080);
+    for (int j = 0; j < 3; j++) for (int i = 0; i < 4; i++) if (!(i == 1 && j == 1)) fb_put_pixel(x + 7 + i * 6, y + 12 + j * 5, 0x00000000);
+    fb_fill_rect(x + 11, y + 16, 5, 4, 0x00000080);           /* markiertes Feld */
+    fb_put_pixel(x + 13, y + 16, 0x00FFFFFF);                /* kleines "A" */
+    fb_put_pixel(x + 12, y + 17, 0x00FFFFFF); fb_put_pixel(x + 14, y + 17, 0x00FFFFFF);
+    fb_draw_hline(x + 12, y + 18, 3, 0x00FFFFFF);
+    fb_put_pixel(x + 12, y + 19, 0x00FFFFFF); fb_put_pixel(x + 14, y + 19, 0x00FFFFFF);
+}
+static void alt_zeichentabelle_16(int32_t x, int32_t y) {
+    fb_fill_rect(x + 1, y + 2, 14, 12, 0x00FFFFFF);
+    fb_draw_rect(x + 1, y + 2, 14, 12, 0x00000000);
+    fb_fill_rect(x + 2, y + 3, 12, 2, 0x00000080);
+    for (int i = 1; i < 3; i++) fb_draw_vline(x + 1 + i * 5, y + 5, 8, 0x00808080);
+    fb_draw_hline(x + 2, y + 9, 12, 0x00808080);
+    fb_fill_rect(x + 7, y + 10, 4, 3, 0x00000080);
+}
+
+
+/* Dez 2026: Telefon = Handapparat mit Tastenfeld; SMS-Datei = Umschlag mit kleiner Sprechblase */
+static void alt_telefon_32(int32_t x, int32_t y) {
+    fb_fill_rect(x + 8, y + 2, 16, 28, 0x00808080);
+    fb_draw_rect(x + 8, y + 2, 16, 28, 0x00000000);
+    fb_fill_rect(x + 10, y + 5, 12, 8, 0x00000080);                       /* Anzeige */
+    fb_fill_rect(x + 12, y + 7, 8, 1, 0x0080C0FF);
+    for (int r = 0; r < 4; r++) for (int c = 0; c < 3; c++)
+        fb_fill_rect(x + 10 + c * 4, y + 15 + r * 3, 3, 2, 0x00C0C0C0);   /* Tasten */
+}
+static void alt_telefon_16(int32_t x, int32_t y) {
+    fb_fill_rect(x + 4, y + 1, 9, 14, 0x00808080);
+    fb_draw_rect(x + 4, y + 1, 9, 14, 0x00000000);
+    fb_fill_rect(x + 6, y + 3, 5, 3, 0x00000080);
+    for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) fb_put_pixel(x + 6 + c * 2, y + 8 + r * 2, 0x00C0C0C0);
+}
+/* Dez 2026: Uhr (Retro Watch) = Digitaluhr am Armband: Band oben/unten, Gehaeuse, gruene LCD-Anzeige, Taste rechts */
+static void alt_retrowatch_32(int32_t x, int32_t y) {
+    fb_fill_rect(x + 10, y + 0, 12, 8, 0x00404040);                        /* Band oben */
+    fb_fill_rect(x + 10, y + 24, 12, 8, 0x00404040);                       /* Band unten */
+    for (int i = 0; i < 3; i++) { fb_fill_rect(x + 12, y + 1 + i * 2, 8, 1, 0x00808080); fb_fill_rect(x + 12, y + 26 + i * 2, 8, 1, 0x00808080); }
+    fb_fill_rect(x + 5, y + 7, 22, 18, 0x00C0C0C0);                        /* Gehaeuse */
+    fb_draw_hline(x + 5, y + 7, 22, 0x00FFFFFF); fb_draw_vline(x + 5, y + 7, 18, 0x00FFFFFF);
+    fb_draw_hline(x + 5, y + 24, 22, 0x00000000); fb_draw_vline(x + 26, y + 7, 18, 0x00000000);
+    fb_fill_rect(x + 27, y + 13, 2, 6, 0x00808080);                        /* Taste */
+    fb_fill_rect(x + 8, y + 10, 16, 12, 0x0090B090);                       /* LCD */
+    fb_draw_rect(x + 8, y + 10, 16, 12, 0x00204020);
+    static const uint8_t zf[4] = { 0x06, 0x5B, 0x3F, 0x6D };               /* 7-Segment: 1 2 0 5 (gfedcba) */
+    for (int i = 0; i < 4; i++) {
+        int32_t dx = x + 9 + i * 3 + (i >= 2 ? 2 : 0), dy = y + 13; uint8_t m = zf[i];
+        if (m & 0x01) fb_fill_rect(dx, dy, 2, 1, 0x00102010);
+        if (m & 0x02) fb_fill_rect(dx + 1, dy, 1, 3, 0x00102010);
+        if (m & 0x04) fb_fill_rect(dx + 1, dy + 3, 1, 3, 0x00102010);
+        if (m & 0x08) fb_fill_rect(dx, dy + 5, 2, 1, 0x00102010);
+        if (m & 0x10) fb_fill_rect(dx, dy + 3, 1, 3, 0x00102010);
+        if (m & 0x20) fb_fill_rect(dx, dy, 1, 3, 0x00102010);
+        if (m & 0x40) fb_fill_rect(dx, dy + 2, 2, 1, 0x00102010);
+    }
+    fb_put_pixel(x + 15, y + 15, 0x00102010); fb_put_pixel(x + 15, y + 17, 0x00102010);   /* Doppelpunkt */
+}
+static void alt_retrowatch_16(int32_t x, int32_t y) {
+    fb_fill_rect(x + 5, y + 0, 6, 4, 0x00404040);
+    fb_fill_rect(x + 5, y + 12, 6, 4, 0x00404040);
+    fb_fill_rect(x + 2, y + 3, 11, 10, 0x00C0C0C0);
+    fb_draw_rect(x + 2, y + 3, 11, 10, 0x00000000);
+    fb_fill_rect(x + 13, y + 6, 1, 4, 0x00808080);
+    fb_fill_rect(x + 4, y + 5, 7, 6, 0x0090B090);
+    fb_fill_rect(x + 5, y + 6, 1, 4, 0x00102010); fb_fill_rect(x + 9, y + 6, 1, 4, 0x00102010);
+    fb_put_pixel(x + 7, y + 7, 0x00102010); fb_put_pixel(x + 7, y + 9, 0x00102010);
+}
+
+static void alt_sms_32(int32_t x, int32_t y) {
+    fb_fill_rect(x + 3, y + 7, 26, 18, 0x00FFFFFF);
+    fb_draw_rect(x + 3, y + 7, 26, 18, 0x00000000);
+    for (int i = 0; i < 13; i++) { fb_put_pixel(x + 4 + i, y + 8 + i * 5 / 13, 0x00000000); fb_put_pixel(x + 27 - i, y + 8 + i * 5 / 13, 0x00000000); }   /* Umschlagklappe */
+    fb_fill_rect(x + 6, y + 17, 10, 1, 0x00808080); fb_fill_rect(x + 6, y + 20, 14, 1, 0x00808080);
+    fb_fill_rect(x + 20, y + 15, 10, 7, 0x000040D0);                       /* Sprechblase */
+    fb_fill_rect(x + 22, y + 22, 3, 3, 0x000040D0);
+    fb_fill_rect(x + 22, y + 17, 6, 1, 0x00FFFFFF); fb_fill_rect(x + 22, y + 19, 4, 1, 0x00FFFFFF);
+}
+static void alt_sms_16(int32_t x, int32_t y) {
+    fb_fill_rect(x + 1, y + 3, 14, 10, 0x00FFFFFF);
+    fb_draw_rect(x + 1, y + 3, 14, 10, 0x00000000);
+    for (int i = 0; i < 7; i++) { fb_put_pixel(x + 2 + i, y + 4 + i / 3, 0x00000000); fb_put_pixel(x + 13 - i, y + 4 + i / 3, 0x00000000); }
+    fb_fill_rect(x + 9, y + 8, 6, 5, 0x000040D0);
 }
 
 /* aus desktop.c: allgemeines Programmsymbol 32x32 (Fenster-Sinnbild, wenn ein Programm kein eigenes Symbol hat) */
@@ -365,6 +473,18 @@ static void systst_icon_defrag(int32_t x, int32_t y) {
     fb_fill_rect(x + 4, y + 21, 5, 5, 0x00808080);
     fb_fill_rect(x + 12, y + 21, 5, 5, 0x00808080);
     fb_fill_rect(x + 20, y + 21, 5, 5, 0x00808080);
+}
+
+static void systst_icon_mobilfunk(int32_t x, int32_t y) {
+    /* Telefon mit Signalbalken: graues Gehaeuse, blauer Bildschirm, rechts oben fuenf ansteigende Balken. */
+    fb_fill_rect(x + 5, y + 4, 14, 24, 0x00808080);
+    fb_draw_rect(x + 5, y + 4, 14, 24, 0x00404040);
+    fb_fill_rect(x + 7, y + 7, 10, 13, 0x00000080);
+    fb_fill_rect(x + 9, y + 23, 6, 3, 0x00C0C0C0);
+    for (int i = 0; i < 5; i++) {
+        int32_t h = 3 + i * 2;
+        fb_fill_rect(x + 21 + i * 2, y + 14 - h, 2, h, 0x000040D0);
+    }
 }
 
 static void systst_icon_netzwerk(int32_t x, int32_t y) {
@@ -1638,6 +1758,8 @@ static const struct sym_eintrag sym_tab[SYM_ANZAHL] = {
     [SYM_ORDNER]          = { alt_ordner_16, alt_ordner_32, 0, 0 },
     [SYM_PAPIERKORB]      = { 0, alt_papierkorb_32, px_papierkorb_16, 0 },
     [SYM_CMD]             = { alt_cmd_16, alt_cmd_32, 0, 0 },
+    [SYM_TERMINAL]        = { alt_terminal_16, alt_terminal_32, 0, 0 },
+    [SYM_ZEICHENTABELLE]  = { alt_zeichentabelle_16, alt_zeichentabelle_32, 0, 0 },
     [SYM_PROGRAMM]        = { 0, alt_programm_32, 0, 0 },          /* 16: alt_programm_16 mit Farbe, siehe unten */
     [SYM_DESKTOP]         = { alt_desktop_16, 0, 0, 0 },
     [SYM_BROWSER]         = { alt_browser_16, 0, 0, px_browser_32 },
@@ -1694,6 +1816,10 @@ static const struct sym_eintrag sym_tab[SYM_ANZAHL] = {
     [SYM_DRUCKER] = { 0, systst_icon_drucker, 0, 0 },
     [SYM_TOENE] = { 0, systst_icon_toene, 0, 0 },
     [SYM_SPRACHE] = { 0, systst_icon_sprache, 0, 0 },
+    [SYM_MOBILFUNK] = { 0, systst_icon_mobilfunk, 0, 0 },
+    [SYM_TELEFON]   = { alt_telefon_16, alt_telefon_32, 0, 0 },
+    [SYM_RETROWATCH] = { alt_retrowatch_16, alt_retrowatch_32, 0, 0 },
+    [SYM_SMS]       = { alt_sms_16, alt_sms_32, 0, 0 },
     [SYM_PROGRAMME]       = { 0, 0, 0, px_programme_32 },
     [SYM_DOKUMENTE]       = { 0, 0, 0, px_dokumente_32 },
     [SYM_SYSTEMSTEUERUNG] = { 0, 0, 0, px_systemsteuerung_32 },
@@ -1735,6 +1861,10 @@ static const struct { const char* name; int sym; } eingebaut[] = {
     { "Sicherung", SYM_SICHERUNG },         { "Ressourcenmonitor", SYM_RESMON }, { "ScanDisk", SYM_SCANDISK },
     { "Defragmentierung", SYM_DEFRAG },     { "Arbeitsplatz", SYM_ARBEITSPLATZ }, { "Papierkorb", SYM_PAPIERKORB },
     { "Dokumente", SYM_ORDNER },            { "Systemsteuerung", SYM_SYSTEMSTEUERUNG },
+    { "Terminal", SYM_TERMINAL },           { "Zeichentabelle", SYM_ZEICHENTABELLE },
+    { "Mobilfunk", SYM_MOBILFUNK },
+    { "Telefon", SYM_TELEFON },             { "Phone", SYM_TELEFON },
+    { "Uhr", SYM_RETROWATCH },
 };
 
 int symbol_fuer_eingebaut(const char* name) {

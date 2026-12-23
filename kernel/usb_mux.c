@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -155,6 +156,29 @@ static int mux_iso_frei(uint8_t adresse, uint8_t ep) {
     return sub[s]->iso_out_frei(adresse, ep);
 }
 
+/* Isochrone Eingabe (Kamera, Mikrofon, Sprachkanal von Bluetooth): fehlte hier bisher, deshalb ging sie auf
+ * Rechnern mit mehreren USB-Controllern nicht */
+static int mux_iso_in_einrichten(uint8_t adresse, uint8_t ep, uint16_t mps, uint8_t burst, uint32_t esit, uint8_t bi) {
+    int s = adr_sub(adresse);
+    if (s < 0 || !sub[s]->iso_in_einrichten) return 0;
+    return sub[s]->iso_in_einrichten(adresse, ep, mps, burst, esit, bi);
+}
+static int mux_iso_in_starten(uint8_t adresse, uint8_t ep) {
+    int s = adr_sub(adresse);
+    if (s < 0 || !sub[s]->iso_in_starten) return 0;
+    return sub[s]->iso_in_starten(adresse, ep);
+}
+static int mux_iso_in_lesen(uint8_t adresse, uint8_t ep, void* ziel, uint32_t max) {
+    int s = adr_sub(adresse);
+    if (s < 0 || !sub[s]->iso_in_lesen) return -1;
+    return sub[s]->iso_in_lesen(adresse, ep, ziel, max);
+}
+static int mux_iso_in_stoppen(uint8_t adresse, uint8_t ep) {
+    int s = adr_sub(adresse);
+    if (s < 0 || !sub[s]->iso_in_stoppen) return 0;
+    return sub[s]->iso_in_stoppen(adresse, ep);
+}
+
 const struct usb_hc_ops usb_mux_ops = {
     .control_transfer = mux_control_transfer,
     .port_anzahl = mux_port_anzahl,
@@ -174,4 +198,8 @@ const struct usb_hc_ops usb_mux_ops = {
     .iso_out_einrichten = mux_iso_einrichten,
     .iso_out_queue = mux_iso_queue,
     .iso_out_frei = mux_iso_frei,
+    .iso_in_einrichten = mux_iso_in_einrichten,
+    .iso_in_starten = mux_iso_in_starten,
+    .iso_in_lesen = mux_iso_in_lesen,
+    .iso_in_stoppen = mux_iso_in_stoppen,
 };

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -337,19 +338,17 @@ BOOL W w95_TzSpecificLocalTimeToSystemTime(const TIME_ZONE_INFORMATION* tz, cons
     (void)tz; if (!l || !u) return FALSE; *u = *l; return TRUE;   /* Win95OS rechnet in UTC (GetTimeZoneInformation: Abstand 0) */
 }
 
-/* ───── WINMM: keine MIDI-/Wave-Geraete (Ton ueber WASAPI) ───── */
+/* ───── WINMM: keine MIDI-Geraete und keine Aufnahme (Wiedergabe: ton.c/ton2.c) ───── */
 #define MM_KEIN 6   /* MMSYSERR_NODRIVER */
 DWORD W w95_timeGetTime(void) { return GetTickCount(); }
 UINT W w95_midiInGetNumDevs(void) { return 0; }
 UINT W w95_midiOutGetNumDevs(void) { return 0; }
 UINT W w95_waveInGetNumDevs(void) { return 0; }
-UINT W w95_waveOutGetNumDevs(void) { return 0; }
 #ifdef _WIN64   /* eine gemeinsame Fassung mit 5 Argumenten geht nur bei x64; unter x86 (stdcall) muss die Argumentzahl stimmen */
 #define MMF(n) UINT W w95_##n(void* a, void* b, void* c, void* d, void* e) { (void)a; (void)b; (void)c; (void)d; (void)e; return MM_KEIN; }
 MMF(midiInAddBuffer) MMF(midiInClose) MMF(midiInGetDevCapsW) MMF(midiInOpen) MMF(midiInPrepareHeader) MMF(midiInReset) MMF(midiInStart)
 MMF(midiInUnprepareHeader) MMF(midiOutClose) MMF(midiOutGetDevCapsW) MMF(midiOutLongMsg) MMF(midiOutOpen) MMF(midiOutPrepareHeader)
-MMF(midiOutReset) MMF(midiOutShortMsg) MMF(midiOutUnprepareHeader) MMF(waveOutClose) MMF(waveOutOpen) MMF(waveOutPause)
-MMF(waveOutPrepareHeader) MMF(waveOutReset) MMF(waveOutRestart) MMF(waveOutUnprepareHeader) MMF(waveOutWrite)
+MMF(midiOutReset) MMF(midiOutShortMsg) MMF(midiOutUnprepareHeader)
 #endif
 
 /* ───── WS2_32 ───── */
@@ -482,11 +481,7 @@ LONG W w95_NtQueryInformationProcess(HANDLE p, int k, void* b, ULONG n, ULONG* r
 }
 
 #ifdef _WIN64
-/* Funktionstabellen fuer JIT-Code (V8): werden angenommen, aber nicht ausgewertet - Ausnahmen in JIT-Code entpackt
- * Win95OS nicht (die SEH-Schicht kennt nur die Tabellen der geladenen Module) */
-LONG W w95_RtlAddGrowableFunctionTable(void** t, void* e, DWORD n, DWORD max, ULONG_PTR a, ULONG_PTR b) { (void)e; (void)n; (void)max; (void)a; (void)b; if (t) *t = (void*)(ULONG_PTR)1; return 0; }
-void W w95_RtlGrowFunctionTable(void* t, DWORD n) { (void)t; (void)n; }
-void W w95_RtlDeleteGrowableFunctionTable(void* t) { (void)t; }
+/* RtlAddGrowableFunctionTable & Co.: seit Dez 2026 im Kern (kernel/windows_seh.c) */
 #endif
 /* ntdll: einen ANDEREN Prozess anhalten/fortsetzen (crashpad vor dem Speicherabbild) gibt es unter Win95OS nicht - ehrlich
  * STATUS_NOT_IMPLEMENTED statt fehlender Funktion (crashpad sprang sonst nach Adresse 0) */

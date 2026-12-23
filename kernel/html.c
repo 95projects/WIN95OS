@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -806,6 +807,7 @@ static void ibox_freigeben(struct ibox* b) {
 void (*html_schatten_haken)(struct dom_node* wurzel) = 0;   /* js: ein Schattenbaum (Frame-Inhalt) wird gleich freigegeben */
 void html_baum_freigeben(struct dom_node* knoten) {
     if (!knoten) return;
+    if (knoten->typ == DOM_ELEMENT) css_zustand_vergessen(knoten);
     if (knoten->bild) { browserbild_freigeben(knoten->bild); knoten->bild = 0; }
     if (knoten->bgbild) { browserbild_freigeben(knoten->bgbild); knoten->bgbild = 0; }
     if (knoten->typ == DOM_TEXT) render_highlight_knoten_frei(knoten);

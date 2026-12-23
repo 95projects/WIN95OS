@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -6,6 +7,7 @@
 #include "usb_hub.h"
 #include "usb_msc.h"
 #include "usb_net.h"
+#include "usb_seriell.h"
 #include "usb_audio.h"
 #include "usb_mikro.h"
 #include "uvc.h"
@@ -470,6 +472,61 @@ struct usb_geraet* usb_geraet_enumerieren_bei_adresse(
         usb_hub_enumerieren(g);
     }
 
+    /* Dez 2026: Verbundgeraete. Bisher zaehlte nur die ERSTE Schnittstelle. Hier wird die volle Konfiguration (bis 512 Byte)
+     * noch einmal gelesen und je Schnittstelle gepruft: eine CDC-ACM-Schnittstelle (Klasse 02/02 mit Datenschnittstelle 0A)
+     * hinter einer anderen ersten Schnittstelle (Massenspeicher, HID, Drucker) geht an usb_seriell; ein Massenspeicher-Teil
+     * (08/06/50) hinter einer CDC- oder Hersteller-Schnittstelle geht an usb_msc. Es wird keine Konfiguration neu gesetzt. */
+    int verbund_cdc = 0, verbund_msc_nach_cdc = 0;
+    if (g && dd.bDeviceClass != 0x09 && dd.bNumConfigurations >= 1) {
+        static uint8_t vp[512];
+        uint8_t vs[8];
+        setup_paket_bauen(vs, 0x80, USB_REQ_GET_DESCRIPTOR, (uint16_t)(USB_DESC_CONFIG << 8), 0, 9);
+        int vn = hc->control_transfer(neue_adresse, max_paket0, vs, vp, 9, 1, lowspeed);
+        if (vn >= 9) {
+            uint16_t vg = (uint16_t)(vp[2] | (vp[3] << 8));
+            if (vg > sizeof(vp)) vg = sizeof(vp);
+            if (vg > 9) {
+                setup_paket_bauen(vs, 0x80, USB_REQ_GET_DESCRIPTOR, (uint16_t)(USB_DESC_CONFIG << 8), 0, vg);
+                vn = hc->control_transfer(neue_adresse, max_paket0, vs, vp, vg, 1, lowspeed);
+            } else vn = 0;
+            if (vn >= 9) {
+                if (vg > (uint16_t)vn) vg = (uint16_t)vn;
+                int cur = -1, cur_alt = 0, cdc_comm = 0, cdc_daten = 0, msc_if = -1, anzahl_if = 0;
+                int in_msc = 0; uint8_t m_in = 0, m_out = 0; uint16_t m_in_mp = 0, m_out_mp = 0;
+                for (int q = vp[0]; q + 2 <= (int)vg; q += vp[q] ? vp[q] : (int)vg) {
+                    if (!vp[q]) break;
+                    if (vp[q + 1] == USB_DESC_INTERFACE && q + 9 <= (int)vg) {
+                        cur = vp[q + 2]; cur_alt = vp[q + 3]; in_msc = 0;
+                        if (cur_alt == 0) anzahl_if++;
+                        if (cur_alt == 0 && vp[q + 5] == 0x02 && vp[q + 6] == 0x02 && vp[q + 7] != 0xFF) cdc_comm = 1;
+                        if (cur_alt == 0 && vp[q + 5] == 0x0A) cdc_daten = 1;
+                        if (cur_alt == 0 && vp[q + 5] == 0x08 && vp[q + 6] == 0x06 && vp[q + 7] == 0x50 && msc_if < 0) { msc_if = cur; in_msc = 1; }
+                    } else if (vp[q + 1] == USB_DESC_ENDPOINT && in_msc && q + 7 <= (int)vg && (vp[q + 3] & 3) == 2) {
+                        uint8_t a = vp[q + 2]; uint16_t mp = (uint16_t)(vp[q + 4] | (vp[q + 5] << 8)) & 0x7FF;
+                        if ((a & 0x80) && !m_in) { m_in = a; m_in_mp = mp; }
+                        if (!(a & 0x80) && !m_out) { m_out = a; m_out_mp = mp; }
+                    }
+                }
+                (void)cur;
+                if (anzahl_if > 1 && cdc_comm && cdc_daten && if_klasse != 0x02 && if_klasse != 0x0A) verbund_cdc = 1;
+                /* Massenspeicher hinter der ersten Schnittstelle: Endpunkte nachtragen, solange die erste keine Bulk-Endpunkte hatte */
+                if (anzahl_if > 1 && msc_if >= 0 && msc_if != if_nummer && if_klasse != 0x08 && !g->bulk_in_ep_adresse &&
+                    m_in && m_out && hc->bulk_endpunkt_einrichten) {
+                    if (hc->bulk_endpunkt_einrichten(neue_adresse, m_in, m_in_mp, 1) &&
+                        hc->bulk_endpunkt_einrichten(neue_adresse, m_out, m_out_mp, 0)) {
+                        g->bulk_in_ep_adresse = m_in; g->bulk_in_ep_max_paket = m_in_mp;
+                        g->bulk_out_ep_adresse = m_out; g->bulk_out_ep_max_paket = m_out_mp;
+                        g->bulk_eps_eingerichtet = 1;
+                        g->interface_nummer = (uint8_t)msc_if;
+                        serial_debug_print("[usb] Verbundgeraet: Massenspeicher-Teil gefunden.\n");
+                        if (if_klasse == 0x02 || if_klasse == 0x0A) verbund_msc_nach_cdc = 1;   /* CDC ist die erste Schnittstelle: ihre Uebernahme darf die Konfiguration nicht neu setzen */
+                        usb_msc_geraet_gefunden(g);
+                    }
+                }
+            }
+        }
+    }
+
     /* Mass-Storage-Klassentreiber anstossen — Bulk-Only Transport
      * (Interface-Protokoll 0x50) mit SCSI-Transparent-Befehlssatz
      * (Interface-Subklasse 0x06), siehe usb_msc.c. Deutlich haeufiger
@@ -503,6 +560,15 @@ struct usb_geraet* usb_geraet_enumerieren_bei_adresse(
     if (g && if_klasse == 0xE0 && if_subklasse == 0x01 && if_protokoll == 0x01) {
         bt_hci_geraet_gefunden(g);   /* Bluetooth-Adapter (HCI ueber USB) */
         audio_belegt = 1;            /* nicht auch noch als Netzwerkgeraet pruefen */
+    }
+    /* Dez 2026: serielle USB-Geraete (CDC-ACM, FTDI, CP210x, CH340) fuer das Terminal, siehe usb_seriell.c */
+    if (g && (verbund_cdc || verbund_msc_nach_cdc) && !audio_belegt && usb_seriell_verbund_pruefen(g)) {
+        /* Dez 2026: CDC-Teil eines Verbundgeraets (z. B. Debugger mit Massenspeicher + Seriell) */
+    } else
+    if (g && !audio_belegt && dd.bDeviceClass != 0x09 && if_klasse != 0x03 && if_klasse != 0x07 &&
+        if_klasse != 0x08 && if_klasse != 0x09 && usb_seriell_geraet_pruefen(g)) {
+        /* Nicht audio_belegt setzen: ein Modem hat neben den seriellen Schnittstellen oft eine Netzwerk-Schnittstelle
+         * (ECM/NCM/RNDIS); usb_net sucht sie weiter unten selbst und nimmt reine Serialgeraete nicht. */
     }
     if (g && !audio_belegt && dd.bDeviceClass != 0x09 && if_klasse != 0x03 && if_klasse != 0x07 &&
         if_klasse != 0x08 && if_klasse != 0x09) {
@@ -649,6 +715,7 @@ static void geraet_wegraeumen(struct usb_geraet* g) {
     if (g->interface_klasse == 0x08) usb_msc_geraet_entfernt(g);
     if (g->interface_klasse == 0x07) usb_drucker_geraet_entfernt(g);
     usb_net_geraet_entfernt(g);
+    usb_seriell_geraet_entfernt(g);
     bt_hci_geraet_entfernt(g);
     usb_audio_geraet_entfernt(g);
     usb_mikro_entfernt(g);

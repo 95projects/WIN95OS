@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -144,7 +145,10 @@ static void last_waechter(void) {
       for (int k = 0; k < 5 && haenger_profil_top(k, &nm, &us); k++) { p = 0; txt_an(z[n], &p, "  "); dez_an(z[n], &p, us); txt_an(z[n], &p, " us  "); txt_an(z[n], &p, nm ? nm : "?"); n++; } }
     p = 0; txt_an(z[n], &p, "Sperre Besitzer "); { int b = g_kernel_lock_besitzer; if (b < 0) txt_an(z[n], &p, "frei"); else dez_an(z[n], &p, (unsigned long long)b); }
     txt_an(z[n], &p, "  Ticks "); dez_an(z[n], &p, timer_get_ticks()); n++;
-    console_bericht_zeigen(zz, n);
+    /* Dez 2026: nicht mehr als roter Kasten im Bild - hohe Last ist kein Fehler, und ein Normalnutzer soll keinen "Testversion"-
+     * Eindruck bekommen. Der Bericht geht nur noch auf die serielle Schnittstelle (wie der Haenger-Bericht von diesem Kern; die
+     * Diagnose-Liste von "Details >>" hat keine Sperre und darf von hier aus nicht beschrieben werden). */
+    for (int i = 0; i < n; i++) { serial_debug_print(zz[i]); serial_debug_print("\n"); }
 }
 extern struct spinlock g_heap_lock, g_pmm_lock;
 static void haenger_waechter(int eigener_kern) {

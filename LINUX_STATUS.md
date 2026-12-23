@@ -66,7 +66,7 @@ Ziel: Linux-x86-64-Programme als installierbare Pakete (`.PKG`, `Laufzeit=Linux`
 * Speicher wird sofort belegt (kein Nachladen bei Seitenfehlern), fork kopiert den ganzen Adressraum (kein Copy-on-Write), mmap-Dateien werden kopiert.
 * Ohne Image ist das Dateisystem FAT32 (keine Rechte, keine Symlinks, Gross-/Kleinschreibung egal); mit ext2-Image siehe Stufe 7.
 * Terminal: ESC-Sequenzen werden verschluckt, kein Rohmodus -> ncurses geht noch nicht.
-* Keine Grafik/Audio (X11/Wayland/OpenGL/Vulkan/ALSA) — Steam und Spiele sind **noch nicht** moeglich.
+* ~~Keine Grafik~~ (ueberholt: Wayland, X11 ueber Xwayland, OpenGL/Vulkan in Software seit Stufe 14-17). Weiterhin **kein Ton** (kein ALSA/PulseAudio/PipeWire).
 * Getestet nur in QEMU (q35, 2 Kerne).
 
 ## Fehlersuche
@@ -367,3 +367,14 @@ Testaufbau: QEMU ohne KVM (reine Software-Emulation), Netz ueber rtl8139, `wlkom
 - Ergebnis in QEMU: Das Steam-Fenster ("Updating Steam ...", Fortschrittsbalken) erscheint im Win95OS-Fenster, das Client-Update (505 MB) wird komplett geladen. Das Entpacken ("Extracting package...") laeuft ohne Absturz, ist in der Emulation aber extrem langsam (die Oberflaeche reagiert dabei nur sporadisch, weil der Kern lange gesperrt ist).
 - **Nicht geprueft:** Ob das Entpacken fertig wird, der Steam-Anmeldebildschirm erscheint, Anmeldung, Spiele. Noch offen: `clone3` (435) fehlt (glibc faellt auf clone zurueck), python3 und zenity im Abbild.
 - Alter Hinweis bleibt: Beim Kopieren neuer LINUX.000-005 alte Teildateien LINUX.006 ... vorher loeschen.
+
+## Ton fuer Linux-Programme (ALSA), 19.12.2026
+- `kernel/linux_snd.c`: /dev/snd/controlC0 und /dev/snd/pcmC0D0p (nur Wiedergabe, Karte "Win95OS") als Geraete der Linux-Schicht; ioctl-Nachbildung (hw_params mit Verfeinerung, sw_params, STATUS, SYNC_PTR, WRITEI_FRAMES, PREPARE/START/DROP/DRAIN/PAUSE), Ausgabe ueber den Audio-Mischer des Kernels (`audio_open`/`audio_write`). Nur 64-Bit-Programme (32-Bit bekommt ENOENT).
+- `libasound.so.2` (alsa-lib 1.2.11, LGPL-2.1) und `/usr/share/alsa` liegen im Linux-Abbild (`tools/rootfs/ton_ergaenzen.sh`); "default" ist `plug:hw:0`, Format- und Ratenumrechnung uebernimmt libasound.
+- In QEMU (Intel HDA, WAV-Mitschnitt) geprueft: S16 stereo 44,1 kHz, Float mono 48 kHz, U8 mono 22,05 kHz - Tonhoehen 440/659/330 Hz richtig, Dauer stimmt, drain liefert 0.
+- **Nicht vorhanden:** Aufnahme/Mikrofon, mmap-Zugriff, Mixer-Elemente (Lautstaerke ueber das System), PulseAudio/PipeWire-Server (Programme fallen meist auf ALSA zurueck), 32-Bit-Programme, Mehrkanal (wird auf Stereo gemischt). Nicht auf echter Hardware geprueft.
+
+## 19.12.2026: OpenGL erneut geprueft
+`glxgears` (llvmpipe ueber Xwayland/wlkomp) laeuft nach den Ton-Aenderungen weiter und zeichnet die Zahnraeder im Linux-Fenster (QEMU). Das Windows-Gegenstueck (Mesa softpipe als `opengl32.dll`) steht in OPENGL_STATUS.md.
+
+**.NET 8 (19.12.2026):** `dotnet` liegt im Abbild (Ubuntu-Pakete, siehe DOTNET_STATUS.md). Neu: `membarrier`, `mlock`-Familie, echter Code-Selektor im Signal-Kontext, `si_code` fuer SIGFPE/SIGILL/SIGBUS. Aufruf mit `DOTNET_EnableWriteXorExecute=0`.

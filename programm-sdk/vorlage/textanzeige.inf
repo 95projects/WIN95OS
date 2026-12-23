@@ -1,0 +1,15 @@
+# Paketbeschreibung (Format: kernel/paketfmt.h, Werkzeug: tools/pkgbau.c)
+# Zeilen mit # sind Kommentare. Alle Schluessel stehen in programm-sdk/README.md.
+Name=Textanzeige
+Version=1.0
+Hersteller=Unbekannt
+Beschreibung=Vorlage aus dem Programm-SDK: zeigt Textdateien an
+# Programm=DATEI.ELF|Name im Startmenue (mehrere Zeilen moeglich)
+Programm=TEXTANZEIGE.ELF|Textanzeige
+# Eigene Dateiendung (Doppelklick im Explorer oeffnet dann dieses Programm):
+# Endung=.XYZ|TEXTANZEIGE.ELF
+# Rechte: Keine | Dateien | Netzwerk | Mikrofon | Kamera (mehrere mit Komma)
+# Ohne "Dateien" darf das Programm nur im eigenen Programm- und Datenordner
+# und in der Datei lesen/schreiben, mit der es gestartet wurde.
+Rechte=Dateien
+Daten=Ja

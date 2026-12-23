@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0 */
+/* Copyright (c) 2026 Quadrat */
 #ifndef TRIM_H
 #define TRIM_H
 #include <stdint.h>

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -87,6 +88,7 @@ void dateifreigabe_ui_tick(void);   /* Hintergrundbetrieb + Selbststart der Ordn
 void programm_wlan_open(void);        /* Systemsteuerung > WLAN, wlan_ui.c */
 void wlan_ui_tick(void);
 void programm_bluetooth_open(void);   /* Systemsteuerung > Bluetooth, bluetooth_ui.c */
+void programm_mobilfunk_open(void);     /* Systemsteuerung > Mobilfunk, mobilfunk_ui.c */
 void programm_wiederherstellung_open(void);
 void programm_netzwerk_open(void);
 void programm_akku_open(void);
@@ -101,6 +103,8 @@ void programm_scandisk_open(void);
 void programm_virenscan_open(void);
 void programm_virenscan_pfad_pruefen(const char* pfad);   /* Datei oder Ordner, aus dem Explorer */
 void programm_virenscan_tick(void);
+void programm_formatieren_open(char laufwerk);   /* Formatieren-Dialog (Kontextmenue eines Laufwerks), festplatten.c */
+void programm_ohne_anmeldung(const char* konto);        /* Sitzung + Profil, wenn keine Anmeldung noetig ist */
 void programm_festplatten_open(void);   /* Festplattenverwaltung (grafisches diskpart), festplatten.c */
 void programm_defrag_open(void);
 void programm_browser_open(void);

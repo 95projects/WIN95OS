@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -201,8 +202,8 @@ static void vp_audio_entry(void) {
     if (!pcm || !puffer_sichern(&buf, &buf_cap, 4096)) { ton_text("Ton: zu wenig Arbeitsspeicher", 0); goto ende; }
     {
         const char* bn = audio_backend_name();
-        uint32_t ring = (bn[0] == 'A' && bn[1] == 'C') ? 126976u : 28672u;   /* Ringpuffer-Fuellstand der Treiber */
-        vp_audio_lat = (uint32_t)(((uint64_t)ring * 1000u) / ((uint64_t)rate * (uint64_t)nout * 2u));
+        uint32_t ring = (bn[0] == 'A' && bn[1] == 'C') ? 126976u : 61440u;   /* Ringpuffer-Fuellstand der Treiber */
+        vp_audio_lat = (uint32_t)(((uint64_t)ring * 1000u) / ((uint64_t)rate * (uint64_t)nout * 2u)) + 8192u * 1000u / (uint32_t)rate;   /* dazu der Ring des Mischers */
     }
     ton_text(opus ? "Ton: Opus, " : "Ton: AAC, ", 0);
     {

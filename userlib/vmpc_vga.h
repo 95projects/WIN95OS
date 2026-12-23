@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -298,7 +299,9 @@ int vm_pc_bild(vm_pc* pc, uint32_t* ziel, int ziel_max_pixel, int* w, int* h) {
         }
         return 1;
     }
-    int bw = (pc->crtc[1] + 1) * 8 / ((pc->seq[1] & 8) ? 2 : 1);
+    /* 256 Farben: ein Bildpunkt dauert zwei Punkttakte, ein Zeichentakt liefert also nur 4 Punkte (Modus 13h und
+     * Mode X: 320 breit). Mit 8 stand jede Zeile doppelt nebeneinander (Dez 2026, Dune II). */
+    int bw = (pc->crtc[1] + 1) * ((pc->gc[5] & 0x40) ? 4 : 8) / ((pc->seq[1] & 8) ? 2 : 1);
     int div = ((pc->crtc[9] & 0x1F) + 1) * ((pc->crtc[9] & 0x80) ? 2 : 1);
     int bh = hoehe / div;
     if (bw * bh > ziel_max_pixel || bw < 8 || bh < 8) { *w = 0; *h = 0; return 0; }

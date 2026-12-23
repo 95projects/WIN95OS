@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -19,11 +20,11 @@
 #include "mpa.h"
 #include "flac.h"
 
-struct ad_aus { int16_t* p; uint32_t n, kap; int kan; int voll; };   /* n = Werte (nicht Frames) */
+struct ad_aus { int16_t* p; uint32_t n, kap; int kan; int voll; uint32_t max; };   /* n = Werte (nicht Frames) */
 static int ad_anhaengen(struct ad_aus* a, const int16_t* d, uint32_t werte) {
-    if (a->n + werte > AUDIODEC_MAX_WERTE) { a->voll = 1; return -1; }
+    if (a->n + werte > a->max) { a->voll = 1; return -1; }
     if (a->n + werte > a->kap) {
-        uint32_t nk = a->kap ? a->kap : 65536; while (nk < a->n + werte) nk *= 2; if (nk > AUDIODEC_MAX_WERTE) nk = AUDIODEC_MAX_WERTE;
+        uint32_t nk = a->kap ? a->kap : 65536; while (nk < a->n + werte) nk *= 2; if (nk > a->max) nk = a->max;
         int16_t* np = (int16_t*)AD_ALLOC((size_t)nk * 2u); if (!np) return -2;
         if (a->p) { memcpy(np, a->p, (size_t)a->n * 2u); AD_FREI(a->p); }
         a->p = np; a->kap = nk;
@@ -176,7 +177,12 @@ static int ad_flac(const uint8_t* d, size_t n, struct ad_aus* a, int* rate, cons
 }
 
 int audiodec_dekodieren(const uint8_t* d, size_t n, int16_t** pcm, uint32_t* frames, int* kan, int* rate, const char** fehler) {
-    struct ad_aus a; memset(&a, 0, sizeof a); const char* fe = "Format wird nicht erkannt"; int rc = -1; *pcm = 0; *frames = 0; *kan = 0; *rate = 0;
+    int r = audiodec_dekodieren_max(d, n, pcm, frames, kan, rate, fehler, AUDIODEC_MAX_WERTE);
+    if (r == 1) { audiodec_frei(*pcm); *pcm = 0; *frames = 0; *fehler = "zu lang"; return -1; }   /* wie bisher: kein gekuerztes Ergebnis */
+    return r;
+}
+int audiodec_dekodieren_max(const uint8_t* d, size_t n, int16_t** pcm, uint32_t* frames, int* kan, int* rate, const char** fehler, uint32_t max_werte) {
+    struct ad_aus a; memset(&a, 0, sizeof a); a.max = max_werte; const char* fe = "Format wird nicht erkannt"; int rc = -1; *pcm = 0; *frames = 0; *kan = 0; *rate = 0;
     size_t off = 0;
     if (n >= 10 && memcmp(d, "ID3", 3) == 0) { off = 10 + (((size_t)(d[6] & 127) << 21) | ((size_t)(d[7] & 127) << 14) | ((size_t)(d[8] & 127) << 7) | (d[9] & 127)); if (off > n) off = n; }
     const uint8_t* e = d + off; size_t en = n - off;
@@ -186,7 +192,9 @@ int audiodec_dekodieren(const uint8_t* d, size_t n, int16_t** pcm, uint32_t* fra
     else if (en >= 7 && e[0] == 0xFF && (e[1] & 0xF6) == 0xF0) rc = ad_adts(e, en, &a, rate, &fe);
     else if (en >= 4 && e[0] == 0xFF && (e[1] & 0xE0) == 0xE0) rc = ad_mp3(e, en, &a, rate, &fe);
     else if (n >= 4 && memcmp(d, "fLaC", 4) == 0) rc = ad_flac(d, n, &a, rate, &fe);
+    int gekuerzt = 0;
+    if (rc != 0 && a.voll && a.n > 0 && a.kan > 0) { rc = 0; gekuerzt = 1; }   /* Obergrenze erreicht: der Anfang ist da */
     if (rc != 0) { if (a.p) AD_FREI(a.p); *fehler = fe; return -1; }
     if (a.n == 0 || a.kan < 1) { if (a.p) AD_FREI(a.p); *fehler = "keine Audiodaten"; return -1; }
-    *pcm = a.p; *kan = a.kan; *frames = a.n / (uint32_t)a.kan; return 0;
+    *pcm = a.p; *kan = a.kan; *frames = a.n / (uint32_t)a.kan; return gekuerzt;
 }

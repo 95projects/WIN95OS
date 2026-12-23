@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -265,6 +266,13 @@ int windows_seitenfehler(struct interrupt_frame* f, uint64_t cr2) {
     int stapel = va >= w->stapel_unten && va < w->l_stack;
     kernel_lock();
     if (!stapel && !(va >= w->l_arena && va < w->arena_next) && !(f->cs == 0x08 && va >= w->l_arena && va < arena_ende(w))) { kernel_unlock(); return 0; }   /* Kern-Kopie in Programmspeicher: ganze Arena zulaessig */
+    /* PE32: Befehlsabruf (Bit 4) auf eine vorhandene NX-Seite der Arena. 32-Bit-Programme kennen unter Windows ohne PAE kein NX; Mesa (rtasm/translate_sse)
+     * legt per VirtualAlloc Code an, dessen Seiten vorher schon ein Kernzugriff (w_uok) als NX angelegt haben konnte -> Endlosschleife auf derselben Adresse.
+     * Heap-/Arena-Seiten werden darum ausfuehrbar; Stapel und Programmbild-Abschnitte bleiben, wie sie sind. */
+    if (w->pe32 && (f->err_code & 0x10) && !stapel && userspace_virt_to_phys(w->pml4, va)) {
+        uint64_t e = userspace_pte_lesen(w->pml4, va);
+        if (e & PAGE_NX) { userspace_protect_page(w->pml4, va, PAGE_USER | (e & PAGE_WRITABLE)); kernel_unlock(); return 1; }
+    }
     if (userspace_virt_to_phys(w->pml4, va)) { kernel_unlock(); return 1; }   /* anderer Thread war schneller: Zugriff wiederholen (frueher 0 = fatale Ausnahme) */
     int ok = w_wmap_neu(w, va, PAGE_USER | PAGE_WRITABLE | (stapel ? PAGE_NX : 0)) == 0;
     kernel_unlock();
@@ -658,6 +666,15 @@ struct w_h* w_h_hol(struct w_proz* w, uint64_t handle) {
 int w_echtes_laufwerk(char b) {
     return b >= 'D' && b <= 'Y' && vfs_laufwerk_gemountet(b) && (vfs_laufwerk_ata_drive(b) >= 0 || vfs_netzlaufwerk_info(b, 0, 0));
 }
+/* C:\\Program Files\\dotnet (apphost sucht die Laufzeit dort): einmal fuer alle Programme, nicht je privater Welt.
+ * Nur wenn der Ordner im echten C: existiert; sonst bleibt C: die private Welt. */
+int w_dotnet_gemeinsam(const char* rest) {
+    static const char vor[] = "\\Program Files\\dotnet";
+    int i = 0;
+    for (; vor[i]; i++) { char c = rest[i]; if (c >= 'a' && c <= 'z') c = (char)(c - 32); char d = vor[i]; if (d >= 'a' && d <= 'z') d = (char)(d - 32); if (c != d) return 0; }
+    if (rest[i] && rest[i] != '\\') return 0;
+    return vfs_exists("C:\\Program Files\\dotnet");
+}
 int w_pfad(struct w_proz* w, const char* win, char* host, int max, char* winvoll) {
     char t[600]; int o = 0;
     const char* p = win;
@@ -691,7 +708,8 @@ int w_pfad(struct w_proz* w, const char* win, char* host, int max, char* winvoll
     { const char* b = out; for (int k = 0; k < ol; k++) if (out[k] == '\\') b = out + k + 1;
       if (w_gleich_i(b, "NUL")) return 2; if (w_gleich_i(b, "CONIN$")) return 3; if (w_gleich_i(b, "CONOUT$") || w_gleich_i(b, "CON")) return 4; }
     int h = 0;
-    if (laufw == 'C') { for (int k = 0; w->wurzel[k] && h < max - 1; k++) host[h++] = w->wurzel[k]; }
+    if (laufw == 'C' && w_dotnet_gemeinsam(out)) { host[h++] = 'C'; host[h++] = ':'; }   /* gemeinsame .NET-Laufzeit: C:\\Program Files\\dotnet ist in jeder Welt dasselbe wie unter Win95OS */
+    else if (laufw == 'C') { for (int k = 0; w->wurzel[k] && h < max - 1; k++) host[h++] = w->wurzel[k]; }
     else if (laufw == 'Z') { host[h++] = 'C'; host[h++] = ':'; }
     else if (w_echtes_laufwerk(laufw)) { host[h++] = laufw; host[h++] = ':'; }   /* D: bis Y: = eingehaengte Laufwerke (USB-Sticks usw.) */
     else return -1;
@@ -780,7 +798,7 @@ static const char* const w_env_vorgabe[] = {
     "ALLUSERSPROFILE=C:\\ProgramData", "APPDATA=C:\\Users\\win95\\AppData\\Roaming", "COMPUTERNAME=WIN95OS", "ComSpec=C:\\Windows\\System32\\cmd.exe",
     "HOMEDRIVE=C:", "HOMEPATH=\\Users\\win95", "LOCALAPPDATA=C:\\Users\\win95\\AppData\\Local", "NUMBER_OF_PROCESSORS=1", "OS=Windows_NT",
     "PATH=C:\\Windows\\System32;C:\\Windows", "PATHEXT=.COM;.EXE;.BAT;.CMD", "PROCESSOR_ARCHITECTURE=AMD64", "ProgramData=C:\\ProgramData",
-    "ProgramFiles=C:\\Program Files", "ProgramFiles(x86)=C:\\Program Files (x86)", "ProgramW6432=C:\\Program Files", "PUBLIC=C:\\Users\\Public", "SystemDrive=C:",
+    "DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1", "ProgramFiles=C:\\Program Files", "ProgramFiles(x86)=C:\\Program Files (x86)", "ProgramW6432=C:\\Program Files", "PUBLIC=C:\\Users\\Public", "SystemDrive=C:",
     "SystemRoot=C:\\Windows", "TEMP=C:\\Users\\win95\\AppData\\Local\\Temp", "TMP=C:\\Users\\win95\\AppData\\Local\\Temp", "USERNAME=win95",
     "USERPROFILE=C:\\Users\\win95", "windir=C:\\Windows", 0 };
 
@@ -847,8 +865,68 @@ void w_cmdline_setzen(struct w_proz* w) {
     w_wpoke(w, ziel, wc, (uint64_t)(lc + 1) * 2); kfree(wc);
     w_wpoke(w, pp + 0x70, &len, 2); w_wpoke(w, pp + 0x72, &mx, 2); w_wpoke(w, pp + 0x78, &ziel, 8);
 }
+/* .NET-Programm mit apphost (kleine .exe, die die Laufzeit sucht), aber keine Laufzeit da: Dateiinhalt enthaelt den Namen der
+ * Umgebungsvariablen DOTNET_ROOT (UTF-16). Eigenstaendige Programme tragen hostfxr.dll neben der .exe, das Hauptprogramm dotnet.exe
+ * hat host\\fxr daneben - beide gelten als lauffaehig. */
+/* .NET-Programm mit apphost (kleine .exe, die die Laufzeit sucht): der Dateiinhalt enthaelt den Namen der Umgebungsvariablen
+ * DOTNET_ROOT (UTF-16). Eigenstaendige Programme tragen hostfxr.dll neben der .exe, das Hauptprogramm dotnet.exe hat host\\fxr
+ * daneben - beide sind keine apphost-Programme im hier gemeinten Sinn.
+ * Rueckgabe: 0 = kein apphost, 1 = apphost; dllname (mit '\\') = der in die Datei eingetragene Name der Programm-DLL, leer wenn
+ * nicht lesbar. */
+static int w_apphost_pruefen(const char* pfad, char* dllname, int max) {
+    dllname[0] = 0;
+    char d[260]; w_kopie(d, 200, pfad); int l = (int)strlen(d); while (l > 0 && d[l - 1] != '\\') l--;
+    char t[300]; w_kopie(t, 200, d); t[l] = 0; w_kopie(t + l, 80, "hostfxr.dll"); if (vfs_exists(t)) return 0;
+    w_kopie(t, 200, d); t[l] = 0; w_kopie(t + l, 80, "host\\fxr"); if (vfs_exists(t)) return 0;
+    int fd = vfs_open(pfad); if (fd < 0) return 0;
+    enum { MAXD = 600 * 1024 };
+    uint8_t* b = kmalloc(MAXD); if (!b) { vfs_close(fd); return 0; }
+    int n = 0, r; while (n < MAXD && (r = vfs_read(fd, b + n, MAXD - n)) > 0) n += r;
+    vfs_close(fd);
+    static const uint8_t mu[] = { 'D', 0, 'O', 0, 'T', 0, 'N', 0, 'E', 0, 'T', 0, '_', 0, 'R', 0, 'O', 0, 'O', 0, 'T', 0 };
+    int gef = 0;
+    if (n >= 64 && n < MAXD) for (int i = 0; i + (int)sizeof mu <= n; i += 2) { if (b[i] == 'D' && !memcmp(b + i, mu, sizeof mu)) { gef = 1; break; } }
+    if (gef) {   /* Name der DLL: Text auf ".dll", davor ein NUL, danach eine lange NUL-Folge (der Platz fuer den Namen ist 1024 Byte gross; Importnamen haben sie nicht) */
+        for (int i = 1; i + 4 < n && !dllname[0]; i++) {
+            if (b[i - 1] != 0 || b[i] < 33 || b[i] > 126) continue;
+            int e = i; while (e < n && b[e] >= 32 && b[e] <= 126) e++;
+            if (e - i < 5 || e - i >= max || e + 900 > n || b[e] != 0) continue;
+            if (!(b[e - 4] == '.' && (b[e - 3] | 32) == 'd' && (b[e - 2] | 32) == 'l' && (b[e - 1] | 32) == 'l')) { i = e; continue; }
+            int nuller = 1; for (int k = 1; k < 900; k++) if (b[e + k]) nuller = 0;
+            if (!nuller) { i = e; continue; }
+            for (int k = 0; k < e - i; k++) dllname[k] = b[i + k] == '/' ? '\\' : (char)b[i + k];
+            dllname[e - i] = 0;
+        }
+    }
+    kfree(b);
+    return gef;
+}
+int windows_starten(const char* pfad, const char* args, const char* daten);
+/* apphost-Programme laufen ueber dotnet.exe mit der Programm-DLL (die Laufzeit ist dieselbe): Rueckgabe wie windows_starten,
+ * ELF_ERR_DOTNET wenn die Laufzeit fehlt, 0x7FFFFFFF = kein apphost-Programm */
+static int w_apphost_starten(const char* pfad, const char* args, const char* daten) {
+    char dll[128];
+    if (!w_apphost_pruefen(pfad, dll, sizeof dll)) return 0x7FFFFFFF;
+    if (!vfs_exists("C:\\Program Files\\dotnet\\host\\fxr") || !vfs_exists("C:\\Program Files\\dotnet\\dotnet.exe")) return ELF_ERR_DOTNET;
+    char ord[260]; w_kopie(ord, 250, pfad); int l = (int)strlen(ord); while (l > 0 && ord[l - 1] != '\\') l--; ord[l] = 0;
+    const char* nm = pfad + l; char basis[40]; { int k = 0; while (nm[k] && nm[k] != '.' && k < 30) { basis[k] = nm[k]; k++; } basis[k] = 0; }
+    char zeile[700]; int o = 0;
+    zeile[o++] = '"';
+    if ((ord[0] == 'C' || ord[0] == 'c') && ord[1] == ':') { zeile[o++] = 'Z'; for (int k = 1; ord[k] && o < 450; k++) zeile[o++] = ord[k]; }
+    else for (int k = 0; ord[k] && o < 450; k++) zeile[o++] = ord[k];
+    if (dll[0]) { for (int k = 0; dll[k] && o < 520; k++) zeile[o++] = dll[k]; }
+    else { for (int k = 0; basis[k] && o < 520; k++) zeile[o++] = basis[k]; zeile[o++] = '.'; zeile[o++] = 'd'; zeile[o++] = 'l'; zeile[o++] = 'l'; }
+    zeile[o++] = '"';
+    if (args && args[0]) { zeile[o++] = ' '; for (int k = 0; args[k] && o < 690; k++) zeile[o++] = args[k]; }
+    zeile[o] = 0;
+    char welt[100];
+    if (daten && daten[0]) w_kopie(welt, sizeof welt, daten);
+    else { w_kopie(welt, sizeof welt, "C:\\DATEN\\"); int q = (int)strlen(welt); w_kopie(welt + q, (int)sizeof welt - q, basis[0] ? basis : "DOTNET"); }
+    return windows_starten("C:\\Program Files\\dotnet\\dotnet.exe", zeile, welt);
+}
 int windows_starten(const char* pfad, const char* args, const char* daten) {
     if (!vfs_exists(pfad)) { console_printf("windows: Datei nicht gefunden: %s\n", pfad); return ELF_ERR_NOT_FOUND; }
+    { int ah = w_apphost_starten(pfad, args, daten); if (ah != 0x7FFFFFFF) return ah; }
     struct w_proz* w = kmalloc(sizeof *w);
     if (!w) return ELF_ERR_NO_MEMORY;
     memset(w, 0, sizeof *w);

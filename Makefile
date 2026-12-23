@@ -223,9 +223,9 @@ endif
 BM_DP_SRC = kernel/gpt.c kernel/mkfs_fat32.c kernel/crc32.c kernel/diskpart.c
 
 # Dateisystem-Pruefung (Reparatur > Dateisystem pruefen): derselbe FAT32-Treiber und ScanDisk wie im Kernel, ohne rohes Port-Schreiben
-$(BUILD_DIR)/bootmgr.so: boot/bootmgr.c boot/bootgui.h boot/pruefsumme.h boot/pruefsumme_efi.h boot/exfat_efi.h kernel/exfat.c kernel/exfat.h kernel/font.c boot/diskpart_efi.c $(BM_DP_SRC) kernel/fat32.c kernel/fat32.h kernel/scandisk.c kernel/scandisk.h | $(BUILD_DIR)
+$(BUILD_DIR)/bootmgr.so: boot/bootmgr.c boot/bootgui.h boot/pruefsumme.h boot/pruefsumme_efi.h boot/exfat_efi.h kernel/exfat.c kernel/exfat.h kernel/exfat_werkzeuge.inc kernel/font.c boot/diskpart_efi.c $(BM_DP_SRC) kernel/fat32.c kernel/fat32.h kernel/scandisk.c kernel/scandisk.h | $(BUILD_DIR)
 	$(CC) $(EFI_CFLAGS) -c boot/bootmgr.c -o $(BUILD_DIR)/bootmgr.o
-	$(CC) $(EFI_CFLAGS) -Ikernel -DEXFAT_EXTERN -c kernel/exfat.c -o $(BUILD_DIR)/bm_exfat.o
+	$(CC) $(EFI_CFLAGS) -Ikernel -DEXFAT_EXTERN -DEXFAT_MIT_WERKZEUGE -c kernel/exfat.c -o $(BUILD_DIR)/bm_exfat.o
 	$(CC) $(EFI_CFLAGS) -c boot/diskpart_efi.c -o $(BUILD_DIR)/bm_diskpart_efi.o
 	$(CC) $(EFI_CFLAGS) -Ikernel -c kernel/gpt.c -o $(BUILD_DIR)/bm_gpt.o
 	$(CC) $(EFI_CFLAGS) -Ikernel -DMKFS_EXFAT_VERSATZ=1000 -c kernel/mkfs_fat32.c -o $(BUILD_DIR)/bm_mkfs.o
@@ -283,7 +283,7 @@ KERN_FAST_SRC = kernel/par.c kernel/inflate.c kernel/html.c kernel/css.c kernel/
 KERN_FAST3_SRC = kernel/aac_tab.c kernel/acpi.c kernel/acpi_power.c kernel/aml.c kernel/aml_crs.c kernel/aml_exec.c \
                  kernel/audio.c kernel/audiodec.c kernel/ausfuehren.c kernel/av1.c kernel/batch.c kernel/bildschirmfoto.c \
                  kernel/bildschirmschoner.c kernel/blk_mount.c kernel/blockdev.c kernel/bluetooth_ui.c kernel/bt_a2dp.c \
-                 kernel/ec_p256.c kernel/webgeraete.c kernel/webrtc.c kernel/webcodecs.c kernel/webtransport.c kernel/browserdaten.c kernel/browserdaten_seiten.c kernel/bt_core.c kernel/bt_crypto.c kernel/bt_gatt.c kernel/bt_hci.c kernel/bt_hid.c kernel/bt_intel.c \
+                 kernel/ec_p256.c kernel/webgeraete.c kernel/webrtc.c kernel/webcodecs.c kernel/webtransport.c kernel/browserdaten.c kernel/browserdaten_seiten.c kernel/bt_core.c kernel/bt_crypto.c kernel/bt_gatt.c kernel/bt_gc.c kernel/uhr.c kernel/bt_hci.c kernel/bt_hid.c kernel/bt_intel.c kernel/bt_hfp.c kernel/bt_rfcomm.c kernel/bt_sco.c kernel/anrufton.c \
                  kernel/bt_l2cap.c kernel/bt_mtk.c kernel/bt_pair.c kernel/bt_realtek.c kernel/bt_sbc.c kernel/bt_sdp.c \
                  kernel/bt_smp.c kernel/bt_store.c kernel/clipboard.c kernel/config.c kernel/cookies.c \
                  kernel/dateifreigabe_ui.c kernel/dateizugriff.c kernel/defrag.c kernel/dialog.c kernel/diskpart.c \
@@ -292,7 +292,7 @@ KERN_FAST3_SRC = kernel/aac_tab.c kernel/acpi.c kernel/acpi_power.c kernel/aml.c
                  kernel/h264_cavlc_tab.c kernel/h264_tab.c kernel/haenger.c kernel/hardwarebericht.c kernel/heap.c \
                  kernel/helligkeit.c kernel/hid_report_parser.c kernel/hoeflich.c kernel/i2c_hid_touchpad.c kernel/installer.c \
                  kernel/installer_boot.c kernel/installer_copy.c kernel/kbd_layouts.c kernel/konten.c kernel/linux_ext.c \
-                 kernel/mcdrv.c kernel/medienwiedergabe.c kernel/medienzugriff.c kernel/mkfs_fat32.c \
+                 kernel/mcdrv.c kernel/medienwiedergabe.c kernel/medienzugriff.c kernel/tonkanal.c kernel/mkfs_fat32.c \
                  kernel/mozilla_root_zertifikate.c kernel/mse.c kernel/netbench.c kernel/netzlw.c kernel/netzlw_ui.c \
                  kernel/oauth_fang.c kernel/oeffnen_mit.c kernel/opusdec.c kernel/paket.c kernel/pdf_schreiben.c \
                  kernel/pe_icon.c kernel/pmm.c kernel/profil.c kernel/ramdisk.c kernel/registry.c kernel/reparatur.c \
@@ -301,9 +301,9 @@ KERN_FAST3_SRC = kernel/aac_tab.c kernel/acpi.c kernel/acpi_power.c kernel/aml.c
                  kernel/systemklaenge.c kernel/taskmgr.c kernel/tastcfg.c kernel/tempordner.c kernel/textedit.c \
                  kernel/touchpad.c kernel/treiber.c kernel/tresor.c kernel/update_quelle.c kernel/usb.c kernel/usb_audio.c \
                  kernel/usb_hid.c kernel/usb_hid_touchpad.c kernel/usb_hub.c kernel/usb_mikro.c kernel/usb_msc.c \
-                 kernel/usb_mux.c kernel/usb_net.c kernel/usbcfg.c kernel/uvc.c kernel/videoquelle.c kernel/virenscan.c \
+                 kernel/usb_mux.c kernel/usb_net.c kernel/usb_rtl8152.c kernel/usbcfg.c kernel/uvc.c kernel/videoquelle.c kernel/virenscan.c \
                  kernel/vncserver.c kernel/webspeicher.c kernel/werbeblocker.c kernel/wiederherstellung.c kernel/windows32.c \
-                 kernel/windows32_sd.c kernel/windows_abi.c kernel/windows_api3.c kernel/windows_crt.c kernel/windows_crypt.c kernel/windows_cng.c kernel/windows_geraet.c kernel/windows_iocp.c kernel/windows_kuser.c kernel/windows_gdi.c \
+                 kernel/windows32_sd.c kernel/windows_abi.c kernel/windows_api3.c kernel/windows_crt.c kernel/windows_crypt.c kernel/windows_cng.c kernel/windows_geraet.c kernel/windows_ton.c kernel/windows_iocp.c kernel/windows_kuser.c kernel/windows_gdi.c \
                  kernel/windows_gui.c kernel/windows_helfer.c kernel/windows_systools.c kernel/windows_helfer32.c kernel/windows_mod.c \
                  kernel/windows_proc.c kernel/windows_reg.c kernel/windows_seh.c kernel/windows_sock.c kernel/windows_thr.c \
                  kernel/wintasten.c kernel/wlan80211.c kernel/wlan_ui.c kernel/wpa2.c
@@ -407,6 +407,11 @@ kernel/ap_trampoline_offsets.h: $(BUILD_DIR)/ap_trampoline_mini.elf
 # VOR dem Kompilieren — beides zusaetzliche Abhaengigkeiten neben der
 # generischen Regel oben.
 kernel/ap_trampoline_blob.o: $(BUILD_DIR)/ap_trampoline.bin
+
+# Telefon: das gebaute Programm wird per incbin in den Kernel gebunden (gleiche Regel $(BUILD_DIR)/%.elf wie alle Benutzerprogramme)
+kernel/telefon_blob.o: $(BUILD_DIR)/telefon.elf
+# Uhr (Retro Watch): wie Telefon
+kernel/uhr_blob.o: $(BUILD_DIR)/uhr.elf
 kernel/smp.o: kernel/ap_trampoline_offsets.h
 
 # RTL8822BE-Firmware (siehe firmware/WHENCE.md) — dieselbe incbin-
@@ -470,7 +475,8 @@ $(BUILD_DIR)/BOOTMGR.SUM: $(BUILD_DIR)/BOOTMGR.EFI $(BUILD_DIR)/mksum
 USER_CFLAGS = -ffreestanding -nostdlib -static -Iuserlib/ -Ikernel/ -mno-red-zone \
               -fno-stack-protector -msse2 -mfpmath=sse -fno-math-errno -Wall
 # remote.c ist NUR als Paket (REMOTE.PKG) installierbar, nicht als portable .ELF in \Programme
-USER_SRC = $(filter-out userprog/remote.c userprog/vm.c,$(wildcard userprog/*.c))
+# telefon.c ist fest in KERNEL.BIN einkompiliert (kernel/telefon_blob.asm), nicht als Datei in \Programme
+USER_SRC = $(filter-out userprog/remote.c userprog/vm.c userprog/telefon.c userprog/uhr.c,$(wildcard userprog/*.c))
 USER_ELFS = $(patsubst userprog/%.c,$(BUILD_DIR)/%.elf,$(USER_SRC))
 
 # widgets.c/font.c werden UNVERAENDERT auch fuer Userspace-Programme
@@ -480,7 +486,7 @@ USER_ELFS = $(patsubst userprog/%.c,$(BUILD_DIR)/%.elf,$(USER_SRC))
 # GUI-Syscalls statt direktem Framebuffer-Zugriff bereitstellt (siehe
 # userlib/framebuffer_user.c). font.h/widgets.h/string.h brauchen
 # keine eigene Version — sie sind bereits vollstaendig portabel.
-$(BUILD_DIR)/%.elf: userprog/%.c userlib/w95lib.c userlib/w95lib.h userlib/spiel.h userlib/w95math.h userlib/cadcsg.h userlib/leiste.h userlib/dateidialog.h userlib/bilddec.h userlib/ebenenkern.h userlib/textkern.h userlib/sudokukern.h userlib/kalenderkern.h userlib/minickern.h userlib/mcpaket.h kernel/paketfmt.h kernel/mcbytecode.h userlib/minicbeispiele.h userlib/mcrt.h userlib/dashkern.h userlib/rtskern.h userlib/ameisenkern.h \
+$(BUILD_DIR)/%.elf: userprog/%.c userlib/w95lib.c userlib/w95lib.h userlib/spiel.h userlib/w95math.h userlib/cadcsg.h userlib/leiste.h userlib/dateidialog.h userlib/bilddec.h userlib/ebenenkern.h userlib/textkern.h userlib/sudokukern.h userlib/kalenderkern.h userlib/minickern.h userlib/mcpaket.h kernel/paketfmt.h kernel/mcbytecode.h userlib/minicbeispiele.h userlib/mcrt.h userlib/dashkern.h userlib/rtskern.h userlib/ameisenkern.h userlib/karten.h userlib/zipschreib.h userlib/spielton.h userlib/smskern.h kernel/modem_at.h \
                     userlib/framebuffer_user.c userlib/framebuffer.h \
                     kernel/widgets.c kernel/font.c kernel/font_gross.c kernel/textedit.c kernel/textedit.h | $(BUILD_DIR)
 	$(CC) $(USER_CFLAGS) -o $@ $< userlib/w95lib.c \
@@ -625,7 +631,7 @@ ESP_OFFSET  = $(shell echo $$(( $(ESP_START) * 512 )))
 ESP_IMG     = $(BUILD_DIR)/win95os.img@@$(ESP_OFFSET)
 ESP_GUID    = C12A7328-F81F-11D2-BA4B-00A0C93EC93B
 
-$(BUILD_DIR)/win95os.img: $(BUILD_DIR)/BOOTX64.EFI $(BUILD_DIR)/BOOTMGR.EFI $(BUILD_DIR)/kernel.bin $(BUILD_DIR)/kernel.sum $(BUILD_DIR)/BOOTX64.SUM $(BUILD_DIR)/BOOTMGR.SUM $(USER_ELFS) $(PAKETE) $(LINUX_TEILE) $(wildcard lizenzen/*.TXT lizenzen/LINUX/*.TXT)
+$(BUILD_DIR)/win95os.img: $(BUILD_DIR)/BOOTX64.EFI $(BUILD_DIR)/BOOTMGR.EFI $(BUILD_DIR)/kernel.bin $(BUILD_DIR)/kernel.sum $(BUILD_DIR)/BOOTX64.SUM $(BUILD_DIR)/BOOTMGR.SUM $(USER_ELFS) $(PAKETE) $(LINUX_TEILE) $(wildcard lizenzen/*.TXT lizenzen/LINUX/*.TXT) $(wildcard opengl/win64/*.dll opengl/win32/*.dll)
 	@echo "═══ Erstelle bootbares GPT-Image mit ESP ═══"
 	# Platte anlegen (62 MB EFI-Partition, mit Linux-Teilen 2 GB Abbild) und mit GPT partitionieren
 	rm -f $@ $(BUILD_DIR)/esp.img
@@ -672,6 +678,10 @@ $(BUILD_DIR)/win95os.img: $(BUILD_DIR)/BOOTX64.EFI $(BUILD_DIR)/BOOTMGR.EFI $(BU
 	mmd -i $(ESP_IMG) ::/WIN95OS/Lizenzen ::/WIN95OS/Lizenzen/LINUX
 	mcopy -i $(ESP_IMG) lizenzen/*.TXT ::/WIN95OS/Lizenzen/
 	mcopy -i $(ESP_IMG) lizenzen/LINUX/*.TXT ::/WIN95OS/Lizenzen/LINUX/
+	# OpenGL-Laufzeit fuer Windows-Programme (Mesa, Software-Renderer; siehe OPENGL_STATUS.md): 64 und 32 Bit
+	mmd -i $(ESP_IMG) ::/WIN95OS/OPENGL ::/WIN95OS/OPENGL/64 ::/WIN95OS/OPENGL/32
+	mcopy -i $(ESP_IMG) opengl/win64/*.dll ::/WIN95OS/OPENGL/64/
+	mcopy -i $(ESP_IMG) opengl/win32/*.dll ::/WIN95OS/OPENGL/32/
 	# Programme-Verzeichnis erstellen
 	# "Programme" hat 9 Zeichen und passt nicht in 8.3 — mtools
 	# legt deshalb einen langen Dateinamen an, intern heisst der
@@ -720,6 +730,14 @@ update-ordner: $(BUILD_DIR)/BOOTX64.EFI $(BUILD_DIR)/BOOTMGR.EFI $(BUILD_DIR)/ke
 	mkdir -p $(UPDATE_ORDNER)/$(UPDATE_BOOTDIR) $(UPDATE_ORDNER)/Programme $(UPDATE_ORDNER)/Pakete
 	cp $(BUILD_DIR)/kernel.bin $(UPDATE_ORDNER)/KERNEL.BIN
 	cp $(BUILD_DIR)/kernel.sum $(UPDATE_ORDNER)/KERNEL.SUM
+	# Lizenztexte mitgeben: bestehende Installationen bekommen sonst neue Hinweise nie (C:\WIN95OS\Lizenzen)
+	mkdir -p $(UPDATE_ORDNER)/WIN95OS/Lizenzen/LINUX
+	cp lizenzen/*.TXT $(UPDATE_ORDNER)/WIN95OS/Lizenzen/
+	cp lizenzen/LINUX/*.TXT $(UPDATE_ORDNER)/WIN95OS/Lizenzen/LINUX/
+	# OpenGL-Laufzeit fuer Windows-Programme mitgeben (C:\WIN95OS\OPENGL), wie im Image
+	mkdir -p $(UPDATE_ORDNER)/WIN95OS/OPENGL/64 $(UPDATE_ORDNER)/WIN95OS/OPENGL/32
+	cp opengl/win64/*.dll $(UPDATE_ORDNER)/WIN95OS/OPENGL/64/
+	cp opengl/win32/*.dll $(UPDATE_ORDNER)/WIN95OS/OPENGL/32/
 	cp $(BUILD_DIR)/BOOTX64.EFI $(BUILD_DIR)/BOOTX64.SUM $(BUILD_DIR)/BOOTMGR.EFI $(BUILD_DIR)/BOOTMGR.SUM $(UPDATE_ORDNER)/$(UPDATE_BOOTDIR)/
 	@for elf in $(USER_ELFS); do cp $$elf $(UPDATE_ORDNER)/Programme/$$(basename $$elf | tr 'a-z' 'A-Z'); done
 	@for pk in $(PAKETE); do cp $$pk $(UPDATE_ORDNER)/Pakete/$$(basename $$pk); done

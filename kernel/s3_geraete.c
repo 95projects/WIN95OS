@@ -1,8 +1,10 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 #include "s3.h"
+#include "aufwachen.h"
 #include "pci.h"
 #include "ahci.h"
 #include "nvme.h"
@@ -110,6 +112,7 @@ static void ps2_wecken(void) {
 void s3_geraete_ruhen(void) {
     serial_debug_print("[s3] Geraete ruhen\n");
     bildschirmschoner_aktivitaet_melden();
+    aufwachen_vor_usb_ruhen();      /* nur mit eingeschalteter Option: Modem fuer das Aufwecken vorbereiten (vor dem Abziehen) */
     usb_s3_ruhen();
     ahci_s3_ruhen();
     nvme_s3_ruhen();
@@ -117,11 +120,13 @@ void s3_geraete_ruhen(void) {
     i2c_hid_touchpad_s3_ruhen();
     dispi_sichern();
     pci_s3_sichern();
+    aufwachen_nach_usb_ruhen();     /* Root-Port in den Suspend, PME und GPE freigeben (nach dem PCI-Schnappschuss) */
 }
 
 /* Laeuft mit eingeschalteten Interrupts, Zusatzkerne noch geparkt. */
 void s3_geraete_wecken(void) {
     serial_debug_print("[s3] Geraete wecken\n");
+    aufwachen_nach_wecken();        /* Weckweg sperren, merken, wer geweckt hat (vor der PCI-Wiederherstellung) */
     int n = pci_s3_wiederherstellen();
     serial_debug_print("[s3] PCI-Geraete angefasst: "); serial_debug_put_hex((uint64_t)n, 4); serial_debug_print("\n");
     dispi_wiederherstellen();

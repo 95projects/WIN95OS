@@ -1,10 +1,12 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 /* 2048.c — 2048 fuer Win95OS.
  * Pfeiltasten/WASD schieben alle Kacheln, N = neu. */
 #include "spiel.h"
+#include "spielton.h"
 
 #define K 96
 #define RAND 10
@@ -105,6 +107,7 @@ static void zeichnen(void) {
     sp_beschriftet(win, 12, 36, "Punkte: ", punkte, rgb(119, 110, 101));
     sp_beschriftet(win, 200, 36, "Rekord: ", rekord, rgb(119, 110, 101));
     gfx_draw_text(win, 200, 12, "Pfeile/WASD, N=neu", rgb(143, 122, 102));
+    st_knopf(win, KLIENT_B - ST_KNOPF_B - 8, 32);
     gfx_fill_rect(win, 0, KOPF, KLIENT_B, KLIENT_H - KOPF, rgb(187, 173, 160));
     for (int y = 0; y < 4; y++)
         for (int x = 0; x < 4; x++) {
@@ -141,10 +144,14 @@ void _start(void) {
         evt_wait(&e);
         if (e.type == EVT_CLOSE) laeuft = 0;
         else if (e.type == EVT_REDRAW) dirty = 1;
+        else if (e.type == EVT_CLICK) {
+            if (st_knopf_getroffen(KLIENT_B - ST_KNOPF_B - 8, 32, e.param1, e.param2)) { st_umschalten(); dirty = 1; }
+        }
         else if (e.type == EVT_KEY) {
             int c = e.param1;
+            if (st_taste(c)) { dirty = 1; continue; }
             if (c >= 'A' && c <= 'Z') c += 32;
-            if (c == 'n') { neu(); dirty = 1; }
+            if (c == 'n') { neu(); st_spielen(ST_MISCHEN); dirty = 1; }
             else if (gewonnen && !weiter && (c == '\n' || c == '\r')) { weiter = 1; dirty = 1; }
             else if (!vorbei && !(gewonnen && !weiter)) {
                 int r = -1;
@@ -152,10 +159,12 @@ void _start(void) {
                 else if (c == KEY_RECHTS || c == 'd') r = 1;
                 else if (c == KEY_RUNTER || c == 's') r = 2;
                 else if (c == KEY_LINKS || c == 'a') r = 3;
+                int vorher = punkte, war_gewonnen = gewonnen;
                 if (r >= 0 && schieben(r)) {
                     kachel_neu();
                     for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) if (br[y][x] >= 2048) gewonnen = 1;
                     if (!zug_moeglich()) vorbei = 1;
+                    st_spielen(vorbei ? ST_VERLOREN : (gewonnen && !war_gewonnen) ? ST_GEWONNEN : punkte > vorher ? ST_PUNKT : ST_KLICK);
                     if (punkte > rekord) { rekord = punkte; sp_hi_speichern("2048", rekord); }
                     dirty = 1;
                 }

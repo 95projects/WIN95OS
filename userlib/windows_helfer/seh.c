@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -11,6 +12,8 @@
 #include <windows.h>
 #include <stdint.h>
 #include <string.h>
+PRUNTIME_FUNCTION w95_RtlLookupFunctionEntry(DWORD64 pc, PDWORD64 base, PUNWIND_HISTORY_TABLE h);
+static void hex_ausgeben(char* o, unsigned long long v, int n);
 
 typedef uint64_t u64;
 #define REG(c, i) (((u64*)((char*)(c) + 0x78))[i])
@@ -226,20 +229,60 @@ static int veh_aufrufen(EXCEPTION_POINTERS* ep, int fortsetzen) {
 }
 
 /* ───── Dispatcher ───── */
+/* ───── Funktionstabellen ─────
+ * RtlLookupFunctionEntry: erst die Rueckruf-Tabellen (RtlInstallFunctionTableCallback, so meldet die .NET-Laufzeit ihren JIT-Code an),
+ * dann die Tabellen des Kerns (.pdata der Module, RtlAddFunctionTable, wachsende Tabellen). */
+struct fcb { DWORD64 basis; DWORD64 id; DWORD laenge; PGET_RUNTIME_FUNCTION_CALLBACK fn; PVOID ctx; };
+static struct fcb g_fcb[64]; static int g_nfcb;
+typedef PRUNTIME_FUNCTION (WINAPI *kern_lookup_t)(DWORD64, PDWORD64, PUNWIND_HISTORY_TABLE);
+PRUNTIME_FUNCTION w95_RtlLookupFunctionEntry(DWORD64 pc, PDWORD64 base, PUNWIND_HISTORY_TABLE h) {
+    static kern_lookup_t kl;
+    for (int i = 0; i < g_nfcb; i++) {
+        struct fcb* c = &g_fcb[i];
+        if (pc >= c->basis && pc - c->basis < c->laenge) { PRUNTIME_FUNCTION rf = c->fn(pc, c->ctx); if (rf) { if (base) *base = c->basis; return rf; } }
+    }
+    if (!kl) kl = (kern_lookup_t)GetProcAddress(GetModuleHandleA("kernel32.dll"), "W95K_RtlLookupFunctionEntry");
+    return kl ? kl(pc, base, h) : 0;
+}
+BOOLEAN w95_RtlInstallFunctionTableCallback(DWORD64 id, DWORD64 basis, DWORD laenge, PGET_RUNTIME_FUNCTION_CALLBACK fn, PVOID ctx, PCWSTR dll) {
+    (void)dll; if ((id & 3) != 3 || !fn || g_nfcb >= 64) return FALSE;
+    g_fcb[g_nfcb].basis = basis; g_fcb[g_nfcb].id = id; g_fcb[g_nfcb].laenge = laenge; g_fcb[g_nfcb].fn = fn; g_fcb[g_nfcb].ctx = ctx; g_nfcb++; return TRUE;
+}
+BOOLEAN w95_RtlDeleteFunctionTable(PRUNTIME_FUNCTION t) {
+    DWORD64 id = (DWORD64)t;
+    for (int i = 0; i < g_nfcb; i++) if (g_fcb[i].id == id) { g_fcb[i] = g_fcb[--g_nfcb]; return TRUE; }
+    static BOOLEAN (WINAPI *kd)(PRUNTIME_FUNCTION);
+    if (!kd) kd = (BOOLEAN (WINAPI*)(PRUNTIME_FUNCTION))GetProcAddress(GetModuleHandleA("kernel32.dll"), "W95K_RtlDeleteFunctionTable");
+    return kd ? kd(t) : FALSE;
+}
+
 #define EH_UNWINDING 0x2
 #define EH_EXIT_UNWIND 0x4
 #define EH_NESTED 0x10
 #define EH_TARGET_UNWIND 0x20
 #define EH_COLLIDED 0x40
 
+/* Vektorisierte Handler: Bei Software-Ausnahmen (RaiseException) steht in Windows im Kontext ein Befehlszeiger innerhalb von ntdll/KERNELBASE,
+ * nicht im aufrufenden Modul. Die .NET-Laufzeit haelt einen Zeiger in coreclr.dll fuer einen Absturz in der Laufzeit selbst (Phase3-Pruefung
+ * IsIPInModule) und bricht ab; deshalb sehen die Handler hier einen Befehlszeiger in der Hilfs-DLL. Nach dem Handler gilt wieder der
+ * echte Aufrufer (vrip != 0: Platzhalter-Zeiger). */
+static int veh_mit(EXCEPTION_RECORD* rec, CONTEXT* c, u64 vrip, int fortsetzen) {
+    EXCEPTION_POINTERS ep = { rec, c };
+    if (!vrip) return veh_aufrufen(&ep, fortsetzen);
+    CONTEXT vc = *c; u64 echt = c->Rip; vc.Rip = vrip; ep.ContextRecord = &vc;
+    if (!veh_aufrufen(&ep, fortsetzen)) return 0;
+    *c = vc; if (c->Rip == vrip) c->Rip = echt;
+    return 1;
+}
+
 /* 1 = fortsetzen, 0 = unbehandelt */
-static int dispatch(EXCEPTION_RECORD* rec, CONTEXT* ctx0) {
+static int dispatch(EXCEPTION_RECORD* rec, CONTEXT* ctx0, u64 vrip) {
     EXCEPTION_POINTERS ep = { rec, ctx0 };
-    if (veh_aufrufen(&ep, 0)) return 1;
+    if (veh_mit(rec, ctx0, vrip, 0)) return 1;
     CONTEXT cur = *ctx0, next;
     int erste = 1;
     for (int tiefe = 0; tiefe < 100000; tiefe++) {
-        u64 base = 0; PRUNTIME_FUNCTION rf = RtlLookupFunctionEntry(cur.Rip, &base, 0);
+        u64 base = 0; PRUNTIME_FUNCTION rf = w95_RtlLookupFunctionEntry(cur.Rip, &base, 0);
         next = cur;
         if (!rf) {                       /* Blattfunktion ohne Daten: Ruecksprungadresse liegt oben auf dem Stapel */
             if (!CTX_RSP(&next)) break;
@@ -265,14 +308,14 @@ static int dispatch(EXCEPTION_RECORD* rec, CONTEXT* ctx0) {
         if (next.Rip == 0 || CTX_RSP(&next) <= CTX_RSP(&cur)) break;
         cur = next;
     }
-    if (veh_aufrufen(&ep, 1)) return 1;
+    if (veh_mit(rec, ctx0, vrip, 1)) return 1;
     return 0;
 }
 
 /* ───── Unbehandelte Ausnahme ───── */
 static LPTOP_LEVEL_EXCEPTION_FILTER g_ufilter;
 LPTOP_LEVEL_EXCEPTION_FILTER w95_SetUnhandledExceptionFilter(LPTOP_LEVEL_EXCEPTION_FILTER f) { return (LPTOP_LEVEL_EXCEPTION_FILTER)InterlockedExchangePointer((PVOID*)&g_ufilter, (PVOID)f); }
-static void hex_ausgeben(char* o, u64 v, int n) { const char* h = "0123456789ABCDEF"; for (int i = 0; i < n; i++) o[i] = h[(v >> ((n - 1 - i) * 4)) & 15]; }
+static void hex_ausgeben(char* o, unsigned long long v, int n) { const char* h = "0123456789ABCDEF"; for (int i = 0; i < n; i++) o[i] = h[(v >> ((n - 1 - i) * 4)) & 15]; }
 LONG w95_UnhandledExceptionFilter(EXCEPTION_POINTERS* ep) {
     char z[400]; int n = 0; const char* t1 = "\n[Windows] Unbehandelte Ausnahme 0x"; const char* t2 = " bei 0x";
     while (*t1) z[n++] = *t1++;
@@ -374,7 +417,7 @@ LONG w95_UnhandledExceptionFilter(EXCEPTION_POINTERS* ep) {
 __attribute__((noinline)) void w95_KiUserExceptionDispatcher(EXCEPTION_RECORD* rec, CONTEXT* ctx) {
     struct dframe d; d.prev = dlist_holen(); d.ctx = ctx; d.entpackt_rsp = (u64)rec - 0x20;
     dlist_setzen(&d);
-    int ok = dispatch(rec, ctx);
+    int ok = dispatch(rec, ctx, 0);
     dlist_setzen(d.prev);
     if (ok) w95_RtlRestoreContext(ctx, rec);
     EXCEPTION_POINTERS ep = { rec, ctx };
@@ -384,8 +427,9 @@ __attribute__((noinline)) void w95_KiUserExceptionDispatcher(EXCEPTION_RECORD* r
 }
 
 /* Software-Ausnahmen */
+void w95_RaiseException(DWORD code, DWORD flags, DWORD n, const ULONG_PTR* args);
 static void raise_ab(EXCEPTION_RECORD* rec, CONTEXT* c /* Kontext des Aufrufers */) {
-    int ok = dispatch(rec, c);
+    int ok = dispatch(rec, c, (u64)(void*)w95_RaiseException);
     if (ok) w95_RtlRestoreContext(c, rec);
     EXCEPTION_POINTERS ep = { rec, c };
     LONG r = w95_UnhandledExceptionFilter(&ep);
@@ -394,7 +438,7 @@ static void raise_ab(EXCEPTION_RECORD* rec, CONTEXT* c /* Kontext des Aufrufers 
 }
 static inline __attribute__((always_inline)) void aufrufer_kontext(CONTEXT* c) {   /* aktueller Kontext, einen Rahmen hoeher gerechnet (= Aufrufer der aufrufenden Funktion) */
     w95_RtlCaptureContext(c);
-    u64 base; PRUNTIME_FUNCTION rf = RtlLookupFunctionEntry(c->Rip, &base, 0);
+    u64 base; PRUNTIME_FUNCTION rf = w95_RtlLookupFunctionEntry(c->Rip, &base, 0);
     if (rf) w95_RtlVirtualUnwind(0, base, c->Rip, rf, c, 0, 0, 0); else { c->Rip = *(u64*)CTX_RSP(c); CTX_RSP(c) += 8; }
 }
 __attribute__((noinline)) void w95_RtlRaiseException(EXCEPTION_RECORD* rec) {
@@ -421,7 +465,7 @@ __attribute__((noinline)) void w95_RtlUnwindEx(PVOID target, PVOID target_ip, PE
     if (!target) rec->ExceptionFlags |= EH_EXIT_UNWIND;
     CONTEXT cur, next; aufrufer_kontext(&cur);
     for (int tiefe = 0; tiefe < 100000; tiefe++) {
-        u64 base = 0; PRUNTIME_FUNCTION rf = RtlLookupFunctionEntry(cur.Rip, &base, 0);
+        u64 base = 0; PRUNTIME_FUNCTION rf = w95_RtlLookupFunctionEntry(cur.Rip, &base, 0);
         next = cur;
         if (!rf) {
             if (!CTX_RSP(&next)) break;
@@ -496,7 +540,7 @@ USHORT w95_RtlCaptureStackBackTrace(ULONG skip, ULONG n, PVOID* out, PULONG hash
     CONTEXT c; w95_RtlCaptureContext(&c); USHORT k = 0; ULONG s = 0;
     if (hash) *hash = 0;
     for (int tiefe = 0; tiefe < 256 && k < n; tiefe++) {
-        u64 base; PRUNTIME_FUNCTION rf = RtlLookupFunctionEntry(c.Rip, &base, 0);
+        u64 base; PRUNTIME_FUNCTION rf = w95_RtlLookupFunctionEntry(c.Rip, &base, 0);
         if (rf) w95_RtlVirtualUnwind(0, base, c.Rip, rf, &c, 0, 0, 0); else { if (!CTX_RSP(&c)) break; c.Rip = *(u64*)CTX_RSP(&c); CTX_RSP(&c) += 8; }
         if (!c.Rip) break;
         if (s++ >= skip) out[k++] = (PVOID)c.Rip;
@@ -540,7 +584,7 @@ void** w95___current_exception_context(void) { return &g_cur_exc[1]; }
 __attribute__((noinline)) void w95__CxxThrowException(void* obj, void* info) {
     ULONG_PTR a[4]; HMODULE m = 0; u64 base = 0; extern IMAGE_DOS_HEADER __ImageBase; (void)m; base = (u64)&__ImageBase;
     /* Abbildbasis des Moduls, in dem die Wurfinformation liegt */
-    { PRUNTIME_FUNCTION rf; u64 b2 = 0; rf = RtlLookupFunctionEntry((u64)__builtin_return_address(0), &b2, 0); if (rf) base = b2; }
+    { PRUNTIME_FUNCTION rf; u64 b2 = 0; rf = w95_RtlLookupFunctionEntry((u64)__builtin_return_address(0), &b2, 0); if (rf) base = b2; }
     a[0] = 0x19930520; a[1] = (ULONG_PTR)obj; a[2] = (ULONG_PTR)info; a[3] = (ULONG_PTR)base;
     w95_RaiseException(0xE06D7363, EXCEPTION_NONCONTINUABLE, 4, a);
 }

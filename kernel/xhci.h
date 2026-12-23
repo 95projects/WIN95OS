@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -143,5 +144,8 @@ extern const struct usb_hc_ops xhci_ops;
 
 /* Ruhezustand (S3): Controller neu aufsetzen (Geraete vorher abziehen, danach Hot-Plug-Erkennung). */
 int xhci_s3_wecken(void);
+
+/* Root-Port in U3 setzen (Aufwecken durch ein USB-Geraet, aufwachen.c). 0 = ok, bus/dev/fn = PCI-Ort des Controllers. */
+int xhci_port_suspendieren(int vport, int* bus, int* dev, int* fn);
 
 #endif /* XHCI_H */

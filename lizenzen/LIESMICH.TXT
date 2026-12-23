@@ -1,13 +1,49 @@
-Win95OS - Lizenzen der enthaltenen Fremdteile
-==============================================
+Win95OS - Licenses of the included third-party parts / Lizenzen der enthaltenen Fremdteile
+==========================================================================================
 
-Win95OS enthaelt neben eigenem Code Teile anderer Urheber. Ihre Lizenzen verlangen, dass Hinweis und Lizenztext
-mitgeliefert werden. Das geschieht mit diesem Ordner (C:\WIN95OS\Lizenzen). Die Aufstellung mit Fundstellen im
-Quellcode steht in HERKUNFT.md im Quellcode.
+Besides its own code, Win95OS contains parts by other authors. Their licenses require
+that the notice and the license text are shipped. This folder (C:\WIN95OS\Lizenzen)
+does that. The list with locations in the source code is in HERKUNFT.md in the source.
 
-Der eigene Teil von Win95OS steht unter der Mozilla Public License 2.0 (WIN95OS-MPL-2.0.TXT),
-Copyright (c) 2026 Quadrat. Die Lizenz gilt fuer Dateien mit dem MPL-Hinweis in der Kopfzeile;
-Fremdteile behalten ihre eigene Lizenz (Liste unten).
+Win95OS enthaelt neben eigenem Code Teile anderer Urheber. Ihre Lizenzen verlangen, dass
+Hinweis und Lizenztext mitgeliefert werden. Das geschieht mit diesem Ordner
+(C:\WIN95OS\Lizenzen). Die Aufstellung mit Fundstellen im Quellcode steht in HERKUNFT.md
+im Quellcode.
+
+The own part of Win95OS is under the Mozilla Public License 2.0 (WIN95OS-MPL-2.0.TXT),
+Copyright (c) 2026 Quadrat. The license applies to files with the MPL notice in their
+header; third-party parts keep their own license (list below).
+
+Der eigene Teil von Win95OS steht unter der Mozilla Public License 2.0
+(WIN95OS-MPL-2.0.TXT), Copyright (c) 2026 Quadrat. Die Lizenz gilt fuer Dateien mit dem
+MPL-Hinweis in der Kopfzeile; Fremdteile behalten ihre eigene Lizenz (Liste unten).
+
+File                                Part                                                    License
+----------------------------------  ------------------------------------------------------  -----------------------------
+WIN95OS-MPL-2.0.TXT                 Win95OS itself (own code)                               MPL-2.0
+MBEDTLS-APACHE-2.0.TXT              mbedTLS 4.2.0 / TF-PSA-Crypto 1.2.0 (TLS, cryptography) Apache-2.0
+QUICKJS-MIT.TXT                     QuickJS-ng (JavaScript in the browser)                  MIT
+OPUS-BSD.TXT                        Opus (audio)                                            BSD-3-Clause
+LIBVPX-BSD.TXT                      VP9 video: tables/computations after libvpx             BSD-3-Clause + patent grant
+RTW88-TABELLEN-BSD-3-CLAUSE.TXT     Realtek RTL8822BE tables from rtw88                     BSD-3-Clause
+RTL8152-BSD-2-CLAUSE.TXT            Realtek RTL8152 USB network (after FreeBSD "ure")       BSD-2-Clause
+GNU-EFI.TXT                         gnu-efi (only BOOTX64.EFI, BOOTMGR.EFI)                 BSD
+MOZILLA-ZERTIFIKATE-MPL-2.0.TXT     Root certificates (kernel and Linux file system)        MPL-2.0
+UNIFONT-OFL-1.1.TXT                 GNU Unifont (special characters of the system font)     SIL OFL 1.1
+LIBERATION-OFL-1.1.TXT              Liberation fonts                                        SIL OFL 1.1
+DEJAVU.TXT                          DejaVu fonts                                            Bitstream Vera license
+DROID-APACHE-2.0.TXT                Droid Sans Fallback (CJK font in the browser)           Apache-2.0
+NOTO-EMOJI-OFL-1.1.TXT              Noto Emoji (emoji font in the browser, monochrome)      SIL OFL 1.1
+NANUM-OFL-1.1.TXT                   Nanum Gothic (Korean font in the browser)               SIL OFL 1.1
+WAYLAND-MIT.TXT                     Wayland protocol code (Linux helper programs)           MIT
+MESA-MIT.TXT                        Mesa 3D 25.2.8 (OpenGL for Windows programs, C:\WIN95OS\OPENGL) MIT
+DOTNET-MIT.TXT                      .NET 8 runtime 8.0.34 (Linux layer, Ubuntu dotnet8 packages) MIT
+ZLIB-LIZENZ.TXT                     zlib 1.3.1 (inside the OpenGL DLLs)                     zlib license
+FIRMWARE-MEDIATEK.TXT               Firmware MediaTek MT7922 (Wi-Fi, Bluetooth)             LICENCE.mediatek
+FIRMWARE-REALTEK.TXT                Firmware Realtek (Wi-Fi RTL8822BE, Bluetooth)           LICENCE.rtlwifi_firmware
+FIRMWARE-INTEL-IWLWIFI.TXT          Firmware Intel Wi-Fi (AX200/AX201/AX210/AX211)          LICENCE.iwlwifi_firmware
+LINUX\                              Linux file system (LINUX.000 ...): programs and         per package, see PAKETE.TXT
+                                    libraries from Ubuntu 24.04 (incl. GPL, LGPL, MIT)
 
 Datei                               Teil                                                    Lizenz
 ----------------------------------  ------------------------------------------------------  -----------------------------
@@ -26,24 +62,45 @@ DROID-APACHE-2.0.TXT                Droid Sans Fallback (CJK-Schrift im Browser)
 NOTO-EMOJI-OFL-1.1.TXT              Noto Emoji (Emoji-Schrift im Browser, einfarbig)        SIL OFL 1.1
 NANUM-OFL-1.1.TXT                   Nanum Gothic (koreanische Schrift im Browser)           SIL OFL 1.1
 WAYLAND-MIT.TXT                     Wayland-Protokollcode (Linux-Hilfsprogramme)            MIT
+MESA-MIT.TXT                        Mesa 3D 25.2.8 (OpenGL fuer Windows-Programme, C:\WIN95OS\OPENGL) MIT
+DOTNET-MIT.TXT                      .NET 8 Laufzeit 8.0.34 (Linux-Schicht, Ubuntu-Pakete dotnet8) MIT
+ZLIB-LIZENZ.TXT                     zlib 1.3.1 (in den OpenGL-DLLs)                         zlib-Lizenz
 FIRMWARE-MEDIATEK.TXT               Firmware MediaTek MT7922 (WLAN, Bluetooth)              LICENCE.mediatek
 FIRMWARE-REALTEK.TXT                Firmware Realtek (WLAN RTL8822BE, Bluetooth)            LICENCE.rtlwifi_firmware
 FIRMWARE-INTEL-IWLWIFI.TXT          Firmware Intel WLAN (AX200/AX201/AX210/AX211)           LICENCE.iwlwifi_firmware
 LINUX\                              Linux-Dateisystem (LINUX.000 ...): Programme und        je Paket, siehe PAKETE.TXT
                                     Bibliotheken aus Ubuntu 24.04 (u. a. GPL, LGPL, MIT)
 
-Linux-Dateisystem
------------------
-Die Dateien im Linux-Dateisystem sind unveraenderte Dateien aus Ubuntu-24.04-Paketen. LINUX\PAKETE.TXT nennt jedes
-Paket mit Version, Quellpaket und Quellversion, LINUX\<Paket>.TXT ist die Copyright-Datei des Pakets. Die Texte von
-GPL und LGPL liegen als LINUX\GPL-2.0.TXT, GPL-3.0.TXT, LGPL-2.1.TXT und LGPL-3.0.TXT bei.
+Linux file system / Linux-Dateisystem
+-------------------------------------
+The files in the Linux file system are unchanged files from Ubuntu 24.04 packages.
+LINUX\PAKETE.TXT names every package with version, source package and source version;
+LINUX\<package>.TXT is the copyright file of the package. The texts of the GPL and LGPL
+are included as LINUX\GPL-2.0.TXT, GPL-3.0.TXT, LGPL-2.1.TXT and LGPL-3.0.TXT.
 
-Der Quellcode dieser Pakete in genau diesen Versionen liegt im Ubuntu-Archiv (https://launchpad.net/ubuntu/+source/<Quellpaket>/<Quellversion>).
+The source code of these packages in exactly these versions is in the Ubuntu archive
+(https://launchpad.net/ubuntu/+source/<source package>/<source version>).
+
+Die Dateien im Linux-Dateisystem sind unveraenderte Dateien aus Ubuntu-24.04-Paketen.
+LINUX\PAKETE.TXT nennt jedes Paket mit Version, Quellpaket und Quellversion,
+LINUX\<Paket>.TXT ist die Copyright-Datei des Pakets. Die Texte von GPL und LGPL liegen
+als LINUX\GPL-2.0.TXT, GPL-3.0.TXT, LGPL-2.1.TXT und LGPL-3.0.TXT bei.
+
+Der Quellcode dieser Pakete in genau diesen Versionen liegt im Ubuntu-Archiv
+(https://launchpad.net/ubuntu/+source/<Quellpaket>/<Quellversion>).
 
 Firmware
 --------
+The firmware files are unchanged from the linux-firmware archive
+(https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git).
+Realtek and Intel: redistribution in binary form without modification; reverse
+engineering, decompiling and disassembling prohibited.
+MediaTek: use and redistribution for devices with MediaTek chips, not as part of the
+Linux kernel or in a form that would put the files under the GPL/LGPL.
+
 Die Firmware-Dateien sind unveraendert aus dem linux-firmware-Archiv
 (https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git).
-Realtek und Intel: Weitergabe in Binaerform ohne Aenderung, Zurueckentwickeln, Dekompilieren und Disassemblieren untersagt.
-MediaTek: Nutzung und Weitergabe fuer Geraete mit MediaTek-Chips, nicht als Teil des Linux-Kernels oder in einer
-Form, die die Dateien unter GPL/LGPL stellen wuerde.
+Realtek und Intel: Weitergabe in Binaerform ohne Aenderung, Zurueckentwickeln,
+Dekompilieren und Disassemblieren untersagt.
+MediaTek: Nutzung und Weitergabe fuer Geraete mit MediaTek-Chips, nicht als Teil des
+Linux-Kernels oder in einer Form, die die Dateien unter GPL/LGPL stellen wuerde.

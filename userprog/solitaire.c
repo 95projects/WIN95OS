@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -44,6 +45,7 @@
  */
 
 #include "w95lib.h"
+#include "spielton.h"
 
 /* ─── Layout ─── */
 #define CARD_W 71
@@ -313,11 +315,15 @@ static void tableau_aufdecken_pruefen(int spalte) {
     }
 }
 
-static void sieg_pruefen(void) {
-    if (foundation_hoehe[0] == 13 && foundation_hoehe[1] == 13 &&
+/* 1 = gerade gewonnen (dann spielt die Siegesmelodie statt des Ablegeklangs) */
+static int sieg_pruefen(void) {
+    if (!gewonnen && foundation_hoehe[0] == 13 && foundation_hoehe[1] == 13 &&
         foundation_hoehe[2] == 13 && foundation_hoehe[3] == 13) {
         gewonnen = 1;
+        st_spielen(ST_GEWONNEN);
+        return 1;
     }
+    return 0;
 }
 
 static void stock_ziehen(void) {
@@ -327,8 +333,10 @@ static void stock_ziehen(void) {
             stock[stock_anzahl++] = waste[i];
         }
         waste_anzahl = 0;
+        st_spielen(ST_MISCHEN);
         return;
     }
+    st_spielen(ST_KLICK);
     int n = (ziehung_modus == 0) ? 1 : 3;
     for (int i = 0; i < n && stock_anzahl > 0; i++) {
         stock_anzahl--;
@@ -363,7 +371,7 @@ static void auto_ablegen(enum ort typ, int idx, int pos) {
         }
         foundation_hoehe[f]++;
         punkte += 10;
-        sieg_pruefen();
+        if (!sieg_pruefen()) st_spielen(ST_PUNKT);
         return;
     }
 }
@@ -454,7 +462,7 @@ static void ziehen_ablegen(int mx, int my) {
             tableau[zieh_quelle_idx].anzahl -= zieh_anzahl;
             tableau_aufdecken_pruefen(zieh_quelle_idx);
         }
-        sieg_pruefen();
+        if (!sieg_pruefen()) st_spielen(ziel_typ == ORT_FOUNDATION ? ST_PUNKT : ST_ABLEGEN);
     }
 
     ziehend = 0;
@@ -514,6 +522,8 @@ static const char* KNOPF_Z3 = "Ziehung 3";
 #define BTN_Z1_W 80
 #define BTN_Z3_X 156
 #define BTN_Z3_W 80
+#define BTN_TON_X 244
+#define BTN_TON_W 80
 
 static void knopf_zeichnen(int x, int w, const char* text, int aktiv) {
     gfx_fill_rect(win_id, x, BTN_Y, w, BTN_H, aktiv ? rgb(200, 200, 255) : COLOR_GREY);
@@ -528,6 +538,7 @@ static void knopfreihe_zeichnen(void) {
     knopf_zeichnen(BTN_NEU_X, BTN_NEU_W, KNOPF_NEU, 0);
     knopf_zeichnen(BTN_Z1_X, BTN_Z1_W, KNOPF_Z1, ziehung_modus == 0);
     knopf_zeichnen(BTN_Z3_X, BTN_Z3_W, KNOPF_Z3, ziehung_modus == 1);
+    knopf_zeichnen(BTN_TON_X, BTN_TON_W, ST_KNOPF_TEXT, st_aktiv());
 }
 
 static void zahl_text(char* buf, uint32_t wert, int stellen) {
@@ -652,7 +663,8 @@ static int knopf_getroffen(int mx, int my, int x, int w) {
 
 static void klick_verarbeiten(int mx, int my) {
     if (my < BTN_Y + BTN_H + 4) {
-        if (knopf_getroffen(mx, my, BTN_NEU_X, BTN_NEU_W)) { neu(); return; }
+        if (knopf_getroffen(mx, my, BTN_NEU_X, BTN_NEU_W)) { neu(); st_spielen(ST_MISCHEN); return; }
+        if (knopf_getroffen(mx, my, BTN_TON_X, BTN_TON_W)) { st_umschalten(); return; }
         if (knopf_getroffen(mx, my, BTN_Z1_X, BTN_Z1_W)) { ziehung_modus = 0; return; }
         if (knopf_getroffen(mx, my, BTN_Z3_X, BTN_Z3_W)) { ziehung_modus = 1; return; }
         return;
@@ -719,6 +731,10 @@ void _start(void) {
                     }
                     neu_zeichnen();
                 }
+                break;
+
+            case EVT_KEY:
+                if (st_taste(evt.param1)) neu_zeichnen();
                 break;
 
             case EVT_REDRAW:

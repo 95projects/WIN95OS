@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -9,6 +10,10 @@
 #include "aml_exec.h"
 #include "string.h"
 #include "serial.h"
+#include "akku_rp.h"
+#include "usb_seriell.h"
+#include "timer.h"
+#include "treiber.h"
 
 /*
  * Siehe akku.h fuer die Gesamtidee. NEU (Stufe 1-3 des AML-Interpreters,
@@ -231,8 +236,90 @@ void akku_init(void) {
     }
 }
 
-int akku_vorhanden(void) { return g_vorhanden; }
-const char* akku_status_text(void) { return g_status; }
+/* ─── Zweite Quelle: RP2040 ueber USB-CDC (Stufe 4) ─── */
+#define RP_ZEIT_TICKS   500u     /* 100 Hz: 5 s ohne gueltige Zeile = Daten veraltet */
+#define RP_PROBE_TICKS  600u     /* so lange auf die erste Zeile warten, sonst ist es ein anderes Geraet */
+static int g_rp_slot = -1;       /* belegter USB-Seriell-Platz */
+static int g_rp_aktiv = 0;       /* 1 = Geraet hat sich mit einer gueltigen Zeile gemeldet */
+static int g_rp_gueltig = 0;     /* 1 = Daten frisch */
+static int g_rp_mv = -1, g_rp_ma = 0;
+static uint64_t g_rp_letzte = 0, g_rp_probe_start = 0;
+static int g_rp_probe = 0;       /* 1 = Platz offen, wir warten auf die erste Zeile */
+static char g_rp_zeile[64]; static int g_rp_zl = 0;
+static uint8_t g_rp_geprueft[USB_SER_MAX]; static int g_rp_geprueft_adr[USB_SER_MAX];
+
+#ifndef AKKU_RP_HERSTELLER
+#define AKKU_RP_HERSTELLER "2E8A"   /* Raspberry Pi (Pico-SDK-Standard); nur fuer den QEMU-Test mit -D umgestellt */
+#endif
+static int rp_ist_pico(int slot) {   /* art_text enthaelt "(2E8A:" = Raspberry Pi Pico */
+    const char* a = usb_seriell_art(slot);
+    for (; *a; a++) {
+        if (a[0] != '(') continue;
+        int i = 0; while (AKKU_RP_HERSTELLER[i] && a[1 + i] == AKKU_RP_HERSTELLER[i]) i++;
+        if (!AKKU_RP_HERSTELLER[i] && a[1 + i] == ':') return 1;
+    }
+    return 0;
+}
+
+static void rp_verloren(const char* grund) {
+    (void)grund;
+    g_rp_slot = -1; g_rp_probe = 0; g_rp_gueltig = 0; g_rp_zl = 0;
+    if (g_rp_aktiv) {
+        g_rp_aktiv = 0;
+        treiber_eintragen("akku-rp2040", "1.0", "Akku ueber RP2040: abgezogen", TR_KEIN_GERAET, TK_SYSTEMGERAETE);
+    }
+}
+
+void akku_tick(void) {
+    uint64_t jetzt = timer_get_ticks();
+    if (g_rp_slot < 0) {
+        for (int i = 0; i < USB_SER_MAX; i++) {
+            if (!usb_seriell_vorhanden(i) || usb_seriell_offen(i) || !rp_ist_pico(i)) continue;
+            int adr = usb_seriell_geraet_adresse(i);
+            if (g_rp_geprueft[i] && g_rp_geprueft_adr[i] == adr) continue;
+            g_rp_geprueft[i] = 1; g_rp_geprueft_adr[i] = adr;
+            if (usb_seriell_oeffnen(i, 115200, 8, 0, 1) != 0) continue;
+            usb_seriell_dtr_rts(i, 1, 0);      /* die Pico-SDK-Ausgabe beginnt erst mit DTR */
+            g_rp_slot = i; g_rp_probe = 1; g_rp_probe_start = jetzt ? jetzt : 1; g_rp_zl = 0;
+            break;
+        }
+        if (g_rp_slot < 0) return;
+    }
+    uint8_t b[64]; int n = usb_seriell_lesen(g_rp_slot, b, sizeof b);
+    if (n < 0) { rp_verloren("abgezogen"); return; }
+    for (int i = 0; i < n; i++) {
+        if (b[i] == '\n') {
+            g_rp_zeile[g_rp_zl] = 0; g_rp_zl = 0;
+            int mv, ma;
+            if (akku_rp_zeile(g_rp_zeile, &mv, &ma)) {
+                g_rp_mv = mv; g_rp_ma = ma; g_rp_gueltig = 1; g_rp_letzte = jetzt;
+                if (!g_rp_aktiv) {
+                    g_rp_aktiv = 1; g_rp_probe = 0;
+                    usb_seriell_modem_markieren(g_rp_slot, 1);   /* belegt: Terminal und Modem-Suche lassen den Platz in Ruhe */
+                    treiber_eintragen("akku-rp2040", "1.0", "Akku ueber RP2040 (UPS Module 3S, ungetestet auf echter Hardware)", TR_LAEUFT, TK_SYSTEMGERAETE);
+                    serial_debug_print("[akku] RP2040-Akkuquelle gefunden.\n");
+                }
+            }
+        } else if (b[i] != '\r' && g_rp_zl < (int)sizeof g_rp_zeile - 1) g_rp_zeile[g_rp_zl++] = (char)b[i];
+        else if (g_rp_zl >= (int)sizeof g_rp_zeile - 1) g_rp_zl = 0;   /* zu lang: verwerfen */
+    }
+    if (g_rp_probe && jetzt > g_rp_probe_start + RP_PROBE_TICKS) {   /* kein Akku-Geraet: Platz wieder freigeben (Modem-Suche darf ihn pruefen) */
+        usb_seriell_schliessen(g_rp_slot); g_rp_slot = -1; g_rp_probe = 0; return;
+    }
+    if (g_rp_aktiv && g_rp_gueltig && jetzt > g_rp_letzte + RP_ZEIT_TICKS) g_rp_gueltig = 0;
+}
+
+static int rp_gilt(void) { return !g_vorhanden && g_rp_aktiv; }
+int akku_ist_schaetzung(void) { return rp_gilt(); }
+int akku_spannung_mv(void) { return (rp_gilt() && g_rp_gueltig) ? g_rp_mv : -1; }
+int akku_strom_ma(void) { return (rp_gilt() && g_rp_gueltig) ? g_rp_ma : 0; }
+const char* akku_quelle_text(void) { return g_vorhanden ? "ACPI-Batterie" : (g_rp_aktiv ? "RP2040 (UPS Module 3S)" : ""); }
+
+int akku_vorhanden(void) { return g_vorhanden || g_rp_aktiv; }
+const char* akku_status_text(void) {
+    if (!g_vorhanden && g_rp_aktiv) return g_rp_gueltig ? "Akku ueber RP2040 (UPS Module 3S)" : "Akku ueber RP2040: keine Daten seit einigen Sekunden";
+    return g_status;
+}
 
 static int akku_register_lesen(uint32_t* zustand, uint32_t* rate, uint32_t* ladung) {
     if (g_aml_aktiv) return akku_aml_register_lesen(zustand, rate, ladung);
@@ -244,6 +331,7 @@ static int akku_register_lesen(uint32_t* zustand, uint32_t* rate, uint32_t* ladu
 }
 
 int akku_prozent(void) {
+    if (rp_gilt()) return g_rp_gueltig ? akku_rp_prozent(g_rp_mv) : -1;
     uint32_t zustand, rate, ladung;
     if (!akku_register_lesen(&zustand, &rate, &ladung)) return -1;
     if (ladung == AKKU_UNBEKANNT) return -1;
@@ -253,18 +341,21 @@ int akku_prozent(void) {
 }
 
 int akku_entlaedt(void) {
+    if (rp_gilt()) return g_rp_gueltig && g_rp_ma < -AKKU_RP_STILL_MA;
     uint32_t zustand, rate, ladung;
     if (!akku_register_lesen(&zustand, &rate, &ladung)) return 0;
     return (zustand & AKKU_BIT_ENTLAEDT) != 0;
 }
 
 int akku_laedt(void) {
+    if (rp_gilt()) return g_rp_gueltig && g_rp_ma > AKKU_RP_STILL_MA;
     uint32_t zustand, rate, ladung;
     if (!akku_register_lesen(&zustand, &rate, &ladung)) return 0;
     return (zustand & AKKU_BIT_LAEDT) != 0;
 }
 
 int akku_rate_promille(void) {
+    if (rp_gilt()) return -1;
     uint32_t zustand, rate, ladung;
     if (!akku_register_lesen(&zustand, &rate, &ladung)) return -1;
     if (rate == AKKU_UNBEKANNT) return -1;
@@ -272,6 +363,7 @@ int akku_rate_promille(void) {
 }
 
 int akku_restlaufzeit_minuten(void) {
+    if (rp_gilt()) return -1;   /* Kapazitaet der Zellen unbekannt: keine Restlaufzeit */
     uint32_t zustand, rate, ladung;
     if (!akku_register_lesen(&zustand, &rate, &ladung)) return -1;
     if (ladung == AKKU_UNBEKANNT || rate == AKKU_UNBEKANNT || rate == 0) return -1;

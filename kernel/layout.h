@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -33,5 +34,14 @@ void layout_viewport_hoehe_setzen(int h);
 int layout_generation(void);   /* zaehlt jedes Layout (zum Zwischenspeichern der Zeichnung) */
 int layout_breite(void);
 int layout_hoehe(void);
+
+/* :hover/:active/:focus OHNE neues Layout der ganzen Seite: nur die betroffenen Elemente neu gestalten.
+ * alt/neu je {hover, active, focus}. Reine Farb-/Zeichenaenderungen werden direkt uebernommen, ausserhalb des Flusses
+ * liegende Kaesten (Aufklappmenues, Kurzinfos) einzeln neu gelegt.
+ * Rueckgabe: Bit 1 = neu zeichnen, Bit 2 = etwas braucht ein Layout der ganzen Seite (Elemente stehen dann in offen). */
+int layout_zustand(struct dom_node* wurzel, struct css_stylesheet* sheet, struct dom_node* const alt[3], struct dom_node* const neu[3],
+                   struct dom_node** offen, int* noffen, int max);
+/* weicht der Stil eines dieser Elemente noch so ab, dass ein ganzes Layout noetig ist? */
+int layout_zustand_offen(struct dom_node* wurzel, struct dom_node* const* offen, int noffen);
 
 #endif /* LAYOUT_H */

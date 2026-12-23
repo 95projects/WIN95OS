@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -114,7 +115,8 @@ static uint32_t* qrgb[QN]; static uint32_t qpts[QN]; static int qw[QN], qh[QN];
 static int q_n;
 static int q_cap_px;
 static uint32_t* skal; static int skal_cap;
-static uint32_t* zeig; static int zeig_w, zeig_h;      /* zuletzt angezeigtes Bild (fuer Neuzeichnen) */
+static int zeig_w, zeig_h;                             /* zuletzt angezeigtes Bild (fuer Neuzeichnen) */
+static uint64_t gezeigt_t;                             /* Ticks beim letzten gezeigten Bild */
 static int zeig_gueltig;
 
 /* Uhr */
@@ -159,43 +161,66 @@ static int lese(void* ctx, uint64_t pos, void* buf, uint32_t n) {
 
 /* ───────── Bild: YUV 4:2:0 -> 0x00RRGGBB ───────── */
 struct yuv_in { const uint8_t *y, *u, *v; int breite, hoehe, stride_y, stride_c; };
-static void yuv_rgb(const struct yuv_in* b, uint32_t* out) {
+/* Zielgroesse im 640x360-Feld bei erhaltenem Seitenverhaeltnis */
+static void ziel_groesse(int w, int h, int* sw, int* sh) {
+    int a = VW, b = w > 0 ? (int)((int64_t)h * VW / w) : VH;
+    if (b > VH) { b = VH; a = h > 0 ? (int)((int64_t)w * VH / h) : VW; }
+    *sw = a < 1 ? 1 : a; *sh = b < 1 ? 1 : b;
+}
+/* Gleich in Anzeigegroesse umrechnen: bei 1080P sind das 230 000 statt 2 Millionen Bildpunkte je Bild. */
+static void yuv_rgb(const struct yuv_in* b, uint32_t* out, int sw, int sh) {
     int hd = b->hoehe >= 720;
-    for (int y = 0; y < b->hoehe; y++) {
+    for (int oy = 0; oy < sh; oy++) {
+        int y = (int)((int64_t)oy * b->hoehe / sh);
         const uint8_t* py = b->y + y * b->stride_y;
         const uint8_t* pu = b->u + (y >> 1) * b->stride_c;
         const uint8_t* pv = b->v + (y >> 1) * b->stride_c;
-        uint32_t* o = out + (size_t)y * b->breite;
-        for (int x = 0; x < b->breite; x++) {
+        uint32_t* o = out + (size_t)oy * sw;
+        uint32_t fx = 0, schritt = ((uint32_t)b->breite << 16) / (uint32_t)sw;
+        for (int ox = 0; ox < sw; ox++, fx += schritt) {
+            int x = (int)(fx >> 16);
             int c = 298 * ((int)py[x] - 16), d = (int)pu[x >> 1] - 128, e = (int)pv[x >> 1] - 128, r, g, bl;
             if (hd) { r = (c + 459 * e + 128) >> 8; g = (c - 55 * d - 136 * e + 128) >> 8; bl = (c + 541 * d + 128) >> 8; }
             else    { r = (c + 409 * e + 128) >> 8; g = (c - 100 * d - 208 * e + 128) >> 8; bl = (c + 516 * d + 128) >> 8; }
             r = r < 0 ? 0 : r > 255 ? 255 : r; g = g < 0 ? 0 : g > 255 ? 255 : g; bl = bl < 0 ? 0 : bl > 255 ? 255 : bl;
-            o[x] = ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)bl;
+            o[ox] = ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)bl;
         }
     }
 }
 
-/* ───────── Anzeige ───────── */
+/* ───────── Leiste ───────── */
+static int an_spielt(void) { return zustand == Z_SPIELT; }
+static int akt_abspielen(void) { return zustand == Z_BEREIT || zustand == Z_PAUSE || zustand == Z_FERTIG; }
+static int akt_pause(void) { return zustand == Z_SPIELT; }
+static int akt_stopp(void) { return zustand == Z_SPIELT || zustand == Z_PAUSE; }
+static int akt_spring(void) { return zustand == Z_SPIELT || zustand == Z_PAUSE; }
+static int an_details(void) { return details; }
+
+static const lk_t K[] = {
+    { "Oeffnen", 'o', MOD_STRG, 0, 0 },
+    LK_TRENNER,
+    { "Abspielen", 'p', 0, an_spielt, akt_abspielen },
+    { "Pause", 'p', MOD_SHIFT, 0, akt_pause },
+    { "Stopp", 's', 0, 0, akt_stopp },
+    LK_TRENNER,
+    { "<< 5 s", KEY_LINKS, 0, 0, akt_spring },
+    { "5 s >>", KEY_RECHTS, 0, 0, akt_spring },
+    LK_TRENNER,
+    { "Details", 'd', 0, an_details, 0 },
+};
+
+/* ───────── Anzeige (px liegt schon in Anzeigegroesse vor) ───────── */
 static void bild_zeigen(const uint32_t* px, int w, int h) {
-    if (w <= 0 || h <= 0) return;
-    int sw = VW, sh = (int)((int64_t)h * sw / w);
-    if (sh > VH) { sh = VH; sw = (int)((int64_t)w * sh / h); }
-    if (sw < 1) sw = 1;
-    if (sh < 1) sh = 1;
-    if (sw * sh > skal_cap) {
+    if (w <= 0 || h <= 0 || w > VW || h > VH) return;
+    if (w * h > skal_cap) {
         if (skal) kfree(skal);
-        skal = (uint32_t*)kmalloc((size_t)sw * sh * 4); skal_cap = skal ? sw * sh : 0;
+        skal = (uint32_t*)kmalloc((size_t)w * h * 4); skal_cap = skal ? w * h : 0;
         if (!skal) return;
     }
-    for (int yy = 0; yy < sh; yy++) {
-        const uint32_t* row = px + (size_t)((int64_t)yy * h / sh) * w;
-        uint32_t* o = skal + (size_t)yy * sw;
-        if (sw == w) { for (int xx = 0; xx < sw; xx++) o[xx] = row[xx]; }
-        else for (int xx = 0; xx < sw; xx++) o[xx] = row[(int64_t)xx * w / sw];
-    }
-    if (sw < VW || sh < VH) gfx_fill_rect(win, 0, LH, VW, VH, COLOR_BLACK);
-    gfx_blit(win, (VW - sw) / 2, LH + (VH - sh) / 2, sw, sh, skal);
+    memcpy(skal, px, (size_t)w * h * 4);
+    int lh = leiste_hoehe(K, LK_N(K), KB);
+    if (w < VW || h < VH) gfx_fill_rect(win, 0, lh, VW, VH, COLOR_BLACK);
+    gfx_blit(win, (VW - w) / 2, lh + (VH - h) / 2, w, h, skal);
 }
 
 /* ───────── Abspielen: Aufbau / Abbau ───────── */
@@ -268,9 +293,11 @@ static void uhr_setzen(uint32_t ms) {
     ton_ms = ms; ton_anker_da = 0;
 }
 
+static void decoder_zuruecksetzen(void) { if (vc) vp9_zuruecksetzen(vc); else if (a1c) av1_zuruecksetzen(a1c); else h264_zuruecksetzen(hc); }
+
 static void start_position(uint32_t ms) {
     vidx = mp4_suche_sync(&mp.video, ms);
-    if (vc) vp9_zuruecksetzen(vc); else if (a1c) av1_zuruecksetzen(a1c); else h264_zuruecksetzen(hc);
+    decoder_zuruecksetzen();
     q_leeren();
     ziel_ms = (int)ms;
     if (ton_an) {
@@ -309,7 +336,7 @@ static void oeffnen(const char* p) {
     }
     if (!puffer(&sbuf, &sbuf_cap, 65536) || !puffer(&abuf, &abuf_cap, 4096)) { fehler("Zu wenig Arbeitsspeicher."); return; }
     vw_ = mp.video.breite; vh_ = mp.video.hoehe; dauer_ms = mp.dauer_ms;
-    if (!q_platz_sichern(vw_ > 0 ? vw_ : 16, vh_ > 0 ? vh_ : 16)) { fehler("Zu wenig Arbeitsspeicher."); return; }
+    if (!q_platz_sichern(VW, VH)) { fehler("Zu wenig Arbeitsspeicher."); return; }
     ton_starten();
     vidx = 0; aidx = 0; ziel_ms = -1;
     uhr_setzen(0);
@@ -342,19 +369,22 @@ static uint32_t uhr(void) {
     return basis_ms + (uint32_t)((sys_get_ticks() - t_start) * 10u);
 }
 
-/* Ton nachfuellen: ein Block (1024 Bilder). Schreibt Stille, solange pausiert wird. */
-static int ton_gewartet;                 /* 1: der letzte Schreibaufruf hat gewartet (Ring voll) */
-static void ton_pumpen(int stumm) {
-    ton_gewartet = 0;
-    if (!ton_an) return;
-    uint64_t t0 = sys_get_ticks();
+/* Ton nachfuellen: ein Block, und nur wenn er ohne Warten in den Ring des Mischers passt. So haengt nichts davon ab, wie lange ein
+ * Schreibaufruf gedauert hat (frueher: eine lange Dauer galt als "Ring voll" - beim Lesen von der Platte stimmte das nicht, dann
+ * kam je Bild nur ein Block Ton und der Ton stockte). Rueckgabe 1: ein Block geschrieben. */
+#define MISCHER_RING 8192                /* Bilder, wie AMX_RING im Kern */
+static int ton_frei(void) { int f = ton_kanal_frei(0); return f < 0 ? 0 : f / (ton_kan * 2); }
+static int ton_pumpen(int stumm) {
+    if (!ton_an) return 0;
     if (stumm) {
+        if (ton_frei() < 256) return 0;
         ton_aus_schreiben(stille, 256 * ton_kan * 2);
-        return;
+        return 1;
     }
-    if (aidx >= mp.audio.n) return;
-    if (!puffer(&abuf, &abuf_cap, mp.audio.groesse[aidx])) return;
-    if (mp4_sample(&mp, &mp.audio, aidx, abuf)) { aidx = mp.audio.n; return; }
+    if (ton_frei() < 2048) return 0;
+    if (aidx >= mp.audio.n) return 0;
+    if (!puffer(&abuf, &abuf_cap, mp.audio.groesse[aidx])) return 0;
+    if (mp4_sample(&mp, &mp.audio, aidx, abuf)) { aidx = mp.audio.n; return 0; }
     int n;
     if (od) {
         n = opusdec_paket(od, abuf, (int)mp.audio.groesse[aidx], pcm, 5760);
@@ -363,7 +393,7 @@ static void ton_pumpen(int stumm) {
             int w = op_skip < n ? op_skip : n;
             op_skip -= w; n -= w;
             if (n > 0) memmove(pcm, pcm + w * ton_kan, (size_t)n * ton_kan * 2);
-            else return;
+            else return 0;
         }
         if (n <= 0) { for (int i = 0; i < 960 * 2; i++) pcm[i] = 0; n = 960; }
     } else {
@@ -371,19 +401,22 @@ static void ton_pumpen(int stumm) {
         aidx++;
         if (n <= 0) { for (int i = 0; i < 1024 * 2; i++) pcm[i] = 0; n = 1024; }
     }   /* defekter Block: Stille, Zeit laeuft weiter */
-    if (ton_aus_schreiben(pcm, n * ton_kan * 2) < 0) { ton_zu(); kopie(ton_text, "Ton: Ausgabe abgebrochen", sizeof ton_text); return; }
+    if (ton_aus_schreiben(pcm, n * ton_kan * 2) < 0) { ton_zu(); kopie(ton_text, "Ton: Ausgabe abgebrochen", sizeof ton_text); return 0; }
     ton_ms += (uint32_t)(((uint64_t)n * 1000u) / (uint64_t)ton_rate);
-    uint64_t t1 = sys_get_ticks();
-    /* Hat der Aufruf gewartet, ist der Ringpuffer voll: Inhaltszeit jetzt = geschriebene Zeit minus Ring */
-    if (t1 - t0 >= 1) ton_gewartet = 1;
-    if (t1 - t0 >= 1 || !ton_anker_da) {
-        int64_t c = (int64_t)ton_ms - (int64_t)ton_lat; if (c < 0) c = 0;
-        if (t1 - t0 >= 1) { ton_anker_ms = (uint32_t)c; ton_anker_t = t1; ton_anker_da = 1; }
-        else if (!ton_anker_da) { /* Ring wird gerade erst gefuellt: noch keine Verankerung */ }
-    }
+    return 1;
+}
+/* Tonuhr: geschriebene Zeit minus das, was noch im Mischer und im Treiber steckt */
+static void ton_uhr_stellen(void) {
+    if (!ton_an || aidx >= mp.audio.n) return;   /* Ton zu Ende: die Uhr laeuft mit den Ticks weiter */
+    int wartend = MISCHER_RING - ton_frei();
+    int64_t treiber = (int64_t)ton_lat - (int64_t)MISCHER_RING * 1000 / ton_rate; if (treiber < 0) treiber = 0;
+    int64_t c = (int64_t)ton_ms - (int64_t)wartend * 1000 / ton_rate - treiber;
+    if (c <= (int64_t)basis_ms) return;           /* Ring wird gerade erst gefuellt */
+    ton_anker_ms = (uint32_t)c; ton_anker_t = sys_get_ticks(); ton_anker_da = 1;
 }
 
 /* Naechstes Videosample dekodieren; fertige Bilder in die Warteschlange. 1 = etwas getan */
+static uint32_t uhr(void);
 static int video_schritt(void) {
     if (q_n >= QN - 1) return 0;
     if (vidx >= mp.video.n) return 0;
@@ -411,13 +444,16 @@ static int video_schritt(void) {
         if (ziel_ms >= 0 && (int)pts < ziel_ms) continue;
         ziel_ms = -1;
         if (q_n >= QN) { n_verworfen++; continue; }
-        if (!q_platz_sichern(b.breite, b.hoehe)) { fehler("Zu wenig Arbeitsspeicher."); return 0; }
+        /* Zu spaet? Dann nur dekodiert lassen (spaetere Bilder bauen darauf auf), nicht umrechnen und zeichnen -
+         * mindestens alle 250 ms wird trotzdem ein Bild gezeigt. */
+        if (pts + 120 < uhr() && sys_get_ticks() - gezeigt_t < 25) { n_verworfen++; continue; }
+        int sw, sh; ziel_groesse(b.breite, b.hoehe, &sw, &sh);
         /* sortiert einfuegen (kleinste Anzeigezeit zuerst) */
         int pos = q_n; while (pos > 0 && qpts[pos - 1] > pts) pos--;
         uint32_t* tmp = qrgb[q_n];
         for (int k = q_n; k > pos; k--) { qrgb[k] = qrgb[k - 1]; qpts[k] = qpts[k - 1]; qw[k] = qw[k - 1]; qh[k] = qh[k - 1]; }
-        qrgb[pos] = tmp; qpts[pos] = pts; qw[pos] = b.breite; qh[pos] = b.hoehe;
-        yuv_rgb(&b, qrgb[pos]);
+        qrgb[pos] = tmp; qpts[pos] = pts; qw[pos] = sw; qh[pos] = sh;
+        yuv_rgb(&b, qrgb[pos], sw, sh);
         q_n++;
     }
     dec_ms_summe += (uint32_t)((sys_get_ticks() - d0) * 10u); dec_n++;
@@ -428,16 +464,23 @@ static int video_schritt(void) {
 }
 
 static void ablauf(void) {
-    if (zustand == Z_PAUSE) { ton_pumpen(1); if (!ton_an) sys_sleep(20); return; }
+    if (zustand == Z_PAUSE) { if (!ton_pumpen(1)) sys_sleep(10); return; }
     if (zustand != Z_SPIELT) return;
     uint32_t c;
     int fertig_v, fertig_a;
 
-    /* Ring fuellen, bis ein Schreibaufruf warten muss (= voll). Erst dann ist Zeit fuer Bilder. */
-    for (int i = 0; i < 12 && ton_an && aidx < mp.audio.n; i++) { ton_pumpen(0); if (ton_gewartet) break; }
-    if (!ton_an) ton_pumpen(0);
+    /* Ring fuellen, dann ist Zeit fuer Bilder. */
+    for (int i = 0; i < 24 && ton_an && aidx < mp.audio.n; i++) if (!ton_pumpen(0)) break;
     if (zustand != Z_SPIELT) return;
+    ton_uhr_stellen();
     c = uhr();
+
+    /* Kommt die Dekodierung gar nicht mit, liefe das Bild in Zeitlupe weit hinter dem Ton: dann beim letzten Schluesselbild
+     * vor der Tonzeit weitermachen. */
+    if (vidx < mp.video.n && mp4_pts_ms(&mp.video, vidx) + 1000 < c) {
+        uint32_t s = mp4_suche_sync(&mp.video, c);
+        if (s > vidx) { n_verworfen += s - vidx; vidx = s; decoder_zuruecksetzen(); q_leeren(); }
+    }
 
     /* anzeigen, was dran ist */
     while (q_n > 0 && qpts[0] <= c + 5) {
@@ -448,11 +491,12 @@ static void ablauf(void) {
             continue;
         }
         bild_zeigen(qrgb[0], qw[0], qh[0]);
+        gezeigt_t = sys_get_ticks();
+        /* ganze Oberflaeche (Zeit, Balken) nur einmal je Sekunde neu zeichnen, nicht fuer jedes Bild */
+        if (qpts[0] / 1000 != pos_ms / 1000 || !zeig_gueltig) dirty = 1;
         pos_ms = qpts[0]; n_gezeigt++; zeig_gueltig = 1; zeig_w = qw[0]; zeig_h = qh[0];
-        if (zeig != qrgb[0]) { /* Merker fuer Neuzeichnen: Kopie nicht noetig, das Bild liegt in skal */ }
         uint32_t* t = qrgb[0]; for (int k = 0; k + 1 < q_n; k++) { qrgb[k] = qrgb[k + 1]; qpts[k] = qpts[k + 1]; qw[k] = qw[k + 1]; qh[k] = qh[k + 1]; }
         qrgb[q_n - 1] = t; q_n--;
-        dirty = 1;
     }
     /* naechstes Bild vorbereiten, solange noch Zeit ist */
     if (q_n == 0 || qpts[0] > c + 20) {
@@ -474,26 +518,6 @@ static void ablauf(void) {
 }
 
 /* ───────── Oberflaeche ───────── */
-static int an_spielt(void) { return zustand == Z_SPIELT; }
-static int akt_abspielen(void) { return zustand == Z_BEREIT || zustand == Z_PAUSE || zustand == Z_FERTIG; }
-static int akt_pause(void) { return zustand == Z_SPIELT; }
-static int akt_stopp(void) { return zustand == Z_SPIELT || zustand == Z_PAUSE; }
-static int akt_spring(void) { return zustand == Z_SPIELT || zustand == Z_PAUSE; }
-static int an_details(void) { return details; }
-
-static const lk_t K[] = {
-    { "Oeffnen", 'o', MOD_STRG, 0, 0 },
-    LK_TRENNER,
-    { "Abspielen", 'p', 0, an_spielt, akt_abspielen },
-    { "Pause", 'p', MOD_SHIFT, 0, akt_pause },
-    { "Stopp", 's', 0, 0, akt_stopp },
-    LK_TRENNER,
-    { "<< 5 s", KEY_LINKS, 0, 0, akt_spring },
-    { "5 s >>", KEY_RECHTS, 0, 0, akt_spring },
-    LK_TRENNER,
-    { "Details", 'd', 0, an_details, 0 },
-};
-
 static void dialog_oeffnen(void) {
     char p[264]; kopie(p, pfad, 264);
     int r = datei_dialog(win, KB, KH, 0, "Video oeffnen", "MP4;M4V;MOV", p);
@@ -532,9 +556,7 @@ static void zeichnen(void) {
     leiste_zeichnen(win, K, LK_N(K), KB);
     gfx_fill_rect(win, 0, lh, VW, VH, COLOR_BLACK);
     if (zeig_gueltig && skal) {
-        int sw = VW, sh = (int)((int64_t)zeig_h * sw / zeig_w);
-        if (sh > VH) { sh = VH; sw = (int)((int64_t)zeig_w * sh / zeig_h); }
-        gfx_blit(win, (VW - sw) / 2, lh + (VH - sh) / 2, sw, sh, skal);
+        gfx_blit(win, (VW - zeig_w) / 2, lh + (VH - zeig_h) / 2, zeig_w, zeig_h, skal);
     } else if (name[0]) wg_text(12, lh + 12, name, 0);
     int y = lh + VH + 4;
     char z[160];

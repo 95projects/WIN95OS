@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -82,6 +83,34 @@ int main(void) {
     PRUEFE(lx == 1023 && ly == 767);
     g_rot = 3; fb_beruehrung_abbilden(4095, 4095, 0, 4095, &lx, &ly);
     PRUEFE(lx == 1023 && ly == 767);
+
+    /* 5) Windows-uebliches Touchscreen-Layout (Dez 2026): Report-ID 3, je Finger Tip + In-Range + 6 Fuellbit + Kontakt-ID (8 Bit)
+     *    + X/Y (16 Bit) + Breite/Hoehe, danach Zeitstempel und Kontaktanzahl. Der Parser muss X/Y/Tip des ersten Fingers finden
+     *    und die Position auf das Display abbilden; ein Tipp gibt einen Klick. */
+    static const uint8_t win[] = {
+        0x05,0x0D,0x09,0x04,0xA1,0x01,0x85,0x03,
+        0x09,0x22,0xA1,0x02, 0x09,0x42,0x15,0x00,0x25,0x01,0x75,0x01,0x95,0x01,0x81,0x02,
+        0x09,0x32,0x81,0x02, 0x75,0x06,0x81,0x03, 0x09,0x51,0x75,0x08,0x25,0x7F,0x81,0x02,
+        0x05,0x01,0x09,0x30,0x75,0x10,0x26,0x00,0x10,0x81,0x02, 0x09,0x31,0x81,0x02, 0xC0,
+        0x05,0x0D,0x09,0x54,0x75,0x08,0x95,0x01,0x25,0x0A,0x81,0x02, 0xC0 };
+    struct hid_touch_felder w; struct hid_touch_zustand wz;
+    memset(&w, 0, sizeof w); memset(&wz, 0, sizeof wz);
+    hid_deskriptor_parsen(win, sizeof win, &w);
+    PRUEFE(w.touchscreen && w.x.gefunden && w.y.gefunden && w.tip.gefunden);
+    PRUEFE(w.x.bit_groesse == 16 && w.x.bit_offset == 16 && w.y.bit_offset == 32);
+    PRUEFE(w.x.logical_max == 4096);
+    g_rot = 0; maus_aufrufe = 0;
+    uint8_t b1[8] = { 3, 0x03, 5, 0x00, 0x08, 0x00, 0x04, 1 };     /* Finger unten (Tip+InRange), x=2048, y=1024 */
+    hid_touch_bericht_verarbeiten(&w, &wz, b1, sizeof b1);
+    PRUEFE(wz.abs_phase == 1 && wz.abs_start_x == 2048 * 1023 / 4096 && wz.abs_start_y == 1024 * 767 / 4096);
+    uint8_t b2[8] = { 3, 0x00, 5, 0x00, 0x08, 0x00, 0x04, 1 };     /* losgelassen: Tippen = Klick */
+    hid_touch_bericht_verarbeiten(&w, &wz, b2, sizeof b2);
+    PRUEFE(wz.klick_status == 1 && wz.abs_phase == 0);
+    /* Anderer Bericht (andere Report-ID) darf nichts bewirken */
+    uint8_t b3[8] = { 9, 0x03, 5, 0x00, 0x08, 0x00, 0x04, 1 };
+    wz.klick_status = 0;
+    hid_touch_bericht_verarbeiten(&w, &wz, b3, sizeof b3);
+    PRUEFE(wz.abs_phase == 0);
 
     printf("OK\n");
     return 0;

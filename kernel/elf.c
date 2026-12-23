@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -417,7 +418,31 @@ static const char* windows_arg_aus_host(const char* a) {
     buf[o++] = '"'; buf[o] = 0;
     return buf;
 }
-int elf_load_and_run(const char* path, const char* name) {
+/* Fest einkompilierte Programme (z.B. TELEFON.ELF in KERNEL.BIN): dieselbe Ladeschleife,
+ * nur die Quelle ist ein Speicherbereich statt einer Datei (fd == ELF_FD_SPEICHER). */
+#define ELF_FD_SPEICHER (-2)
+static const uint8_t* mem_q = 0; static uint64_t mem_q_len = 0, mem_q_pos = 0;
+static int q_read(int fd, void* buf, uint64_t n) {
+    if (fd != ELF_FD_SPEICHER) return vfs_read(fd, buf, n);
+    if (mem_q_pos >= mem_q_len) return 0;
+    if (n > mem_q_len - mem_q_pos) n = mem_q_len - mem_q_pos;
+    memcpy(buf, mem_q + mem_q_pos, n); mem_q_pos += n; return (int)n;
+}
+static void q_seek(int fd, uint64_t off, int wie) {
+    if (fd != ELF_FD_SPEICHER) { vfs_seek(fd, off, wie); return; }
+    mem_q_pos = off;
+}
+static void q_close(int fd) { if (fd != ELF_FD_SPEICHER) vfs_close(fd); }
+static int elf_lauf(const char* path, const char* name, int speicher);
+int elf_load_and_run(const char* path, const char* name) { return elf_lauf(path, name, 0); }
+int elf_load_and_run_speicher(const void* daten, uint64_t laenge, const char* path, const char* name, const char* arg) {
+    mem_q = (const uint8_t*)daten; mem_q_len = laenge; mem_q_pos = 0;
+    naechstes_arg = arg;
+    int r = elf_lauf(path, name, 1);
+    naechstes_arg = 0;
+    return r;
+}
+static int elf_lauf(const char* path, const char* name, int speicher) {
     /* Bootmanager-Schritt 5: im Abgesicherten Modus (1) und im
      * Offline-Modus (2) duerfen keine Benutzerprogramme starten — nur
      * Systemkomponenten. Bewusst HIER statt nur in programm_run_elf()
@@ -438,7 +463,7 @@ int elf_load_and_run(const char* path, const char* name) {
     }
 
     /* Linux-Paket (Laufzeit=Linux im Manifest): in die Linux-Laufzeit */
-    {
+    if (!speicher) {
         char lw[120]; int lz = paket_laufzeit_fuer_pfad(path, lw, sizeof lw);
         if (lz == 1) {
             char ga[300]; ga[0] = 0;
@@ -461,21 +486,21 @@ int elf_load_and_run(const char* path, const char* name) {
         }
     }
     /* Einzelne .EXE (kein Paket): ebenfalls Windows-Schicht, eigene Welt unter C:\DATEN\<Name> */
-    if (elf_endet_auf_exe(path) && windows_ist_pe(path)) return windows_starten(path, w_cmd_roh ? w_cmd_roh : windows_arg_aus_host(naechstes_arg), 0);
+    if (!speicher && elf_endet_auf_exe(path) && windows_ist_pe(path)) return windows_starten(path, w_cmd_roh ? w_cmd_roh : windows_arg_aus_host(naechstes_arg), 0);
 
     /* 1. Datei öffnen */
-    int fd = vfs_open(path);
-    if (fd < 0) {
+    int fd = speicher ? ELF_FD_SPEICHER : vfs_open(path);
+    if (fd < 0 && !speicher) {
         console_printf("ELF: Datei nicht gefunden: %s\n", path);
         return ELF_ERR_NOT_FOUND;
     }
 
     /* 2. ELF-Header lesen */
     struct elf64_header header;
-    int bytes = vfs_read(fd, &header, sizeof(header));
+    int bytes = q_read(fd, &header, sizeof(header));
     if (bytes < (int)sizeof(header)) {
         console_printf("ELF: Header zu kurz\n");
-        vfs_close(fd);
+        q_close(fd);
         return ELF_ERR_TOO_SHORT;
     }
 
@@ -483,7 +508,7 @@ int elf_load_and_run(const char* path, const char* name) {
     int err = elf_validate(&header);
     if (err != 0) {
         console_printf("ELF: Ungueltige Datei (Fehler %d)\n", err);
-        vfs_close(fd);
+        q_close(fd);
         return ELF_ERR_INVALID;
     }
 
@@ -491,7 +516,7 @@ int elf_load_and_run(const char* path, const char* name) {
     uint64_t* pml4 = userspace_create_address_space();
     if (!pml4) {
         console_printf("ELF: Kein Speicher fuer Adressraum\n");
-        vfs_close(fd);
+        q_close(fd);
         return ELF_ERR_NO_MEMORY;
     }
 
@@ -500,8 +525,8 @@ int elf_load_and_run(const char* path, const char* name) {
         struct elf64_phdr phdr;
 
         /* Zum Program Header in der Datei springen */
-        vfs_seek(fd, header.e_phoff + i * header.e_phentsize, VFS_SEEK_SET);
-        vfs_read(fd, &phdr, sizeof(phdr));
+        q_seek(fd, header.e_phoff + i * header.e_phentsize, VFS_SEEK_SET);
+        q_read(fd, &phdr, sizeof(phdr));
 
         if (phdr.p_type != PT_LOAD) continue;
         if (phdr.p_memsz == 0) continue;
@@ -543,7 +568,7 @@ int elf_load_and_run(const char* path, const char* name) {
             if (!phys) {
                 console_printf("ELF: Kein Speicher\n");
                 userspace_destroy_address_space(pml4);
-                vfs_close(fd);
+                q_close(fd);
                 return ELF_ERR_NO_MEMORY;
             }
 
@@ -562,8 +587,8 @@ int elf_load_and_run(const char* path, const char* name) {
                 uint64_t offset = phdr.p_offset + (von - datei_start);
                 uint64_t ziel   = phys + (von - va);
 
-                vfs_seek(fd, offset, VFS_SEEK_SET);
-                int gelesen = vfs_read(fd, (void*)ziel, laenge);
+                q_seek(fd, offset, VFS_SEEK_SET);
+                int gelesen = q_read(fd, (void*)ziel, laenge);
                 if (gelesen < (int)laenge) {
                     console_printf("ELF: Segment unvollstaendig gelesen\n");
                 }
@@ -571,7 +596,7 @@ int elf_load_and_run(const char* path, const char* name) {
         }
     }
 
-    vfs_close(fd);
+    q_close(fd);
 
     /* 6. User-Stack einrichten */
     userspace_setup_stack(pml4);
@@ -592,6 +617,7 @@ const char* elf_fehlertext(int code) {
         case ELF_ERR_PE32:        return "32-Bit-Windows-Programm: die Windows-Schicht fuehrt nur x64 aus.";
         case ELF_ERR_PE_ANDERS:   return "Windows-Datei (DLL/andere Architektur): nicht startbar.";
         case ELF_ERR_WINDOWS:     return "Windows-Programm liess sich nicht laden (Konsolenprotokoll).";
+        case ELF_ERR_DOTNET:      return "Dieses Programm braucht die .NET-Laufzeit, die nicht installiert ist. Sie gehoert nach C:\\Program Files\\dotnet und ist als ZIP-Datei von dotnet.microsoft.com erhaeltlich (.NET 8, Runtime, Windows x64).";
         default:                  return "Unbekannter Fehler.";
     }
 }

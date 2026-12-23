@@ -195,3 +195,9 @@ Deskriptoren bis 4096 Byte, Berichtsmodus fuer USB-Geraete mit Touch/Maus (auch 
 Eingabemodus (Touchpad 3, Touchscreen 2), I2C-Controller der Klasse 0x1180, Einschalten von D3/Reset.
 Die Einschraenkungen oben ("nur Report Count 1", "I2C-HID nicht abgedeckt") gelten nicht mehr.
 Einzelheiten: HARDWARE_NOV2026.md, Abschnitt "Hardware-Fehler 26.11.2026".
+
+## Touchscreen-Pruefung (Dez 2026)
+- USB-HID-Touchscreen: der Parser und die Zustandsmaschine (absolute Position, Tippen = Klick, Wischen = Ziehen, Halten = Rechtsklick, Zwei-Finger-Scrollen) waren schon da. Neu: der Geraete-Manager nennt ein erkanntes Touchscreen-Geraet "USB-Touchscreen" statt "USB-Touchpad".
+- Host-Test `tools/hid_touch_test` um ein Windows-uebliches Touchscreen-Layout erweitert (Report-ID 3, Tip/In-Range/Kontakt-ID/X/Y, Kontaktanzahl): Felder werden gefunden, Position auf das Display abgebildet, Tippen gibt einen Klick, ein Bericht mit anderer Report-ID bewirkt nichts.
+- **I2C-HID-Touchscreen: nicht getestet.** QEMU hat kein I2C-HID-Geraet; der Weg (`i2c_hid_touchpad.c`, Eingabemodus 2, Controller-Einschalten) bleibt unveraendert und wurde nur gelesen, nicht auf Hardware ausgefuehrt.
+- Ebenfalls nicht getestet: ein echter USB-Touchscreen am Geraet.

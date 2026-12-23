@@ -1,9 +1,11 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 #include "systemklaenge.h"
 #include "explorer.h"
+#include "telefon_einbau.h"
 #include "drucker_ui.h"
 #include "paket.h"
 #include "batch.h"
@@ -20,6 +22,7 @@
 #include "serial.h"
 #include "desktop.h"
 #include "elf.h"
+#include "tempordner.h"
 #include "paint.h"
 #include "clipboard.h"
 #include "keyboard.h"
@@ -108,6 +111,9 @@ struct explorer_instanz {
     uint8_t  lw_platz_ok[8];
     uint64_t lw_gesamt[8];
     uint64_t lw_frei[8];
+
+    uint32_t stand;                        /* vfs_aenderungen beim letzten Laden */
+    uint64_t stand_tick;
 };
 
 static struct explorer_instanz instanzen[EXPLORER_MAX_FENSTER];
@@ -278,7 +284,9 @@ static int explorer_ist_laufwerkswurzel(const char* p) {
     return p[0] && p[1] == ':' && p[2] == '\\' && p[3] == 0;
 }
 
+extern volatile uint32_t vfs_aenderungen;
 static void explorer_load_dir(struct explorer_instanz* ist) {
+    ist->stand = vfs_aenderungen; ist->stand_tick = timer_get_ticks();
     if (ist->symbol) memset(ist->symbol, 0, (size_t)ist->kapazitaet);   /* Symbole neu ermitteln (beim Zeichnen) */
     ist->sym_prog_n = 0;
     ist->entry_count = 0;
@@ -375,10 +383,28 @@ static void draw_path_bar(uint32_t x, uint32_t y, uint32_t w, const char* pfad) 
     font_text_fb(x + 4, y + 2, pfad, 0x00000000, -1, 0, (int)(w / FONT_WIDTH - 1));
 }
 
+/* Anderswo wurden Dateien angelegt, geloescht oder umbenannt: Liste neu lesen, Markierung und Rollstand behalten */
+static void explorer_nachladen(struct explorer_instanz* ist) {
+    if (ist->stand == vfs_aenderungen || timer_get_ticks() - ist->stand_tick < 100) return;
+    if (ist->ar.aktiv || ist->sb_versatz >= 0 || strcmp(ist->pfad, EXPLORER_ARBEITSPLATZ_PFAD) == 0) return;
+    static char markiert[32][VFS_MAX_NAME];
+    int n = 0, rollen = ist->scroll_offset, anker = ist->selected_entry;
+    char ankername[VFS_MAX_NAME]; ankername[0] = 0;
+    if (anker >= 0 && anker < ist->entry_count) strcpy(ankername, ist->entries[anker].name);
+    for (int i = 0; i < ist->entry_count && n < 32; i++) if (ist->ausgewaehlt[i]) strcpy(markiert[n++], ist->entries[i].name);
+    explorer_load_dir(ist);
+    for (int i = 0; i < ist->entry_count; i++) {
+        for (int k = 0; k < n; k++) if (strcmp(ist->entries[i].name, markiert[k]) == 0) { ist->ausgewaehlt[i] = 1; break; }
+        if (ankername[0] && strcmp(ist->entries[i].name, ankername) == 0) ist->selected_entry = i;
+    }
+    ist->scroll_offset = rollen < ist->entry_count ? rollen : 0;
+}
+
 static void explorer_paint(int id, uint32_t x, uint32_t y,
                            uint32_t w, uint32_t h) {
     struct explorer_instanz* ist = instanz_von_id(id);
     if (!ist) return;
+    explorer_nachladen(ist);
 
     /* Pfad-Leiste */
     /* Pfad-Leiste — Sonderfall Arbeitsplatz-Sentinel, siehe
@@ -589,10 +615,12 @@ static void fat_datum_formatieren(uint16_t datum, uint16_t zeit, char* out) {
 #define EXK_VIRENSCAN     15
 #define EXK_OEFFNEN_MIT   16
 #define EXK_DRUCKEN       40
+#define EXK_ZIP_PACKEN    41   /* Dez 2026: markierte Dateien/Ordner als ZIP packen (Programm Archive) */
 static void explorer_datei_drucken(const char* voller_pfad, const char* name);
 static int explorer_druckart(const char* name);
 #define EXK_SCHNELLSTART  17
 #define EXK_DESKTOP_VK    18
+#define EXK_FORMATIEREN   42   /* nur auf Laufwerken im Arbeitsplatz */
 
 /* Singletons, siehe Erklaerung am Dateianfang: das Kontextmenue und
  * der Eingabedialog gibt es je nur EINMAL im ganzen System, egal von
@@ -855,6 +883,36 @@ static void explorer_auswahl_kopieren(struct explorer_instanz* ist, int ausschne
     wm_mark_dirty();   /* fuer die Grau-Darstellung bei Ausschneiden */
 }
 
+/* "Als ZIP packen...": die markierten Eintraege als Liste (ein voller Pfad je Zeile) in den TEMP-Ordner schreiben und das
+ * Programm Archive mit "/PACKEN:<Liste>" starten. Das Packen selbst (Ziel waehlen, Fortschritt, Abbrechen) macht Archive. */
+static void explorer_auswahl_zip(struct explorer_instanz* ist) {
+    extern void programm_hinweis_open(const char*, const char*, const char*, const char*);
+    if (!ist) return;
+    char liste[200];
+    temp_ordner_fuer("\\Programme\\ARCHIV.ELF", liste, 180);
+    int n = (int)strlen(liste);
+    const char* name = "\\~ZIPLISTE.TXT"; while (*name && n < 198) liste[n++] = *name++; liste[n] = 0;
+    vfs_delete(liste);
+    if (vfs_create(liste) != 0) { programm_hinweis_open("Explorer", "Die Liste fuer das Packen liess sich", "im TEMP-Ordner nicht anlegen.", liste); return; }
+    int fd = vfs_open(liste);
+    if (fd < 0) return;
+    int anzahl = 0;
+    for (int i = 0; i < ist->entry_count; i++) {
+        if (!ist->ausgewaehlt[i]) continue;
+        if (strcmp(ist->entries[i].name, ".") == 0 || strcmp(ist->entries[i].name, "..") == 0) continue;
+        char pfad[260];
+        pfad_zu_eintrag(ist, i, pfad);
+        vfs_write(fd, pfad, strlen(pfad));
+        vfs_write(fd, "\r\n", 2);
+        anzahl++;
+    }
+    vfs_close(fd);
+    if (!anzahl) { vfs_delete(liste); return; }
+    char arg[220] = "/PACKEN:";
+    n = (int)strlen(arg); for (int i = 0; liste[i] && n < 218; i++) arg[n++] = liste[i]; arg[n] = 0;
+    int r = elf_load_and_run_arg("\\Programme\\ARCHIV.ELF", "\\Programme\\ARCHIV.ELF", arg);
+    if (r < 0) programm_hinweis_open("Explorer", "Das Programm Archive liess sich nicht starten.", elf_fehlertext(r), "\\Programme\\ARCHIV.ELF");
+}
 static void explorer_einfuegen_innen(struct explorer_instanz* ist);
 static void explorer_einfuegen(struct explorer_instanz* ist) { wm_warten_beginn(); explorer_einfuegen_innen(ist); wm_warten_ende(); }
 static void explorer_einfuegen_innen(struct explorer_instanz* ist) {
@@ -1313,6 +1371,10 @@ static void explorer_kontext_gewaehlt(int id) {
         explorer_auswahl_virenscan(ist);
         return;
     }
+    if (id == EXK_ZIP_PACKEN) {
+        explorer_auswahl_zip(ist);
+        return;
+    }
     if (id == EXK_AKTUALIS) {
         explorer_load_dir(ist);
         wm_mark_dirty();
@@ -1422,6 +1484,10 @@ static void explorer_kontext_gewaehlt(int id) {
     struct vfs_dirent* e = &ist->entries[kontext_eintrag];
 
     switch (id) {
+        case EXK_FORMATIEREN:
+            programm_formatieren_open(e->name[0]);
+            break;
+
         case EXK_OEFFNEN:
             /* Ordner: hineinwechseln. Datei: dieselbe Endungs-
              * Zuordnung wie beim Doppelklick (siehe
@@ -1494,6 +1560,30 @@ static void explorer_kontext_gewaehlt(int id) {
             break;
 
         case EXK_EIGENSCH: {
+            if (strcmp(ist->pfad, EXPLORER_ARBEITSPLATZ_PFAD) == 0) {   /* Laufwerk: Dateisystem und Platz */
+                static char art[40], platz[80];
+                const char* fsn = vfs_laufwerk_dateisystem(e->name[0]);
+                uint64_t ges = 0, frei = 0;
+                art[0] = 0; platz[0] = 0;
+                if (fsn) { strcpy(art, tr("Dateisystem: ")); strcpy(art + strlen(art), fsn); }
+                if (vfs_laufwerk_platz(e->name[0], &ges, &frei) == 0) {
+                    uint64_t werte[2] = { frei >> 20, ges >> 20 };
+                    int p = 0;
+                    for (int w = 0; w < 2; w++) {
+                        const char* v = tr(w ? " MB von " : "Frei: ");
+                        while (*v && p < 60) platz[p++] = *v++;
+                        char z[24]; int l = 0; uint64_t x = werte[w];
+                        if (!x) z[l++] = '0';
+                        while (x) { z[l++] = (char)('0' + x % 10); x /= 10; }
+                        while (l) platz[p++] = z[--l];
+                    }
+                    const char* v = " MB";
+                    while (*v) platz[p++] = *v++;
+                    platz[p] = 0;
+                }
+                programm_hinweis_open("Eigenschaften", e->name, art, platz);
+                break;
+            }
             /* static, nicht auf dem Stack — programm_hinweis_open()
              * speichert nur den ZEIGER, keine Kopie (siehe
              * programme.c:programm_hinweis_open). Ein Stack-Puffer
@@ -1611,7 +1701,7 @@ static void explorer_datei_drucken(const char* voller_pfad, const char* name) {
 enum ex_art {
     EXA_UNBEKANNT = 0, EXA_TEXT, EXA_EINST_TEXT, EXA_PAINT, EXA_PROGRAMM, EXA_MSIX, EXA_PKG, EXA_DEB, EXA_BATCH,
     EXA_WORDPAD, EXA_REG, EXA_WAV, EXA_VIDEO, EXA_CAD, EXA_HEX, EXA_EINST_HEX, EXA_ARCHIV, EXA_SUDOKU, EXA_MINIC,
-    EXA_TREIBER, EXA_KALENDER, EXA_DOK, EXA_EBENEN, EXA_BILD, EXA_PDF, EXA_EML, EXA_HTML, EXA_SCHRIFT
+    EXA_TREIBER, EXA_KALENDER, EXA_DOK, EXA_EBENEN, EXA_BILD, EXA_PDF, EXA_EML, EXA_HTML, EXA_SCHRIFT, EXA_SMS
 };
 static enum ex_art explorer_zuordnung(const char* name) {
     if (explorer_endet_auf(name, ".TXT")) return EXA_TEXT;
@@ -1637,7 +1727,7 @@ static enum ex_art explorer_zuordnung(const char* name) {
         explorer_endet_auf(name, ".PS1") ||
         explorer_endet_auf(name, ".VBS")) return EXA_TEXT;   /* reine Textformate, nur mit anderer Endung */
     if (explorer_endet_auf(name, ".REG")) return EXA_REG;
-    if (explorer_endet_auf(name, ".WAV")) return EXA_WAV;
+    if (medienwiedergabe_ist_audio(name) || explorer_endet_auf(name, ".M3U") || explorer_endet_auf(name, ".M3U8")) return EXA_WAV;   /* Dez 2026: Medienwiedergabe mit Liste und MP3/FLAC/OGG/M4A */
     if (explorer_endet_auf(name, ".MP4") || explorer_endet_auf(name, ".M4V") || explorer_endet_auf(name, ".MOV") || explorer_endet_auf(name, ".WEBM") || explorer_endet_auf(name, ".MKV")) return EXA_VIDEO;
     if (explorer_endet_auf(name, ".CAD")) return EXA_CAD;
     if (explorer_endet_auf(name, ".BIN")) return EXA_HEX;
@@ -1658,6 +1748,7 @@ static enum ex_art explorer_zuordnung(const char* name) {
         explorer_endet_auf(name, ".GIF")) return EXA_BILD;
     if (explorer_endet_auf(name, ".PDF")) return EXA_PDF;
     if (explorer_endet_auf(name, ".EML")) return EXA_EML;
+    if (explorer_endet_auf(name, ".SMS")) return EXA_SMS;      /* Dez 2026: Nachrichtendatei des Programms Telefon */
     if (explorer_endet_auf(name, ".HTM") || explorer_endet_auf(name, ".HTML") || explorer_endet_auf(name, ".SVG")) return EXA_HTML;
     /* Schriften: kein eigenes Programm - Oeffnen wie bei unbekannten Typen ("Oeffnen mit"), aber eigenes Symbol */
     if (explorer_endet_auf(name, ".TTF") || explorer_endet_auf(name, ".OTF") || explorer_endet_auf(name, ".FON") || explorer_endet_auf(name, ".FNT")) return EXA_SCHRIFT;
@@ -1731,6 +1822,7 @@ static int ex_symbol_code(struct explorer_instanz* ist, const struct vfs_dirent*
     case EXA_BILD: return SYM_BILD;
     case EXA_PDF: return SYM_PDF;
     case EXA_HTML: return SYM_HTML;
+    case EXA_SMS: return SYM_SMS;
     case EXA_SCHRIFT: return SYM_SCHRIFT;
     case EXA_UNBEKANNT: {
         char inst[260];
@@ -1854,6 +1946,12 @@ void explorer_datei_oeffnen(const char* voller_pfad, const char* name) {
     case EXA_HTML:
         programm_browser_open_pfad(voller_pfad);                        /* Browser (Kernel-Programm) */
         break;
+    case EXA_SMS: {                                                     /* Telefon (fest einkompiliert), Bereich SMS */
+        int r = telefon_starten_datei(voller_pfad);
+        if (r < 0) programm_hinweis_open("Telefon", "Das Programm liess sich nicht starten.", elf_fehlertext(r), "");
+        else if (r == 1) programm_hinweis_open("Telefon", "Das Telefon ist schon geoeffnet und zeigt die Nachrichten", "des angemeldeten Benutzers. Eine andere .SMS-Datei oeffnet es,", "wenn es vorher geschlossen wird.");
+        break;
+    }
     case EXA_SCHRIFT:
     case EXA_UNBEKANNT:
     default: {
@@ -1990,6 +2088,12 @@ static void explorer_event(int id, int type, int p1, int p2) {
                 wm_kontext_open(bx, by, pk_leer, 4, explorer_leer_gewaehlt);
                 return;
             }
+            if (strcmp(ist->pfad, EXPLORER_ARBEITSPLATZ_PFAD) == 0) {   /* Laufwerksuebersicht: dort gibt es keine Ordner/Dateien */
+                static struct wm_kontext_item ap_leer[1];
+                ap_leer[0] = (struct wm_kontext_item){ "Aktualisieren", EXK_AKTUALIS, 1 };
+                wm_kontext_open(bx, by, ap_leer, 1, explorer_leer_gewaehlt);
+                return;
+            }
             int hat_zwischenablage = clipboard_ist_datei();
 
             static struct wm_kontext_item leer_menue[6];
@@ -2040,6 +2144,18 @@ static void explorer_event(int id, int type, int p1, int p2) {
             return;
         }
 
+        if (strcmp(ist->pfad, EXPLORER_ARBEITSPLATZ_PFAD) == 0) {   /* Laufwerk: eigenes Menue statt der Datei-Aktionen */
+            static struct wm_kontext_item lw_menue[5];
+            char lw = ist->entries[idx].name[0];
+            lw_menue[0] = (struct wm_kontext_item){ "Oeffnen",        EXK_OEFFNEN,     1 };
+            lw_menue[1] = (struct wm_kontext_item){ "-",              0,               0 };
+            lw_menue[2] = (struct wm_kontext_item){ "Formatieren...", EXK_FORMATIEREN, lw != 'C' && vfs_laufwerk_ata_drive(lw) >= 0 };
+            lw_menue[3] = (struct wm_kontext_item){ "-",              0,               0 };
+            lw_menue[4] = (struct wm_kontext_item){ "Eigenschaften",  EXK_EIGENSCH,    1 };
+            wm_kontext_open(bx, by, lw_menue, 5, explorer_kontext_gewaehlt);
+            return;
+        }
+
         static struct wm_kontext_item menue[18];
         int mn = 0;
         int ist_prog = anzahl == 1 && !ist_punkt && !(ist->entries[idx].attributes & VFS_ATTR_DIRECTORY) &&
@@ -2055,6 +2171,7 @@ static void explorer_event(int id, int type, int p1, int p2) {
         menue[mn++] = (struct wm_kontext_item){ "Ausschneiden", EXK_AUSSCHNEIDEN, hat_geeignete_auswahl };
         menue[mn++] = (struct wm_kontext_item){ "Umbenennen",   EXK_UMBENENNEN, !ist_punkt && anzahl <= 1 };
         menue[mn++] = (struct wm_kontext_item){ "Loeschen",     EXK_LOESCHEN,   hat_geeignete_auswahl };
+        menue[mn++] = (struct wm_kontext_item){ "Als ZIP packen...", EXK_ZIP_PACKEN, hat_geeignete_auswahl };
         menue[mn++] = (struct wm_kontext_item){ "-",            0,              0 };
         menue[mn++] = (struct wm_kontext_item){ "Neuer Ordner", EXK_NEU_ORDNER, 1 };
         menue[mn++] = (struct wm_kontext_item){ "Einfuegen",    EXK_EINFUEGEN,  clipboard_ist_datei() };

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -308,6 +309,7 @@ void energie_tick(void) {
     if (jetzt < g_naechste_sek) return;
     g_naechste_sek = jetzt + TICKS_SEK;
 
+    g_hat_akku = akku_vorhanden();   /* der RP2040-Akku (Stufe 4) erscheint erst nach dem Start per USB */
     int q = quelle_jetzt();
     if (q != g_quelle) { g_quelle = q; helligkeit_anwenden(); takt_anwenden(); g_warn_gezeigt = g_krit_gezeigt = 0; }
 
@@ -325,7 +327,7 @@ void energie_tick(void) {
         if (pr >= 0) {
             if (pr <= g_w.krit_prozent && !g_krit_gezeigt) {
                 g_krit_gezeigt = 1;
-                if (g_w.krit_herunterfahren) countdown_starten(2, pr);
+                if (g_w.krit_herunterfahren && !akku_ist_schaetzung()) countdown_starten(2, pr);   /* nach einer Schaetzung schaltet Win95OS nie selbst aus */
                 else {
                     char z[48]; int p = t_an(z, 0, sizeof z, "Der Akku ist auf "); p = z_an(z, p, sizeof z, pr); t_an(z, p, sizeof z, " % gefallen.");
                     programm_hinweis_open("Akku kritisch", z, "Der Rechner wird nicht automatisch ausgeschaltet.", "");
@@ -530,7 +532,7 @@ static int ui_lauf(int modus, int32_t x, int32_t y, int32_t mx, int32_t my, int3
             wg_text(x + 12, cy, z, 1);
         }
         cy += 16;
-        if (modus == 1 && g_hat_s3) wg_text(x + 12, cy, "Aufwachen nur per Netzschalter. Auf echter Hardware noch wenig erprobt.", 1);
+        if (modus == 1 && g_hat_s3) wg_text(x + 12, cy, "Aufwachen per Netzschalter; bei Anruf nur, wenn unter Mobilfunk eingeschaltet. Auf echter Hardware noch wenig erprobt.", 1);
         if (g_hat_s3) cy += 16;
         if (modus == 1) { char t[120]; cpu_leistung_details(t, sizeof t); wg_text(x + 12, cy, t, 1); }
         cy += 16;

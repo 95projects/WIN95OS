@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -79,6 +80,7 @@ int pci_raid_modus_sata(void);    /* Intel-SATA-Controller im RAID-Modus (Klasse
 void pci_beanspruchen(struct pci_device* dev);
 
 int pci_geraete_anzahl(void);
+int pci_pme_setzen(uint8_t bus, uint8_t dev, uint8_t func, int an, int* status_war);   /* PME-Weckfreigabe, siehe pci.c */
 struct pci_device* pci_geraet_get(int index);
 
 /* Erstes Geraet mit passender Klasse/Subklasse finden (oder NULL).

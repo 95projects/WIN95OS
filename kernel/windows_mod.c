@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -60,12 +61,23 @@ static void basisname(const char* n, char* out, int max) {
     else if (k > 4 && w_gleich_i(out + k - 4, ".exe")) out[k - 4] = 0;
 }
 /* Systemnamen, die immer der Kern nachbildet (nie als Datei gesucht) */
-static const char* const kern_dlls[] = { "kernel32", "kernelbase", "ntdll", "msvcrt", "ucrtbase", "user32", "gdi32", "advapi32", "shell32", "ole32", "ws2_32", "winmm", "shlwapi", "version", "imm32", "oleaut32", "comctl32", "comdlg32", "opengl32", "d3d9", "d3d11", "d3d12", "dxgi", "xinput1_4", "xinput1_3", "xinput9_1_0", "dsound", "setupapi", "bcrypt", "bcryptprimitives", "crypt32", "iphlpapi", "psapi", "dbghelp", "userenv", "wsock32", "rpcrt4", "secur32", "shcore", "dwmapi", "uxtheme", "winspool", "mswsock", "wininet", "winhttp", "ntoskrnl", "hid", "dinput8", "gdiplus", "msimg32", "netapi32", "mmdevapi", "avrt", "powrprof", "cfgmgr32", "wtsapi32", "wldap32", "normaliz", "d3dcompiler_47", "dxcore", "mf", "mfplat", "mfreadwrite", "urlmon", "credui", "rasapi32", "wlanapi", "wer", "ext-ms-win-networking-wlanapi-l1-1-0", "xaudio2_9", "dxva2", "opengl32sw", "combase", "wintrust", "sechost", "mpr",
+static const char* const kern_dlls[] = { "kernel32", "kernelbase", "ntdll", "msvcrt", "ucrtbase", "user32", "gdi32", "advapi32", "shell32", "ole32", "ws2_32", "winmm", "shlwapi", "version", "imm32", "oleaut32", "comctl32", "comdlg32", "opengl32", "d3d9", "d3d11", "d3d12", "dxgi", "xinput1_4", "xinput1_3", "xinput9_1_0", "dsound", "setupapi", "bcrypt", "bcryptprimitives", "crypt32", "iphlpapi", "psapi", "dbghelp", "userenv", "wsock32", "rpcrt4", "secur32", "shcore", "dwmapi", "uxtheme", "winspool", "mswsock", "wininet", "winhttp", "ntoskrnl", "hid", "dinput8", "gdiplus", "msimg32", "netapi32", "mmdevapi", "avrt", "powrprof", "cfgmgr32", "wtsapi32", "wldap32", "normaliz", "d3dcompiler_47", "dxcore", "mf", "mfplat", "mfreadwrite", "urlmon", "credui", "rasapi32", "wlanapi", "wer", "ext-ms-win-networking-wlanapi-l1-1-0", "xaudio2_8", "xaudio2_9", "dxva2", "opengl32sw", "combase", "wintrust", "sechost", "mpr",
     /* von der Hilfs-DLL bereitgestellt (kompat2.c, dwrite.c, winrt.c): Chromium/Electron laedt sie verzoegert */
     "dwrite", "uiautomationcore", "cryptui", "pdh", "propsys", "mf", "mfplat", "mfreadwrite", "wevtapi", "oleacc", "ncrypt", "tbs", "dcomp",
     "winusb", "urlmon", "bthprops", "dhcpcsvc", "dbgcore",
     /* RichEdit (Klassen RichEdit20W/RICHEDIT50W = mehrzeiliges Eingabefeld, controls.c), virtuelle Festplatten (kompat3.c) */
     "riched20", "riched32", "msftedit", "virtdisk", "fmifs", 0 };
+static int dll_datei_finden(struct w_proz* w, const char* name, char* host, int max, char* winp, int wmax);
+/* opengl32.dll: liegt eine echte Datei vor (Mesa, C:\Windows\System32 der privaten Welt oder Programmordner), wird sie geladen;
+ * sonst bleibt der Kern-Platzhalter (siehe OPENGL_STATUS.md) */
+int w_sysdll_w(struct w_proz* w, const char* name) {
+    char t[64]; basisname(name, t, sizeof t);
+    if (w_gleich_i(t, "opengl32")) {
+        char host[260], wp[260];
+        if (dll_datei_finden(w, "opengl32.dll", host, sizeof host, wp, sizeof wp) == 0) return 0;
+    }
+    return w_sysdll(name);
+}
 int w_sysdll(const char* name) {
     char t[64]; basisname(name, t, sizeof t);
     for (int i = 0; kern_dlls[i]; i++) if (w_gleich_i(t, kern_dlls[i])) return 1;
@@ -258,6 +270,10 @@ static const char* ordinal_name(const char* dll, const char* name) {
     else if (!memcmp(d, "D2D1", 4)) { switch (o) { case 1: return "D2D1CreateFactory"; } }
     else if (!memcmp(d, "UXTHEME", 7)) { switch (o) { case 47: return "DrawThemeBackgroundEx"; } }
     else if (!memcmp(d, "MMDEVAPI", 8)) { switch (o) { case 17: return "ActivateAudioInterfaceAsync"; } }
+    else if (!memcmp(d, "DSOUND", 6)) { switch (o) { case 1: return "DirectSoundCreate"; case 2: return "DirectSoundEnumerateA"; case 3: return "DirectSoundEnumerateW";
+        case 6: return "DirectSoundCaptureCreate"; case 7: return "DirectSoundCaptureEnumerateA"; case 8: return "DirectSoundCaptureEnumerateW"; case 9: return "GetDeviceID";
+        case 10: return "DirectSoundFullDuplexCreate"; case 11: return "DirectSoundCreate8"; case 12: return "DirectSoundCaptureCreate8"; } }
+    else if (!memcmp(d, "WINMM", 5)) { switch (o) { case 2: return "PlaySoundA"; } }
     return 0;
 }
 /* fuer GetProcAddress mit Ordinal auf einem Pseudo-Modul (System-DLL ohne Datei): Name der Funktion oder 0 */
@@ -292,7 +308,7 @@ void w_mod_importe(struct w_proz* w, int mi, int tiefe) {
         if (!desc[3]) break;
         char dll[64]; wstrz(w, basis + desc[3], dll, sizeof dll);
         int mj = -1;
-        if (!w_sysdll(dll)) { mj = w_mod_nach_name(w, dll); if (mj < 0 && tiefe < 8) mj = w_mod_dll_beschaffen(w, dll, tiefe + 1); }
+        if (!w_sysdll_w(w, dll)) { mj = w_mod_nach_name(w, dll); if (mj < 0 && tiefe < 8) mj = w_mod_dll_beschaffen(w, dll, tiefe + 1); }
         uint32_t oft = desc[0] ? desc[0] : desc[4], ft = desc[4];
         for (uint32_t k = 0;; k++) {
             uint64_t th = 0; const int es = w->pe32 ? 4 : 8;
@@ -325,6 +341,8 @@ static int dll_datei_finden(struct w_proz* w, const char* name, char* host, int 
         w_kopie(cand[nc], 360, dir); w_kopie(cand[nc] + l, 360 - l, n); nc++;
         w_kopie(cand[nc], 360, w->cwd); { int c = (int)strlen(cand[nc]); if (c && cand[nc][c - 1] != '\\') cand[nc][c++] = '\\'; w_kopie(cand[nc] + c, 360 - c, n); } nc++;
         w_kopie(cand[nc], 360, "C:\\Windows\\System32\\"); { int c = (int)strlen(cand[nc]); w_kopie(cand[nc] + c, 360 - c, n); } nc++;
+        /* mitgelieferte OpenGL-Laufzeit (Mesa, Software): Z:\WIN95OS\OPENGL\64 bzw. \32 (siehe OPENGL_STATUS.md) */
+        w_kopie(cand[nc], 360, w->pe32 ? "Z:\\WIN95OS\\OPENGL\\32\\" : "Z:\\WIN95OS\\OPENGL\\64\\"); { int c = (int)strlen(cand[nc]); w_kopie(cand[nc] + c, 360 - c, n); } nc++;
         /* Ordner der schon geladenen DLLs (wie LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR): CPythons _hashlib.pyd liegt in DLLs\ und braucht
          * libcrypto-3-x64.dll aus demselben Ordner - vorher blieben alle ihre Importe unaufgeloest */
         for (int m = 1; m < w->nmod && nc < 12; m++) {
@@ -355,11 +373,17 @@ static int dll_laden(struct w_proz* w, struct quelle* q, const char* name, const
     struct pe_coff* co = (struct pe_coff*)(kopf + peoff + 4);
     struct pe_opt* op = (struct pe_opt*)(kopf + peoff + 24);
     uint8_t* opraw = (uint8_t*)op;
-    struct pe_opt op32;
+    struct pe_opt op32; int pe32_il = 0, il_nur = 0;
     if (w->pe32) {
         extern int w32_pe32_kopf(const uint8_t* opraw, const struct pe_coff* co, uint32_t verfuegbar, struct pe_opt* out);
         if (co->machine != 0x14C || !w32_pe32_kopf(opraw, co, gelesen > peoff + 24 ? gelesen - peoff - 24 : 0, &op32)) { if (linux_seriell_spiegeln) serial_debug_print("[windows] DLL ist keine PE32-DLL\n"); { w_dbg_ende(__LINE__); goto ende; } }
         op = &op32;
+    } else if (co->machine == 0x14C && *(const uint16_t*)opraw == 0x10B) {
+        /* 64-Bit-Prozess, 32-Bit-PE: nur als rein verwaltetes (IL) Abbild erlaubt, wie beim Windows-Lader (AnyCPU-Assemblies,
+         * die die .NET-Laufzeit per LoadLibrary oeffnet); ob es wirklich IL-only ist, wird nach dem Abbilden geprueft */
+        extern int w32_pe32_kopf(const uint8_t* opraw, const struct pe_coff* co, uint32_t verfuegbar, struct pe_opt* out);
+        if (!w32_pe32_kopf(opraw, co, gelesen > peoff + 24 ? gelesen - peoff - 24 : 0, &op32)) { w_dbg_ende(__LINE__); goto ende; }
+        op = &op32; pe32_il = 1;
     } else if (co->machine != 0x8664 || op->magic != 0x20B) { if (linux_seriell_spiegeln) serial_debug_print("[windows] DLL ist keine x64-DLL\n"); { w_dbg_ende(__LINE__); goto ende; } }
     struct pe_sect* se = (struct pe_sect*)(opraw + co->optsize);
     if ((uint8_t*)(se + co->nsect) > kopf + gelesen || co->nsect > 96) { w_dbg_ende(__LINE__); goto ende; }
@@ -367,7 +391,7 @@ static int dll_laden(struct w_proz* w, struct quelle* q, const char* name, const
     if (!groesse || groesse > (1ULL << 30)) { w_dbg_ende(__LINE__); goto ende; }
     /* verschiebbar, solange RELOCS_STRIPPED fehlt - auch ohne Relokationstabelle (z. B. python3.dll: nur Weiterleitungen, kein Code;
      * ihre Wunschadresse 0x180000000 belegt die Hilfs-DLL) */
-    int hat_reloc = !(co->chars & 1);
+    int hat_reloc = !(co->chars & 1) || pe32_il;
     /* Adresse: gewuenschte, wenn frei; sonst aus der Arena (mit Relokation) */
     uint64_t basis = 0;
     {
@@ -388,7 +412,10 @@ static int dll_laden(struct w_proz* w, struct quelle* q, const char* name, const
             if (q_in_prozess(w, q, se[i].rawptr, basis + se[i].rva, n) != 0) { w_dbg_ende(__LINE__); goto ende; }
         }
     }
-    if (basis != op->imagebase) {
+    /* rein verwaltetes Abbild (COR-Kopf mit ILONLY): Windows fuehrt weder Importe noch Einsprungpunkt aus, und IL braucht keine Relokation */
+    if (op->ndirs > 14 && op->dir[14].rva && op->dir[14].size >= 24) { uint32_t fl = 0; if (w_wpeek(w, basis + op->dir[14].rva + 16, &fl, 4) == 0) il_nur = fl & 1; }
+    if (pe32_il && !il_nur) { if (linux_seriell_spiegeln) serial_debug_print("[windows] DLL ist keine x64-DLL\n"); w_dbg_ende(__LINE__); goto ende; }
+    if (basis != op->imagebase && !il_nur) {
         uint64_t delta = basis - op->imagebase;
         uint32_t rva = op->ndirs > 5 ? op->dir[5].rva : 0, rest = op->ndirs > 5 && op->dir[5].rva ? op->dir[5].size : 0;
         while (rest >= 8) {
@@ -407,6 +434,7 @@ static int dll_laden(struct w_proz* w, struct quelle* q, const char* name, const
     mi = w_mod_registrieren(w, name, winpfad, basis, groesse, kopf, 1);
     if (mi < 0) { w_dbg_ende(__LINE__); goto ende; }
     if (w_gleich_i(w->mod[mi].name, "w95crt")) w->helfer = mi;
+    if (il_nur) { w->mod[mi].entry = 0; w->mod[mi].imp_rva = 0; } else
     w_mod_importe(w, mi, tiefe);
     for (int i = 0; i < co->nsect; i++) {
         uint64_t fl = PAGE_USER;
@@ -416,7 +444,7 @@ static int dll_laden(struct w_proz* w, struct quelle* q, const char* name, const
         for (uint64_t o = a & ~(PG - 1); o < a + n; o += PG) userspace_protect_page(w->pml4, o, fl);
     }
     userspace_protect_page(w->pml4, basis, PAGE_USER | PAGE_NX);
-    if (w->ninit < W_MAXMOD) w->initliste[w->ninit++] = mi;
+    if (w->ninit < W_MAXMOD && !il_nur) w->initliste[w->ninit++] = mi;
     if (linux_seriell_spiegeln) { serial_debug_print("[windows] DLL geladen: "); serial_debug_print(name); serial_debug_putc('\n'); }
 ende:
     kfree(kopf);

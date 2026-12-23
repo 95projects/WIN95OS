@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -118,7 +119,7 @@ struct w_proz {
     struct w_mod mod[W_MAXMOD];
     int       nmod, ninit, helfer, ntls;
     int       initliste[W_MAXMOD];
-    struct { uint64_t tab, basis; uint32_t n; } dyn[16];   /* RtlAddFunctionTable */
+    struct { uint64_t tab, basis, ende; uint32_t n, id; } dyn[128];   /* RtlAddFunctionTable, RtlAddGrowableFunctionTable (id != 0) */
     int       ndyn;
     uint32_t  exit_code; int pt1;                  /* Prozessende: Code, Eintrag in der Prozesstabelle (+1) */
     uint64_t  wsa_mem;                             /* Winsock: kleiner Speicher fuer gethostbyname/inet_ntoa */
@@ -175,6 +176,7 @@ void     w_seiten_frei(struct w_proz* w, uint64_t a, uint64_t n);    /* Seiten z
 int      w_echtes_laufwerk(char b);
 int      w_dt_bus(int nr);   /* STORAGE_BUS_TYPE des Blockgeraets nr (windows_geraet.c) */
 int      w_pfad(struct w_proz* w, const char* win, char* host, int max, char* winvoll);   /* 0 = ok; Host-Pfad, optional normalisierter Windows-Pfad */
+int      w_dotnet_gemeinsam(const char* rest);   /* 1 = \Program Files\dotnet (gemeinsame .NET-Laufzeit, nicht je privater Welt) */
 int      w_h_neu(struct w_proz* w, int typ);                         /* Index oder -1 */
 struct w_h* w_h_hol(struct w_proz* w, uint64_t handle);
 /* Echtes Handle auf den eigenen Prozess (DuplicateHandle(GetCurrentProcess()), OpenProcess(eigene PID)): WH_PSEUDO mit
@@ -248,6 +250,7 @@ uint64_t w_thunk_platz(struct w_proz* w, uint64_t n);
 /* Module (windows_mod.c) */
 int      w_mod_registrieren(struct w_proz* w, const char* name, const char* pfad, uint64_t basis, uint64_t groesse, const uint8_t* kopf, int ist_dll);
 void     w_mod_importe(struct w_proz* w, int mi, int tiefe);
+int      w_sysdll_w(struct w_proz* w, const char* name);   /* wie w_sysdll, aber 0 fuer opengl32, wenn eine echte Datei vorliegt */
 int      w_mod_dll_beschaffen(struct w_proz* w, const char* name, int tiefe);   /* Modul-Nr. oder -1 */
 int      w_mod_nach_name(struct w_proz* w, const char* name);
 int      w_mod_nach_basis(struct w_proz* w, uint64_t basis);

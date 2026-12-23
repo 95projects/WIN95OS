@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -28,6 +29,9 @@
 #include "vfs.h"
 #include "geraetekrypto.h"
 #include "sprache.h"
+#include "sdhci.h"
+#include "ata.h"
+#include "blockdev.h"
 
 #define FP_ALIGN   2048u          /* 1 MB in Sektoren, wie DP_ALIGN in diskpart.c */
 #define FP_MAXE    40
@@ -468,7 +472,7 @@ static void fp_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
     wg_text(X + 10, Y + 366, fp_msg, 0);
 
     if (fp_details) {
-        wg_gruppe(X + 8, Y + 384, w - 16, 76, "Details");
+        wg_gruppe(X + 8, Y + 384, w - 16, 84, "Details");
         char z[110];
         if (fp_np > 0) {
             const struct dp_platte* d = &fp_platten[fp_sel_d];
@@ -481,6 +485,7 @@ static void fp_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
             wg_text(X + 18, Y + 418, z, 0);
             const struct fp_eintrag* e = fp_auswahl();
             if (e) { z[0] = 0; app(z, e->frei ? "Freier Bereich: LBA " : "Partition: LBA ", sizeof z); app_u(z, e->start, sizeof z); app_t(z, " bis ", sizeof z); app_u(z, e->ende, sizeof z); wg_text(X + 18, Y + 434, z, 0); }
+            if (d->drive >= SD_DRIVE_BASIS && sdhci_mmc_details(d->drive, z, sizeof z)) wg_text(X + 18, Y + 450, z, 0);
         }
     }
 }
@@ -551,5 +556,180 @@ void programm_festplatten_open(void) {
     if (fp_win >= 0) {
         wm_set_paint_callback(fp_win, fp_paint);
         wm_set_event_callback(fp_win, fp_event);
+    }
+}
+
+/* ═══════════════════════════════════════════
+ * Formatieren eines Laufwerks (Kontextmenue im Arbeitsplatz), Dez 2026
+ * Dieselben Bausteine wie oben und wie diskpart (mkfs_formatieren); Rueckfrage immer im Fenster.
+ * ═══════════════════════════════════════════ */
+#define FD_W 420
+#define FD_H 270
+extern volatile uint32_t vfs_aenderungen;
+
+enum { FD_WAHL = 0, FD_FRAGE, FD_FERTIG };
+static int fd_win = -1;
+WM_ID_REG(fd_win)
+static char fd_lw;
+static int fd_drive, fd_schritt, fd_fs, fd_sperre;   /* fd_sperre: 1 = dieses Laufwerk wird nie formatiert */
+static uint64_t fd_lba, fd_sektoren;
+static char fd_fs_alt[8], fd_text1[110], fd_text2[110];
+static struct wg_textfeld fd_name;
+static uint8_t fd_sektor[4096];
+
+/* Groesse der Partition hinter fd_drive/fd_lba in 512-Byte-Sektoren, 0 = nicht feststellbar. *esp = EFI-Partition */
+static uint64_t fd_groesse(int* esp, int* mbr_eintrag) {
+    struct dp_platte pl[16]; int n = dpb_platten(pl, 16);
+    *esp = 0; *mbr_eintrag = -1;
+    for (int i = 0; i < n; i++) {
+        if (pl[i].drive != fd_drive) continue;
+        if (pl[i].sektorgroesse != 512) return 0;
+        if (fd_lba == 0) return pl[i].sektoren;           /* Datentraeger ohne Partitionstabelle */
+        fp_gpt.gueltig = 0; gpt_lesen(fd_drive, &fp_gpt);
+        if (fp_gpt.gueltig) {
+            for (int k = 0; k < fp_gpt.anzahl_partitionen; k++)
+                if (fp_gpt.partitionen[k].start_lba == fd_lba) {
+                    *esp = fp_gpt.partitionen[k].typ == GPT_TYP_ESP;
+                    return fp_gpt.partitionen[k].end_lba - fd_lba + 1;
+                }
+            return 0;
+        }
+        if (ata_read_sectors(fd_drive, 0, 1, fd_sektor) != 0 || fd_sektor[510] != 0x55 || fd_sektor[511] != 0xAA) return 0;
+        uint32_t f = blockdev_nativ_sektor(fd_drive) / 512u;
+        for (int k = 0; k < 4; k++) {
+            const uint8_t* e = fd_sektor + 446 + k * 16;
+            uint64_t start = (uint64_t)((uint32_t)e[8] | (uint32_t)e[9] << 8 | (uint32_t)e[10] << 16 | (uint32_t)e[11] << 24) * f;
+            uint64_t anz = (uint64_t)((uint32_t)e[12] | (uint32_t)e[13] << 8 | (uint32_t)e[14] << 16 | (uint32_t)e[15] << 24) * f;
+            if (e[4] && start == fd_lba) { *mbr_eintrag = k; return anz; }
+        }
+        return 0;
+    }
+    return 0;
+}
+
+static void fd_melde(const char* a, const char* b) {
+    fd_text1[0] = 0; fd_text2[0] = 0; app(fd_text1, tr(a), sizeof fd_text1); if (b) app(fd_text2, tr(b), sizeof fd_text2);
+}
+
+static void fd_ausfuehren(void) {
+    fd_schritt = FD_FERTIG;
+    int esp, mbr; uint64_t sektoren = fd_groesse(&esp, &mbr);
+    /* zwischen Rueckfrage und Klick kann der Datentraeger gewechselt worden sein */
+    if (sektoren != fd_sektoren || vfs_laufwerk_ata_drive(fd_lw) != fd_drive || vfs_laufwerk_partition_lba(fd_lw) != (int64_t)fd_lba) {
+        fd_melde("Der Datentraeger hat sich geaendert.", "Es wurde nichts veraendert."); return;
+    }
+    if (vfs_laufwerk_offene(fd_lw)) { fd_melde("Auf diesem Laufwerk sind noch Dateien geoeffnet.", "Es wurde nichts veraendert."); return; }
+
+    /* alle Buchstaben dieser Partition aushaengen */
+    char l[32]; int n = vfs_laufwerke_auflisten(l, (int)sizeof l);
+    for (int i = 0; i < n; i++)
+        if (vfs_laufwerk_ata_drive(l[i]) == fd_drive && vfs_laufwerk_partition_lba(l[i]) == (int64_t)fd_lba) vfs_laufwerk_aushaengen(l[i]);
+    if (fd_lba <= 0xFFFFFFFFull) gk_k_vergessen(fd_drive, (uint32_t)fd_lba, fd_sektoren);
+
+    char bez[12]; int b = 0;
+    for (; fd_name.text[b] && b < 11; b++) bez[b] = (fd_name.text[b] >= 'a' && fd_name.text[b] <= 'z') ? (char)(fd_name.text[b] - 32) : fd_name.text[b];
+    bez[b] = 0;
+    int r = mkfs_formatieren(fd_drive, fd_lba, fd_sektoren, bez, fd_fs);
+    if (r == 0 && mbr >= 0 && ata_read_sectors(fd_drive, 0, 1, fd_sektor) == 0) {   /* MBR-Typ passend zum neuen Dateisystem */
+        fd_sektor[446 + mbr * 16 + 4] = fd_fs == MKFS_FS_EXFAT ? 0x07 : 0x0C;
+        ata_write_sectors(fd_drive, 0, 1, fd_sektor);
+    }
+    int m = vfs_laufwerk_mounten(fd_lw, fd_drive, fd_lba);
+    vfs_aenderungen++;
+    fd_fs_alt[0] = 0; { const char* neu = vfs_laufwerk_dateisystem(fd_lw); if (neu) app(fd_fs_alt, neu, sizeof fd_fs_alt); }
+    if (r != 0) fd_melde(fd_fs == MKFS_FS_EXFAT ? "Fehler beim Formatieren (exFAT)." : "Fehler beim Formatieren (FAT32 braucht ca. 33 MB).",
+                         m == 0 ? 0 : "Das Laufwerk ist nicht mehr eingehaengt.");
+    else fd_melde("Formatierung abgeschlossen.", m == 0 ? 0 : "Das Laufwerk konnte nicht neu eingehaengt werden.");
+}
+
+static void fd_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
+    (void)id; (void)w; (void)h;
+    fb_fill_rect(x, y, w, h, WG_HINTERGRUND);
+    char z[110]; z[0] = 0;
+    app_t(z, "Laufwerk ", sizeof z); { char c[4] = { fd_lw, ':', 0, 0 }; app(z, c, sizeof z); }
+    if (fd_sektoren) { app(z, "   ", sizeof z); app_groesse(z, fd_sektoren, sizeof z); }
+    if (fd_fs_alt[0]) { app(z, "   ", sizeof z); app(z, fd_fs_alt, sizeof z); }
+    wg_text(x + 12, y + 10, z, 0);
+    if (fd_schritt == FD_FERTIG || fd_sperre) {
+        wg_text(x + 12, y + 60, fd_text1, 0);
+        wg_text(x + 12, y + 80, fd_text2, 0);
+        wg_knopf(x + 300, y + 200, 100, WG_KNOPF_H, "Schliessen", 0, 1);
+        return;
+    }
+    if (fd_schritt == FD_FRAGE) {
+        z[0] = 0; app_t(z, "Alle Daten auf diesem Laufwerk gehen verloren.", sizeof z);
+        wg_text(x + 12, y + 60, z, 0);
+        wg_text(x + 12, y + 84, "Jetzt formatieren?", 0);
+        wg_knopf(x + 180, y + 200, 110, WG_KNOPF_H, "Ja, ausfuehren", 0, 1);
+        wg_knopf(x + 300, y + 200, 100, WG_KNOPF_H, "Nein", 0, 1);
+        return;
+    }
+    wg_text(x + 12, y + 42, "Dateisystem:", 0);
+    wg_punkt(x + 130, y + 42, "FAT32", fd_fs == MKFS_FS_FAT32, 1);
+    wg_punkt(x + 230, y + 42, "exFAT", fd_fs == MKFS_FS_EXFAT, 1);
+    wg_text(x + 12, y + 80, "Bezeichnung:", 0);
+    wg_textfeld_zeichnen(&fd_name, (int32_t)x + 130, (int32_t)y + 76, 160);
+    wg_text(x + 12, y + 116, "Art: Schnellformatierung", 0);
+    wg_text(x + 12, y + 146, "Alle Daten auf diesem Laufwerk gehen verloren.", 0);
+    if (fd_text1[0]) wg_text(x + 12, y + 168, fd_text1, 0);
+    wg_knopf(x + 180, y + 200, 110, WG_KNOPF_H, "Starten", 0, 1);
+    wg_knopf(x + 300, y + 200, 100, WG_KNOPF_H, "Abbrechen", 0, 1);
+}
+
+static void fd_zu(void) { int i = fd_win; fd_win = -1; wm_destroy_window(i); wm_redraw_all(); }
+
+static void fd_event(int id, int type, int p1, int p2) {
+    if (type == WM_EVENT_CLOSE) { fd_zu(); return; }
+    if (type == WM_EVENT_KEY) {
+        if (fd_schritt == FD_WAHL && !fd_sperre && wg_textfeld_taste(&fd_name, (char)p1)) {
+            if (fd_name.laenge > 11) { fd_name.laenge = 11; fd_name.text[11] = 0; if (fd_name.cursor > 11) fd_name.cursor = 11; }
+            wm_mark_dirty();
+        }
+        return;
+    }
+    if (type != WM_EVENT_CLICK) return;
+    int32_t ox, oy; wm_client_offset(id, &ox, &oy);
+    int32_t rx = p1 - ox, ry = p2 - oy;
+    if (fd_schritt == FD_FERTIG || fd_sperre) { if (wg_knopf_getroffen(300, 200, 100, WG_KNOPF_H, rx, ry)) fd_zu(); return; }
+    if (fd_schritt == FD_FRAGE) {
+        if (wg_knopf_getroffen(180, 200, 110, WG_KNOPF_H, rx, ry)) fd_ausfuehren();
+        else if (wg_knopf_getroffen(300, 200, 100, WG_KNOPF_H, rx, ry)) { fd_schritt = FD_WAHL; fd_text1[0] = 0; }
+    } else {
+        if (wg_punkt_getroffen(130, 42, "FAT32", rx, ry)) fd_fs = MKFS_FS_FAT32;
+        else if (wg_punkt_getroffen(230, 42, "exFAT", rx, ry)) fd_fs = MKFS_FS_EXFAT;
+        else if (wg_knopf_getroffen(180, 200, 110, WG_KNOPF_H, rx, ry)) fd_schritt = FD_FRAGE;
+        else if (wg_knopf_getroffen(300, 200, 100, WG_KNOPF_H, rx, ry)) { fd_zu(); return; }
+    }
+    wm_mark_dirty();
+}
+
+void programm_formatieren_open(char lw) {
+    if (lw >= 'a' && lw <= 'z') lw = (char)(lw - 32);
+    if (fd_win >= 0) { wm_focus_window(fd_win); return; }
+    fd_lw = lw; fd_schritt = FD_WAHL; fd_sperre = 0; fd_text1[0] = 0; fd_text2[0] = 0; fd_sektoren = 0; fd_fs_alt[0] = 0;
+    fd_drive = vfs_laufwerk_ata_drive(lw);
+    int64_t lba = vfs_laufwerk_partition_lba(lw);
+    int esp = 0, mbr = -1;
+    if (fd_drive >= 0 && lba >= 0) { fd_lba = (uint64_t)lba; fd_sektoren = fd_groesse(&esp, &mbr); }
+    const char* alt = vfs_laufwerk_dateisystem(lw);
+    if (alt) app(fd_fs_alt, alt, sizeof fd_fs_alt);
+    int sys = vfs_laufwerk_ata_drive('C');
+    if (lw == 'C' || (fd_drive == sys && lba == vfs_laufwerk_partition_lba('C'))) { fd_sperre = 1; fd_melde("Das Systemlaufwerk kann nicht formatiert werden,", "waehrend Win95OS davon laeuft."); }
+    else if (fd_drive < 0 || lba < 0) { fd_sperre = 1; fd_melde("Netzlaufwerke werden nicht formatiert.", 0); }
+    else if (esp && fd_drive == sys) { fd_sperre = 1; fd_melde("Das ist die Boot-Partition (ESP) der Systemplatte.", "Sie wird nur ueber diskpart veraendert."); }
+    else if (!fd_sektoren) { fd_sperre = 1; fd_melde("Die Groesse der Partition ist nicht feststellbar.", "(Nur Laufwerke mit 512 Byte pro Sektor.)"); }
+    else if (fd_fs_alt[0] == 'e' && fd_fs_alt[1] == 'x' && !vfs_laufwerk_beschreibbar(lw)) { fd_sperre = 1; fd_melde("Das Laufwerk ist schreibgeschuetzt.", 0); }
+    /* Vorauswahl wie Windows: bis 32 GB FAT32, darueber exFAT */
+    fd_fs = fd_sektoren > 32ull * 1024 * 2048 ? MKFS_FS_EXFAT : MKFS_FS_FAT32;
+    char bez[24]; bez[0] = 0; uint32_t sn = 0;
+    if (vfs_laufwerk_bezeichnung(lw, bez, (int)sizeof bez, &sn) != 0) bez[0] = 0;
+    wg_textfeld_init(&fd_name, bez);
+    fd_name.aktiv = 1;
+    char t[40]; t[0] = 0; app_t(t, "Formatieren", sizeof t); { char c[4] = { ' ', lw, ':', 0 }; app(t, c, sizeof t); }
+    fd_win = wm_create_window(t, 180, 110, FD_W, FD_H, 0);
+    if (fd_win >= 0) {
+        wm_set_paint_callback(fd_win, fd_paint);
+        wm_set_event_callback(fd_win, fd_event);
+        wm_redraw_all();
     }
 }

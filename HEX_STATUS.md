@@ -16,14 +16,15 @@ Stand: nur in QEMU getestet (Tastatur per sendkey, Maus per eingespeisten Ereign
   Ordner-Navigation, Filter, Namensfeld, Ueberschreib-Rueckfrage (Enter ein zweites Mal).
 
 ## Hex-Editor
-Dateien bis 16 MB. Hex- und Textspalte (Tab wechselt), Einfuegen/Ueberschreiben (Einfg),
+Dateien bis 1 GB (die Datei liegt ganz im Arbeitsspeicher). Hex- und Textspalte (Tab wechselt), Einfuegen/Ueberschreiben (Einfg),
 Entf/Rueck, Auswahl (Shift+Pfeile, Maus ziehen, Strg+A), Strg+C/X/V (interne Zwischenablage, 1 MB),
 Rueckgaengig (Strg+Z, 8192 Schritte), Suchen (Strg+F, Text oder Hex; Strg+R weiter),
 Gehe zu (Strg+G, hex; `+` = relativ), Dateninspektor (8/16/32/64 Bit, float, double, little endian),
 Strg+O / S / W (Oeffnen / Speichern / Speichern unter), Strg+N neu. Bildlaufleiste per Maus.
 
 ## Grenzen
-- Groessere Dateien als 16 MB werden abgeschnitten geladen; Speichern ist dann gesperrt.
+- Groessere Dateien als 1 GB bzw. als der freie Arbeitsspeicher werden nicht vollstaendig geladen; Speichern ist dann gesperrt.
+- Geprueft in QEMU (23.12.2026): 20-MB-Datei laden, erstes Byte aendern, ein Byte anhaengen, speichern - Ergebnis byte-genau.
 - Speichern loescht die Datei und schreibt sie neu (kein atomares Umbenennen im VFS). Bei Fehler
   bleiben die Daten im Speicher, das Programm meldet es.
 - US-Tastaturbelegung, keine Umlaute (Schrift nur ASCII).

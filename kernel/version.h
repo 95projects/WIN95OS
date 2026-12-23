@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -15,7 +16,8 @@
  * Versionssprung reicht eine Aenderung hier, statt zwei Stellen im
  * Code im Gleichschritt halten zu muessen.
  */
-#define WIN95OS_VERSION "0.21.1"
+/* Ab 0.3.0 (Dez 2026) entspricht die Nummer der Release-Nummer auf GitHub (davor intern 0.21.1). */
+#define WIN95OS_VERSION "0.3.0"
 #define WIN95OS_PHASE   "Phase 9: Browser mit JavaScript, Video, Bluetooth"
 
 #endif /* VERSION_H */

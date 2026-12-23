@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -11,6 +12,7 @@
 #include "spiel.h"
 #include "leiste.h"
 #include "ameisenkern.h"
+#include "spielton.h"
 
 #define TS 12                          /* Pixel je Kachel */
 #define VW (AK_W * TS)                 /* 552 */
@@ -301,6 +303,7 @@ static void befehl_an(int wx, int wy) {            /* Weltkoordinaten (Teilpixel
 
 static void brueten(int typ) {
     int r = typ < 0 ? ak_kammer(W, 0) : ak_brueten(W, 0, typ);
+    st_spielen(r == AKE_BRUT_OK ? ST_KLICK : ST_FEHLER);
     switch (r) {
         case AKE_BRUT_OK: dirty = 1; return;
         case AKE_NAHRUNG: meld("Zu wenig Nahrung."); return;
@@ -327,6 +330,7 @@ static void spiel_starten(int s) {
 static void ende_pruefen(void) {
     if (!W->ende || modus != M_PLAY) return;
     modus = M_ENDE;
+    st_spielen(W->ende == 1 ? ST_GEWONNEN : ST_VERLOREN);
     int sek = W->tick / AK_HZ;
     ende_punkte = W->nest[0].gesammelt + 15 * W->nest[0].kills;
     if (W->ende == 1) { int bonus = 3000 - sek * 3; ende_punkte += bonus > 0 ? bonus : 0; }
@@ -369,6 +373,7 @@ static void cursor_wirkt(int befehl) {
 
 static void taste(int c, int m) {
     (void)m;
+    if (st_taste(c)) { dirty = 1; return; }
     if (c >= 'A' && c <= 'Z') c += 32;
     if (modus == M_MENU) {
         if (c == KEY_HOCH) { msel = (msel + 2) % 3; dirty = 1; }
@@ -425,7 +430,7 @@ static lk_t K[] = {
     {"Soldaten", 'e', 0, 0, spielt}, {"Arbeiter", 'w', 0, 0, spielt}, {"Alle", 'q', 0, 0, spielt}, {"Abwaehlen", 27, 0, 0, spielt}, LK_TRENNER,
     {"Angriffsmarsch", 'f', 0, an_amode, spielt}, {"Zum Nest", 'h', 0, 0, spielt}, {"Sammeln", 'v', 0, 0, spielt}, LK_TRENNER,
     {"Nest", 'c', 0, 0, spielt}, {"<", KEY_LINKS, 0, 0, spielt}, {"^", KEY_HOCH, 0, 0, spielt}, {"v", KEY_RUNTER, 0, 0, spielt}, {">", KEY_RECHTS, 0, 0, spielt},
-    {"Waehlen", ' ', 0, 0, spielt}, {"Befehl", 13, 0, 0, spielt},
+    {"Waehlen", ' ', 0, 0, spielt}, {"Befehl", 13, 0, 0, spielt}, LK_TRENNER, ST_LEISTE,
 };
 
 static void kosten_texte(void) {

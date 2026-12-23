@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -36,13 +37,16 @@ int te_markiert(const struct te_zustand* t, int* von, int* bis) {
     int a = *t->anker, e = *t->cur;
     if (a == e || a < 0 || a > *t->len) return 0;
     if (a > e) { int x = a; a = e; e = x; }
-    if (von) *von = a; if (bis) *bis = e;
+    if (von) *von = a;
+    if (bis) *bis = e;
     return 1;
 }
 
 static void setze(struct te_zustand* t, int cur, int anker) {
-    if (cur < 0) cur = 0; if (cur > *t->len) cur = *t->len;
-    if (anker < 0) anker = 0; if (anker > *t->len) anker = *t->len;
+    if (cur < 0) cur = 0;
+    if (cur > *t->len) cur = *t->len;
+    if (anker < 0) anker = 0;
+    if (anker > *t->len) anker = *t->len;
     *t->cur = cur; *t->anker = anker;
 }
 static int nl_vor(const char* buf, int pos) { int n = 0; for (int i = 0; i < pos; i++) if (buf[i] == '\n') n++; return n; }

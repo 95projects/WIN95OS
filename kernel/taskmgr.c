@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -171,13 +172,15 @@ static void taskmgr_event(int id, int type, int p1, int p2) {
 
             int local_y = p2 - oy - HEADER_H;
 
-            /* "Task beenden" Button */
+            /* "Task beenden" Button - dieselbe Rechnung wie beim Zeichnen (taskmgr_paint), in Client-Koordinaten.
+             * Frueher: feste 24 Pixel statt des echten Versatzes (Menue- und Knopfleiste fehlten) und 8 statt 4 Pixel
+             * Abstand zum Rand - der Klick traf nie, "Task beenden" tat nichts. */
             uint32_t btn_w = 120;
-            uint32_t btn_x = (cw - btn_w) / 2;
-            uint32_t btn_y = ch - BUTTON_H - 8;
+            int32_t btn_x = ((int32_t)cw - (int32_t)btn_w) / 2;
+            int32_t btn_y = (int32_t)ch - BUTTON_H - 4;
+            int32_t lx = p1 - ox, ly = p2 - oy;
 
-            if (p2 - 24 >= (int)btn_y && p2 - 24 < (int)(btn_y + BUTTON_H) &&
-                p1 - ox >= (int)btn_x && p1 - ox < (int)(btn_x + btn_w)) {
+            if (ly >= btn_y && ly < btn_y + BUTTON_H && lx >= btn_x && lx < btn_x + (int32_t)btn_w) {
                 /* Kill! */
                 if (selected_task > 1) {  /* Task 0 (kernel) und 1 (idle) schützen */
                     task_kill(selected_task);

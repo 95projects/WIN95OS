@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -283,4 +284,25 @@ void power_halt(void) {
     for (;;) {
         __asm__ volatile("hlt");
     }
+}
+
+/* GPE-Nummer als Weckquelle ein-/ausschalten (GPE0-Block der FADT). Beim Einschalten wird ein altes Statusbit zuerst geloescht.
+ * *war_gesetzt (optional): beim Ausschalten, ob das Statusbit gesetzt war (= das Ereignis hat aufgeweckt).
+ * Rueckgabe 0 = ok, -1 = GPE liegt ausserhalb des GPE0-Blocks (GPE1 ist nicht umgesetzt) oder die FADT meldet keinen Block. */
+int power_gpe_wecken(int gpe, int an, int* war_gesetzt) {
+    if (war_gesetzt) *war_gesetzt = 0;
+    if (!acpi_gpe0 || acpi_gpe0_len < 2 || gpe < 0) return -1;
+    int halb = acpi_gpe0_len / 2;
+    if (gpe / 8 >= halb) return -1;
+    uint16_t sts = (uint16_t)(acpi_gpe0 + gpe / 8), en = (uint16_t)(acpi_gpe0 + halb + gpe / 8);
+    uint8_t bit = (uint8_t)(1u << (gpe & 7));
+    if (an) {
+        outb(sts, bit);                         /* Status loeschen (schreiben einer 1) */
+        outb(en, (uint8_t)(inb(en) | bit));
+    } else {
+        outb(en, (uint8_t)(inb(en) & ~bit));
+        if (war_gesetzt) *war_gesetzt = (inb(sts) & bit) != 0;
+        outb(sts, bit);
+    }
+    return 0;
 }

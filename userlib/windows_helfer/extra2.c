@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -45,7 +46,6 @@ UINT W w95_GetCaretBlinkTime(void) { return 530; }
 UINT W w95_GetDoubleClickTime(void) { return 500; }
 LONG W w95_GetMessageTime(void) { return (LONG)GetTickCount(); }
 HKL W w95_GetKeyboardLayout(DWORD t) { (void)t; return (HKL)(uintptr_t)0x04070407; }
-BOOL W w95_MessageBeep(UINT t) { (void)t; return TRUE; }
 void W w95_mouse_event(DWORD f, DWORD x, DWORD y, DWORD d, ULONG_PTR e) { (void)f; (void)x; (void)y; (void)d; (void)e; }
 int W w95_ToAscii(UINT vk, UINT sc, const BYTE* ks, WORD* o, UINT f) { (void)sc; (void)f; int sh = ks && (ks[VK_SHIFT] & 0x80); if (vk >= 'A' && vk <= 'Z') { *o = (WORD)(sh ? vk : vk + 32); return 1; } if (vk >= '0' && vk <= '9') { *o = (WORD)vk; return 1; } if (vk == VK_SPACE) { *o = ' '; return 1; } return 0; }
 void W w95_NotifyWinEvent(DWORD e, HWND h, LONG o, LONG c) { (void)e; (void)h; (void)o; (void)c; }
@@ -376,3 +376,65 @@ BOOL W w95_UpdateLayeredWindowIndirect(HWND h, const w95_ulwinfo* i) {
     return w95_UpdateLayeredWindow(h, i->hdcDst, (POINT*)i->pptDst, (SIZE*)i->psize, i->hdcSrc, (POINT*)i->pptSrc, i->crKey, (BLENDFUNCTION*)i->pblend, i->dwFlags);
 }
 BOOL W w95_GetLayeredWindowAttributes(HWND h, COLORREF* k, BYTE* a, DWORD* f) { (void)h; if (k) *k = 0; if (a) *a = 255; if (f) *f = 2; return TRUE; }
+
+/* ════════ OpenGL: gdi32-Pixelformat-Funktionen ════════
+ * Wie unter Windows leitet gdi32 an den OpenGL-Treiber weiter: liegt eine echte opengl32.dll vor (Mesa, siehe OPENGL_STATUS.md),
+ * ruft sie ihre wgl*-Pixelformatfunktionen. Ohne echte Datei (Kern-Platzhalter) bleibt es bei "nicht unterstuetzt". */
+typedef int  (WINAPI* gl_choose_fn)(HDC, const PIXELFORMATDESCRIPTOR*);
+typedef int  (WINAPI* gl_describe_fn)(HDC, int, UINT, PIXELFORMATDESCRIPTOR*);
+typedef BOOL (WINAPI* gl_set_fn)(HDC, int, const PIXELFORMATDESCRIPTOR*);
+typedef int  (WINAPI* gl_get_fn)(HDC);
+typedef BOOL (WINAPI* gl_swap_fn)(HDC);
+static FARPROC gl_echt(const char* name) {
+    static HMODULE m; static int versucht;
+    if (!versucht) {
+        versucht = 1; HMODULE h = LoadLibraryA("opengl32.dll"); char pf[8];
+        if (h && GetModuleFileNameA(h, pf, sizeof pf) != 0) m = h;
+    }
+    return m ? GetProcAddress(m, name) : 0;
+}
+int W w95_ChoosePixelFormat(HDC dc, const PIXELFORMATDESCRIPTOR* p) { gl_choose_fn f = (gl_choose_fn)gl_echt("wglChoosePixelFormat"); return f ? f(dc, p) : 0; }
+int W w95_DescribePixelFormat(HDC dc, int i, UINT n, PIXELFORMATDESCRIPTOR* p) { gl_describe_fn f = (gl_describe_fn)gl_echt("wglDescribePixelFormat"); return f ? f(dc, i, n, p) : 0; }
+BOOL W w95_SetPixelFormat(HDC dc, int i, const PIXELFORMATDESCRIPTOR* p) { gl_set_fn f = (gl_set_fn)gl_echt("wglSetPixelFormat"); if (f) return f(dc, i, p); SetLastError(ERROR_CALL_NOT_IMPLEMENTED); return FALSE; }
+int W w95_GetPixelFormat(HDC dc) { gl_get_fn f = (gl_get_fn)gl_echt("wglGetPixelFormat"); return f ? f(dc) : 0; }
+BOOL W w95_SwapBuffers(HDC dc) { gl_swap_fn f = (gl_swap_fn)gl_echt("wglSwapBuffers"); if (f) return f(dc); SetLastError(ERROR_CALL_NOT_IMPLEMENTED); return FALSE; }
+
+/* ════════ EnumDisplaySettingsA/ExA (Mesa opengl32 fragt die Bildwiederholrate; ein Modus: aktuelle Aufloesung, 32 Bit, 60 Hz) ════════ */
+static BOOL modus_a(DEVMODEA* m, DWORD nr) {
+    if (!m || (nr != ENUM_CURRENT_SETTINGS && nr != ENUM_REGISTRY_SETTINGS && nr != 0)) return FALSE;
+    WORD gr = m->dmSize >= sizeof(DEVMODEA) ? (WORD)sizeof(DEVMODEA) : m->dmSize; WORD extra = m->dmDriverExtra;
+    memset(m, 0, gr); m->dmSize = gr; m->dmDriverExtra = extra;
+    strcpy((char*)m->dmDeviceName, "\\\\.\\DISPLAY1"); m->dmSpecVersion = 0x0401;
+    m->dmFields = DM_BITSPERPEL | DM_PELSWIDTH | DM_PELSHEIGHT | DM_DISPLAYFREQUENCY;
+    m->dmBitsPerPel = 32; m->dmPelsWidth = (DWORD)GetSystemMetrics(SM_CXSCREEN); m->dmPelsHeight = (DWORD)GetSystemMetrics(SM_CYSCREEN); m->dmDisplayFrequency = 60;
+    return TRUE;
+}
+BOOL W w95_EnumDisplaySettingsA(const char* d, DWORD n, DEVMODEA* m) { (void)d; return modus_a(m, n); }
+BOOL W w95_EnumDisplaySettingsExA(const char* d, DWORD n, DEVMODEA* m, DWORD f) { (void)d; (void)f; return modus_a(m, n); }
+
+/* ole32: .NET-Laufzeit fragt das Kontext-Token ab und ruft darauf COM-Methoden auf; es gibt kein COM-Apartment-Modell, also wie bei einem
+ * Thread ohne CoInitialize: CO_E_NOTINITIALIZED (die Laufzeit behandelt das als "kein Kontext") */
+HRESULT WINAPI w95_CoGetContextToken(ULONG_PTR* tok) { if (tok) *tok = 0; return (HRESULT)0x800401F0L; }
+
+/* CONTEXT-Hilfsfunktionen (.NET-Laufzeit kopiert beim Behandeln von Ausnahmen den Kontext; erweiterter Zustand (AVX) ist nicht eingeschaltet:
+ * GetEnabledXStateFeatures meldet nur x87 und SSE) */
+#ifdef _WIN64
+PVOID WINAPI w95_LocateXStateFeature(PCONTEXT c, DWORD id, PDWORD len) {
+    if (id == 0) { if (len) *len = 32; return (char*)c + offsetof(CONTEXT, FltSave); }
+    if (id == 1) { if (len) *len = 256; return &c->Xmm0; }
+    if (len) *len = 0; return 0;
+}
+BOOL WINAPI w95_GetXStateFeaturesMask(PCONTEXT c, PDWORD64 mask) { (void)c; if (mask) *mask = 3; return TRUE; }
+BOOL WINAPI w95_SetXStateFeaturesMask(PCONTEXT c, DWORD64 mask) { (void)c; (void)mask; return TRUE; }
+BOOL WINAPI w95_CopyContext(PCONTEXT dst, DWORD flags, PCONTEXT src) {
+    if (!dst || !src) { SetLastError(ERROR_INVALID_PARAMETER); return FALSE; }
+    DWORD keep = dst->ContextFlags; (void)keep;
+    memcpy(dst, src, sizeof(CONTEXT)); dst->ContextFlags = (src->ContextFlags & ~0x0010003Fu) | (flags & 0x0010003Fu); return TRUE;
+}
+BOOL WINAPI w95_InitializeContext(PVOID buf, DWORD flags, PCONTEXT* out, PDWORD len) {
+    if (!len) { SetLastError(ERROR_INVALID_PARAMETER); return FALSE; }
+    DWORD need = sizeof(CONTEXT);
+    if (!buf || *len < need) { *len = need; SetLastError(ERROR_INSUFFICIENT_BUFFER); return FALSE; }
+    memset(buf, 0, need); ((PCONTEXT)buf)->ContextFlags = flags & ~0x40u; if (out) *out = (PCONTEXT)buf; *len = need; return TRUE;
+}
+#endif

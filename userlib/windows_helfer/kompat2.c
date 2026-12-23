@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -291,7 +292,6 @@ BOOL W w95_UnregisterSuspendResumeNotification(HANDLE h) { (void)h; return TRUE;
 BOOL W w95_SetKeyboardState(BYTE* k) { (void)k; return TRUE; }
 HANDLE W w95_SetWinEventHook(DWORD a, DWORD b, HMODULE m, void* f, DWORD p, DWORD t, DWORD fl) { (void)a; (void)b; (void)m; (void)f; (void)p; (void)t; (void)fl; return (HANDLE)(ULONG_PTR)1; }   /* es kommen keine Ereignisse */
 BOOL W w95_UnhookWinEvent(HANDLE h) { (void)h; return TRUE; }
-HWND W w95_WindowFromDC(HDC d) { return (d && GetObjectType((HGDIOBJ)d) == OBJ_DC) ? GetDesktopWindow() : 0; }   /* Naeherung: jeder gueltige DC gehoert (mindestens) zum Desktop; ANGLE prueft damit die native Anzeige (GetDC(NULL)) */
 
 /* ════════ ole32 ════════ */
 HRESULT W w95_CoCreateGuid(GUID* g) {

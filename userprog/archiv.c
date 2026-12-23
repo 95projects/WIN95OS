@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -16,15 +17,19 @@
  *   Strg+E  Markierte (oder den gewaehlten Eintrag) entpacken             Strg+U  das ganze Archiv entpacken
  *   Strg+D  gewaehlte Datei mit dem zugeordneten Programm oeffnen (wird dazu in den TEMP-Ordner entpackt)
  *   H       in der Ansicht: Text <-> Hex
+ *   Strg+N  Packen: eine Datei waehlen, dann "nur diese Datei" (D) oder "ganzer Ordner" (G) als neues ZIP-Archiv
+ *           (Explorer: Rechtsklick > "Als ZIP packen..." fuer markierte Dateien und Ordner, Startargument "/PACKEN:<Liste>")
+ * Packen: nur ZIP (Deflate mit festen Codes bzw. gespeichert, userlib/zipschreib.h), ohne ZIP64 (unter 4 GB, hoechstens 16000 Eintraege).
  * Nicht unterstuetzt: Verschluesselung, ZIP-Verfahren ausser Gespeichert/Deflate, 7z mit PPMd/BZip2/BCJ2/AES, BZ2/XZ/RAR, einzelne Dateien ab 4 GB.
  */
 #include "w95lib.h"
 #include "dateidialog.h"
 #include "leiste.h"
 #include "archiv.h"
+#include "zipschreib.h"
 
-#define KLIENT_B 760   /* 760: Platz fuer alle Knoepfe der Leiste in einer Zeile (mit "Mit Programm") */
-#define LH LK_H(1)
+#define KLIENT_B 820   /* 820: Platz fuer alle Knoepfe der Leiste in einer Zeile (mit "Mit Programm" und "Packen...") */
+static int LH = LK_H(1);   /* Leistenhoehe: wird beim Start aus der echten Umbruchzahl gesetzt */
 #define KLIENT_H (460 + LH)
 #define ROW_H 16
 #define ZEILEN 22
@@ -47,8 +52,8 @@ static char apfad[260];              /* Pfad der geoeffneten Datei */
 static int offen;                    /* Archiv geoeffnet */
 static char meld[200];
 static int dirty = 1;
-static int mode;                     /* 0 Liste, 1 Ansicht */
-static int busy;                     /* Entpacken laeuft */
+static int mode;                     /* 0 Liste, 1 Ansicht, 2 Frage beim Packen (Datei oder Ordner) */
+static int busy;                     /* 1 Entpacken laeuft, 2 Packen laeuft */
 static int zu;                       /* Fenster soll schliessen */
 static uint8_t* selv;                /* Auswahl fuer Entpacken */
 
@@ -200,6 +205,7 @@ static int zielpfad(const char* name, char* out, int mit_datei) {
     }
     return 1;
 }
+static void zeichnen(void);
 static void ex_pumpe(int erzwingen) {
     uint64_t t = sys_get_ticks();
     if (!erzwingen && t - ex_zeichnen_t < 25) return;
@@ -211,6 +217,7 @@ static void ex_pumpe(int erzwingen) {
         else if (e.type == EVT_REDRAW) dirty = 1;
     }
     dirty = 1;
+    zeichnen();          /* die Hauptschleife steht waehrend des (Ent-)Packens: Fortschritt selbst zeichnen */
 }
 static void zeichnen(void);
 static int ev_beginn(void* u, int i) {
@@ -345,8 +352,212 @@ static void aktion_oeffnen(void) {
     dirty = 1;
 }
 
+/* ───────────── Packen (neues ZIP-Archiv) ─────────────
+ * Wurzeln = die gewaehlten Dateien/Ordner (volle Pfade, alle im selben Ordner). Im Archiv heissen sie wie im Explorer:
+ * Ordner "C:\A\Bilder" -> "Bilder/...", Datei "C:\A\x.txt" -> "x.txt". Ordner werden ganz (mit Unterordnern) gepackt. */
+#define PK_WURZELN 64
+#define PK_LESEN   (256u * 1024u)
+#define PK_STAPEL  (1024u * 1024u)
+static char pk_wurzel[PK_WURZELN][260]; static int pk_nw;
+static char pk_ziel[260];
+static struct zs pk_z; static struct zs_speicher* pk_sp; static uint8_t* pk_puf; static uint8_t* pk_stapel; static uint32_t pk_stapel_n;
+static int pk_fd = -1, pk_zaehlen, pk_n_dateien, pk_n_ordner, pk_n_ueber;
+static uint64_t pk_bytes;
+/* Ausgabe gepuffert: viele kleine Schreibaufrufe sind auf FAT32 sehr langsam */
+#define PK_AUS 65536u
+static uint8_t* pk_aus; static uint32_t pk_aus_n;
+static int pk_leeren(void) { uint32_t n = pk_aus_n; pk_aus_n = 0; return (!n || file_write(pk_fd, pk_aus, n) == (int)n) ? 0 : -1; }
+static int pk_w(void* u, const void* d, uint32_t n) {
+    (void)u; const uint8_t* q = (const uint8_t*)d;
+    while (n) {
+        uint32_t k = PK_AUS - pk_aus_n; if (k > n) k = n;
+        for (uint32_t i = 0; i < k; i++) pk_aus[pk_aus_n + i] = q[i];
+        pk_aus_n += k; q += k; n -= k;
+        if (pk_aus_n == PK_AUS && pk_leeren()) return -1;
+    }
+    return 0;
+}
+static int pk_s(void* u, uint64_t pos) { (void)u; if (pk_leeren()) return -1; return file_seek64(pk_fd, (int64_t)pos, 0) == (int64_t)pos ? 0 : -1; }
+
+static int pk_endung(const char* n, const char* e) {
+    int a = ar_len(n), b = ar_len(e); if (a < b) return 0;
+    for (int i = 0; i < b; i++) { char c = n[a - b + i]; if (c >= 'a' && c <= 'z') c = (char)(c - 32); if (c != e[i]) return 0; }
+    return 1;
+}
+/* Schon gepackte Formate: nicht noch einmal packen (spart Zeit, wuerde nichts bringen) */
+static int pk_schon_gepackt(const char* n) {
+    static const char* ex[] = { ".ZIP", ".7Z", ".GZ", ".TGZ", ".PKG", ".JPG", ".JPEG", ".PNG", ".GIF", ".WEBP", ".MP3", ".MP4", ".WEBM", ".OGG", ".OPUS", ".AAC", ".FLAC", ".M4A", ".PDF", ".XZ", ".BZ2", ".RAR", ".AVIF" };
+    for (unsigned i = 0; i < sizeof ex / sizeof ex[0]; i++) if (pk_endung(n, ex[i])) return 1;
+    return 0;
+}
+static void pk_verbinden(char* o, const char* a, const char* b, int max) { ar_scopy(o, a, max); if (o[0] && o[ar_len(o) - 1] != '\\') ar_sapp(o, "\\", max); ar_sapp(o, b, max); }
+
+static int pk_datei(const char* voll, const char* rel, uint16_t datum, uint16_t zeit, uint64_t gr) {
+    if (gr >= 0xFFFFFFFFull) { pk_n_ueber++; return 0; }
+    if (pk_zaehlen) { pk_n_dateien++; pk_bytes += gr; return 0; }
+    ar_scopy(ex_aktuell, rel, sizeof ex_aktuell); ex_pumpe(1); if (ex_abbr) return -1;
+    int fd = file_open(voll);
+    if (fd < 0) { ex_merke("Nicht lesbar: ", voll); ex_n_bad++; return 0; }
+    int n = file_read(fd, pk_puf, PK_LESEN); if (n < 0) n = 0;
+    int packen = !pk_schon_gepackt(rel) && zs_lohnt(&pk_z, pk_puf, (uint32_t)n);
+    if (zs_eintrag(&pk_z, rel, datum, zeit, 0, packen)) { file_close(fd); return -1; }
+    while (n > 0) {
+        if (zs_daten(&pk_z, pk_puf, (uint32_t)n)) { file_close(fd); return -1; }
+        ex_summe += (uint64_t)n; ex_pumpe(0); if (ex_abbr) { file_close(fd); return -1; }
+        n = file_read(fd, pk_puf, PK_LESEN);
+    }
+    file_close(fd);
+    if (zs_eintrag_ende(&pk_z)) return -1;
+    ex_n_ok++;
+    return 0;
+}
+/* Ordner rekursiv. Die Eintraege eines Ordners werden zuerst ganz gelesen (Stapelspeicher), dann ist der Ordner wieder
+ * zu - es duerfen nur wenige Ordner gleichzeitig offen sein. */
+struct pk_e { char name[256]; uint32_t gr; uint16_t datum, zeit; uint8_t ordner; };
+static int pk_ordner(const char* voll, const char* rel, int tiefe) {
+    if (tiefe > 40) { ex_merke("Zu tief verschachtelt: ", voll); return 0; }
+    if (!pk_zaehlen) { if (zs_eintrag(&pk_z, rel, 0, 0, 1, 0) || zs_eintrag_ende(&pk_z)) return -1; } else pk_n_ordner++;
+    int h = dir_open(voll);
+    if (h < 0) { ex_merke("Ordner nicht lesbar: ", voll); ex_n_bad++; return 0; }
+    uint32_t start = pk_stapel_n; int anzahl = 0;
+    struct dir_eintrag d;
+    while (dir_read(h, &d) == 0) {
+        if (!ar_len(d.name) || (d.name[0] == '.' && (!d.name[1] || (d.name[1] == '.' && !d.name[2])))) continue;
+        if (pk_stapel_n + sizeof(struct pk_e) > PK_STAPEL) { ex_merke("Zu viele Eintraege in: ", voll); break; }
+        struct pk_e* e = (struct pk_e*)(pk_stapel + pk_stapel_n); pk_stapel_n += sizeof(struct pk_e);
+        ar_scopy(e->name, d.name, sizeof e->name); e->gr = d.groesse; e->datum = d.datum; e->zeit = d.zeit; e->ordner = (d.attribute & 0x10) != 0;
+        anzahl++;
+    }
+    dir_close(h);
+    int r = 0;
+    for (int i = 0; i < anzahl && r == 0; i++) {
+        struct pk_e* e = (struct pk_e*)(pk_stapel + start + (uint32_t)i * sizeof(struct pk_e));
+        char v[260], rr[260];
+        pk_verbinden(v, voll, e->name, sizeof v);
+        if (gleich_ci(v, pk_ziel) == 0) continue;                   /* das neue Archiv selbst */
+        ar_scopy(rr, rel, sizeof rr); ar_sapp(rr, "/", sizeof rr); ar_sapp(rr, e->name, sizeof rr);
+        if (ar_len(v) >= 258 || ar_len(rr) >= 258) { ex_merke("Pfad zu lang: ", v); ex_n_skip++; continue; }
+        r = e->ordner ? pk_ordner(v, rr, tiefe + 1) : pk_datei(v, rr, e->datum, e->zeit, e->gr);
+    }
+    pk_stapel_n = start;
+    return r;
+}
+static int pk_lauf(void) {
+    int r = 0;
+    for (int i = 0; i < pk_nw && r == 0; i++) {
+        const char* w = pk_wurzel[i]; const char* name = w; for (const char* q = w; *q; q++) if (*q == '\\') name = q + 1;
+        struct dir_eintrag d;
+        if (gleich_ci(w, pk_ziel) == 0) continue;
+        if (ar_len(w) <= 3) { r = pk_ordner(w, "", 0); continue; }    /* ganzes Laufwerk */
+        if (file_stat(w, &d) != 0) { ex_merke("Nicht gefunden: ", w); ex_n_bad++; continue; }
+        r = (d.attribute & 0x10) ? pk_ordner(w, name, 0) : pk_datei(w, name, d.datum, d.zeit, d.groesse);
+    }
+    return r;
+}
+static void packen_ausfuehren(void) {
+    if (!pk_sp) {
+        pk_sp = (struct zs_speicher*)sys_alloc((zs_speicher_groesse() + 4095) / 4096);
+        pk_puf = (uint8_t*)sys_alloc(PK_LESEN / 4096);
+        pk_stapel = (uint8_t*)sys_alloc(PK_STAPEL / 4096);
+        pk_aus = (uint8_t*)sys_alloc(PK_AUS / 4096);
+        if (!pk_sp || !pk_puf || !pk_stapel || !pk_aus) { pk_sp = 0; melden("Nicht genug Speicher zum Packen."); return; }
+    }
+    /* 1. Zaehlen (fuer den Fortschritt und um zu grosse Mengen vorher zu erkennen) */
+    pk_zaehlen = 1; pk_n_dateien = pk_n_ordner = pk_n_ueber = 0; pk_bytes = 0; pk_stapel_n = 0;
+    ex_abbr = ex_voll = ex_n_ok = ex_n_skip = ex_n_bad = 0; ex_grund[0] = 0;
+    pk_lauf();
+    if (pk_n_dateien + pk_n_ordner == 0) { melden(ex_n_bad ? "Nichts gepackt: die Auswahl war nicht lesbar." : "Nichts gepackt: die Auswahl ist leer."); return; }
+    if (pk_n_dateien + pk_n_ordner > ZS_MAX_EINTRAEGE) { melden("Zu viele Dateien fuer ein ZIP-Archiv (hoechstens 16000 Eintraege, ZIP64 gibt es nicht)."); return; }
+    if (pk_bytes >= 0xF0000000ull) { melden("Zusammen ueber 4 GB: dafuer braeuchte es ZIP64, das gibt es hier nicht."); return; }
+    /* 2. Packen */
+    file_delete(pk_ziel);
+    if (file_create(pk_ziel) != 0 || (pk_fd = file_open(pk_ziel)) < 0) { melden("Das Archiv liess sich nicht anlegen."); pk_fd = -1; return; }
+    struct zs_ausgabe a = { pk_w, pk_s, 0 };
+    pk_aus_n = 0;
+    zs_start(&pk_z, pk_sp, a);
+    pk_zaehlen = 0; pk_stapel_n = 0; ex_n_skip = ex_n_bad = 0; ex_grund[0] = 0;
+    ex_summe = 0; ex_gesamt_b = pk_bytes; ex_t0 = sys_get_ticks(); ex_aktuell[0] = 0; ar_scopy(ziel, pk_ziel, sizeof ziel);
+    busy = 2; ex_pumpe(1);
+    int r = pk_lauf();
+    if (r == 0 && !ex_abbr) r = zs_ende(&pk_z);
+    if (r == 0 && !ex_abbr) r = pk_leeren();
+    uint64_t gross = pk_z.pos;
+    file_close(pk_fd); pk_fd = -1;
+    busy = 0; dirty = 1;
+    char t[200];
+    if (r != 0 || ex_abbr) {
+        file_delete(pk_ziel);
+        if (ex_abbr) ar_scopy(t, "Packen abgebrochen, das unfertige Archiv wurde geloescht.", sizeof t);
+        else { ar_scopy(t, "Packen fehlgeschlagen: ", sizeof t); ar_sapp(t, pk_z.fehler[0] ? pk_z.fehler : "unbekannter Fehler", sizeof t); ar_sapp(t, ". Das unfertige Archiv wurde geloescht.", sizeof t); }
+        melden(t); return;
+    }
+    archiv_laden(pk_ziel);
+    char a1[24], a2[24]; groesse_text(pk_bytes, a1); groesse_text(gross, a2);
+    t[0] = 0; ar_zahl(t, (uint64_t)ex_n_ok, 200); ar_sapp(t, " Datei(en) gepackt: ", sizeof t); ar_sapp(t, a1, sizeof t); ar_sapp(t, " -> ", sizeof t); ar_sapp(t, a2, sizeof t);
+    if (pk_n_ueber) { ar_sapp(t, "; uebersprungen (ab 4 GB): ", sizeof t); ar_zahl(t, (uint64_t)pk_n_ueber, 200); }
+    if (ex_n_bad || ex_n_skip) { ar_sapp(t, "; nicht gepackt: ", sizeof t); ar_zahl(t, (uint64_t)(ex_n_bad + ex_n_skip), 200); if (ex_grund[0]) { ar_sapp(t, " - ", sizeof t); ar_sapp(t, ex_grund, sizeof t); } }
+    melden(t);
+}
+/* Ziel waehlen (Speichern-Dialog, vorgeschlagen: <Ordner>\<Name der ersten Wurzel>.ZIP) und packen */
+static void packen_ziel_und_los(void) {
+    if (!pk_nw) return;
+    char p[260]; ar_scopy(p, pk_wurzel[0], sizeof p);
+    int n = ar_len(p), punkt = -1, sl = -1; for (int i = 0; i < n; i++) { if (p[i] == '\\') { sl = i; punkt = -1; } else if (p[i] == '.') punkt = i; }
+    struct dir_eintrag d; int ist_ordner = n <= 3 || (file_stat(pk_wurzel[0], &d) == 0 && (d.attribute & 0x10));
+    if (!ist_ordner && punkt > sl + 1) p[punkt] = 0;          /* "x.txt" -> "x.ZIP" */
+    if (ar_len(p) <= 3) { if (p[ar_len(p) - 1] != '\\') ar_sapp(p, "\\", sizeof p); ar_sapp(p, "ARCHIV", sizeof p); }   /* ganzes Laufwerk */
+    ar_sapp(p, ".ZIP", sizeof p);
+    int r = datei_dialog(win, KLIENT_B, KLIENT_H, 1, "ZIP-Archiv speichern unter", "ZIP", p);
+    dirty = 1;
+    if (r < 0) { zu = 1; return; }
+    if (r == 0) { melden("Packen abgebrochen."); return; }
+    ar_scopy(pk_ziel, p, sizeof pk_ziel);
+    packen_ausfuehren();
+}
+/* Strg+N: eine Datei waehlen, dann fragen: nur sie oder der ganze Ordner */
+static char pk_gewaehlt[260];
+static void aktion_packen(void) {
+    char p[260]; ar_scopy(p, apfad[0] ? apfad : "C:\\", sizeof p);
+    int r = datei_dialog(win, KLIENT_B, KLIENT_H, 0, "Packen: eine Datei im gewuenschten Ordner waehlen", "", p);
+    dirty = 1;
+    if (r < 0) { zu = 1; return; }
+    if (r == 0) return;
+    ar_scopy(pk_gewaehlt, p, sizeof pk_gewaehlt);
+    mode = 2;
+}
+static void packen_frage_antwort(int ganzer_ordner) {
+    mode = 0; pk_nw = 0;
+    char o[260]; ar_scopy(o, pk_gewaehlt, sizeof o);
+    if (ganzer_ordner) {
+        int sl = -1; for (int i = 0; o[i]; i++) if (o[i] == '\\') sl = i;
+        if (sl > 2) o[sl] = 0; else if (sl == 2) o[3] = 0;   /* "C:\x" -> "C:\" */
+    }
+    ar_scopy(pk_wurzel[pk_nw++], o, 260);
+    packen_ziel_und_los();
+}
+/* Start aus dem Explorer: "/PACKEN:<Listendatei>" - je Zeile ein voller Pfad. Die Liste liegt im TEMP-Ordner und wird danach geloescht. */
+static int packen_aus_liste(const char* arg) {
+    const char* pre = "/PACKEN:"; for (int i = 0; pre[i]; i++) if (arg[i] != pre[i]) return 0;
+    const char* liste = arg + 8;
+    static char t[PK_WURZELN * 262];
+    int fd = file_open(liste); if (fd < 0) { melden("Die Liste der zu packenden Dateien fehlt."); return 1; }
+    int n = file_read(fd, t, sizeof t - 1); file_close(fd); file_delete(liste);
+    if (n < 0) n = 0; t[n] = 0;
+    pk_nw = 0;
+    for (char* z = t; *z && pk_nw < PK_WURZELN; ) {
+        char* e = z; while (*e && *e != '\n' && *e != '\r') e++;
+        char sp = *e; *e = 0;
+        if (ar_len(z) > 0 && ar_len(z) < 260) ar_scopy(pk_wurzel[pk_nw++], z, 260);
+        if (!sp) break; z = e + 1; while (*z == '\n' || *z == '\r') z++;
+    }
+    if (!pk_nw) { melden("Nichts zum Packen."); return 1; }
+    packen_ziel_und_los();
+    return 1;
+}
+
 /* ───────────── Tasten ───────────── */
 static int k_off(void) { return offen && !busy; }
+static int k_frei(void) { return !busy; }
 static int k_ans(void) { return mode == 1; }
 static int k_liste(void) { return offen && mode == 0 && nv > 0; }
 static void hoch(void) {
@@ -372,11 +583,18 @@ static void taste(int c, int mod) {
     if (strg && lc >= 'a' && lc <= 'z') {
         switch (lc) {
             case 'o': aktion_oeffnen(); return;
+            case 'n': if (mode != 2) aktion_packen(); return;
             case 'e': entpacken(0); return;
             case 'u': entpacken(1); return;
             case 'd': mit_programm_oeffnen(); return;
             case 'a': if (mode == 0) for (int i = 0; i < nv; i++) V[i].mark = 1; return;
         }
+        return;
+    }
+    if (mode == 2) {   /* Frage beim Packen */
+        if (lc == 'd') packen_frage_antwort(0);
+        else if (lc == 'g') packen_frage_antwort(1);
+        else if (c == 27) mode = 0;
         return;
     }
     switch (c) {
@@ -407,8 +625,18 @@ static const lk_t KNOEPFE[] = {
     { "Entpacken", 'e', MOD_STRG, 0, k_off },
     { "Alles entpacken", 'u', MOD_STRG, 0, k_off },
     { "Mit Programm", 'd', MOD_STRG, 0, k_liste },
+    LK_TRENNER,
+    { "Packen...", 'n', MOD_STRG, 0, k_frei },
 };
-#define NK LK_N(KNOEPFE)
+/* Leiste waehrend der Frage beim Packen (wie das CAD die Leiste mit dem Modus wechselt) */
+static const lk_t KNOEPFE_FRAGE[] = {
+    { "Nur diese Datei (D)", 'd', 0, 0, 0 },
+    { "Ganzer Ordner (G)", 'g', 0, 0, 0 },
+    LK_TRENNER,
+    { "Abbrechen (Esc)", 27, 0, 0, 0 },
+};
+#define NK (mode == 2 ? LK_N(KNOEPFE_FRAGE) : LK_N(KNOEPFE))
+#define KN (mode == 2 ? KNOEPFE_FRAGE : KNOEPFE)
 
 /* ───────────── Zeichnen ───────────── */
 static void kuerzen(char* d, const char* s, int maxz) {
@@ -418,11 +646,11 @@ static void kuerzen(char* d, const char* s, int maxz) {
 static struct auswahlrahmen gb;          /* Auswahlrechteck (y im Listeninhalt: Zeile * ROW_H) */
 static void zeichnen(void) {
     gfx_fill_rect(win, 0, 0, KLIENT_B, KLIENT_H, COLOR_GREY);
-    leiste_zeichnen(win, KNOEPFE, NK, KLIENT_B);
+    leiste_zeichnen(win, KN, NK, KLIENT_B);
     char t[300];
     if (busy) {
         gfx_fill_rect(win, 0, LH, KLIENT_B, KLIENT_H - LH, COLOR_GREY);
-        gfx_draw_text(win, 12, LH + 30, "Entpacke ...  (Esc bricht ab)", COLOR_BLACK);
+        gfx_draw_text(win, 12, LH + 30, busy == 2 ? "Packe ...  (Esc bricht ab)" : "Entpacke ...  (Esc bricht ab)", COLOR_BLACK);
         kuerzen(t, ziel, 70); gfx_draw_text(win, 12, LH + 56, t, COLOR_DARK_GREY);
         kuerzen(t, ex_aktuell, 70); gfx_draw_text(win, 12, LH + 76, t, COLOR_BLACK);
         int bw = KLIENT_B - 40; int fill = ex_gesamt_b ? (int)(ex_summe * (uint64_t)bw / ex_gesamt_b) : 0; if (fill > bw) fill = bw;
@@ -430,6 +658,14 @@ static void zeichnen(void) {
         char a[24], b[24]; groesse_text(ex_summe, a); groesse_text(ex_gesamt_b, b);
         ar_scopy(t, a, sizeof t); ar_sapp(t, " von ", sizeof t); ar_sapp(t, b, sizeof t); ar_sapp(t, "   Dateien: ", sizeof t); ar_zahl(t, (uint64_t)ex_n_ok, 300);
         gfx_draw_text(win, 20, LH + 140, t, COLOR_BLACK);
+        gfx_flush(); return;
+    }
+    if (mode == 2) {
+        gfx_draw_text(win, 12, LH + 30, "Was soll gepackt werden?", COLOR_BLACK);
+        kuerzen(t, pk_gewaehlt, 80); gfx_draw_text(win, 12, LH + 56, t, COLOR_DARK_GREY);
+        gfx_draw_text(win, 12, LH + 86, "D: nur diese Datei", COLOR_BLACK);
+        gfx_draw_text(win, 12, LH + 106, "G: der ganze Ordner, in dem sie liegt (mit allen Unterordnern)", COLOR_BLACK);
+        gfx_draw_text(win, 12, LH + 136, "Danach waehlst du, wo das neue ZIP-Archiv gespeichert wird.", COLOR_DARK_GREY);
         gfx_flush(); return;
     }
     if (mode == 1) {
@@ -453,6 +689,7 @@ static void zeichnen(void) {
     if (!offen) {
         gfx_draw_text(win, 16, Y_LISTE + 8, "Strg+O oder Knopf Oeffnen: ein Archiv waehlen.", COLOR_BLACK);
         gfx_draw_text(win, 16, Y_LISTE + 28, "ZIP, 7z, GZ, TGZ / TAR.GZ, TAR, ISO und FAT-Abbilder (Diskette, Festplatte).", COLOR_DARK_GREY);
+        gfx_draw_text(win, 16, Y_LISTE + 56, "Strg+N oder Knopf Packen: Dateien oder einen Ordner als neues ZIP-Archiv packen.", COLOR_BLACK);
     } else if (!nv) gfx_draw_text(win, 16, Y_LISTE + 8, "(leer)", COLOR_DARK_GREY);
     for (int i = 0; i < ZEILEN && oben + i < nv; i++) {
         struct sicht* s = &V[oben + i]; int y = Y_LISTE + i * ROW_H; int sel = (oben + i == wahl);
@@ -484,7 +721,7 @@ static void gummi_markieren(void) {
 }
 static void klick(int x, int y) {
     if (busy) return;
-    if (y < LH) { int c, m; if (leiste_klick(KNOEPFE, NK, KLIENT_B, x, y, &c, &m)) taste(c, m); dirty = 1; return; }
+    if (y < LH) { int c, m; if (leiste_klick(KN, NK, KLIENT_B, x, y, &c, &m)) taste(c, m); dirty = 1; return; }
     if (mode != 0 || !offen) return;
     if (y >= Y_LISTE && y < Y_LISTE + ZEILEN * ROW_H && x < KLIENT_B - 14) {
         int i = oben + (y - Y_LISTE) / ROW_H;
@@ -517,6 +754,7 @@ static void bewegt(int x, int y) {
 }
 
 void _start(void) {
+    LH = leiste_hoehe(KNOEPFE, LK_N(KNOEPFE), KLIENT_B);
     win = win_create("Archive", 20, 8, KLIENT_B + 6, KLIENT_H + 24);
     if (win < 0) sys_exit();
     E = (struct ar_eintrag*)sys_alloc(((uint64_t)MAXE * sizeof(struct ar_eintrag) + 4095) / 4096);
@@ -530,7 +768,7 @@ void _start(void) {
         win_destroy(win); sys_exit();
     }
     ar7_speicher(sys_alloc((56u << 20) / 4096), 56u << 20);       /* 7z: Tabellen, Verzeichnispuffer, Woerterbuch (nicht im statischen Bereich: ab ca. 4 MB BSS laedt das System das Programm nicht mehr) */
-    { char a[264]; if (start_arg(a, 264) > 0) archiv_laden(a); }
+    { char a[264]; if (start_arg(a, 264) > 0 && !packen_aus_liste(a)) archiv_laden(a); }
     struct event e;
     while (!zu) {
         evt_wait(&e);

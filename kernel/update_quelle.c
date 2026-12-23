@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -173,6 +174,7 @@ static int netzwerk_manifest_laden(void* kontext, struct manifest* out) {
      * parallele Implementierung der eigener_hash-Pruefung: die aus
      * manifest.c wird hier unveraendert wiederverwendet. */
     vfs_delete(UPDATE_QUELLE_NETZWERK_TEMP_MANIFEST);
+    if (!vfs_exists("C:\\SYSTEM")) vfs_mkdir("C:\\SYSTEM");   /* Dez 2026: fehlt auf dem Live-Medium -> Netz-Katalog/-Update schlug dort immer fehl */
     int erg = -1;
     if (vfs_create(UPDATE_QUELLE_NETZWERK_TEMP_MANIFEST) == 0) {
         int fd = vfs_open(UPDATE_QUELLE_NETZWERK_TEMP_MANIFEST);

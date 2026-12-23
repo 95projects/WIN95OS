@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -139,12 +140,11 @@ const struct update_sig_eintrag* update_signatur_eintrag(const struct update_sig
     return 0;
 }
 
-void update_signatur_pruefen(const char* text, uint32_t len, const struct manifest* m,
-                             struct update_signatur* out) {
+static void pruefen_intern(const char* text, uint32_t len, const struct manifest* m,
+                           struct update_signatur* out, mbedtls_pk_context* pk) {
     out->anzahl = 0;
-    schluessel_laden();
     if (!text || len == 0) { out->zustand = USIG_FEHLT; return; }
-    if (schluessel_geladen != 1) { out->zustand = USIG_KEIN_SCHLUESSEL; return; }
+    if (!pk) { out->zustand = USIG_KEIN_SCHLUESSEL; return; }
     out->zustand = USIG_FORMAT;
 
     uint32_t pos = 0, signiert_ende = 0;
@@ -190,7 +190,7 @@ void update_signatur_pruefen(const char* text, uint32_t len, const struct manife
 
     uint8_t h[32];
     if (sha256_puffer(text, signiert_ende, h) != 0) return;
-    if (mbedtls_pk_verify(&schluessel_crt.pk, MBEDTLS_MD_SHA256, h, 32, sig, sig_len) != 0) {
+    if (mbedtls_pk_verify(pk, MBEDTLS_MD_SHA256, h, 32, sig, sig_len) != 0) {
         out->zustand = USIG_FALSCH;
         out->anzahl = 0;
         return;
@@ -213,6 +213,64 @@ void update_signatur_pruefen(const char* text, uint32_t len, const struct manife
         if (!gef) { out->zustand = USIG_MANIFEST_ANDERS; out->anzahl = 0; return; }
     }
     out->zustand = USIG_OK;
+}
+
+void update_signatur_pruefen(const char* text, uint32_t len, const struct manifest* m,
+                             struct update_signatur* out) {
+    schluessel_laden();
+    pruefen_intern(text, len, m, out, schluessel_geladen == 1 ? &schluessel_crt.pk : 0);
+}
+
+/* Oeffentlichen Schluessel aus PEM laden: "-----BEGIN PUBLIC KEY-----" oder ein Zertifikat (dann dessen Schluessel).
+ * pk muss vorher mbedtls_pk_init() sein; bei 0 gehoert er dem Aufrufer (mbedtls_pk_free). */
+static int pk_aus_pem(const char* pem, uint32_t len, mbedtls_pk_context* pk) {
+    if (!pem || !len || len > 8192) return -1;
+    if (psa_crypto_init() != PSA_SUCCESS) return -1;
+    char* t = (char*)kmalloc(len + 1);
+    if (!t) return -1;
+    memcpy(t, pem, len); t[len] = 0;
+    int r = -1;
+    if (mbedtls_pk_parse_public_key(pk, (const unsigned char*)t, len + 1) == 0) r = 0;
+    else {
+        mbedtls_x509_crt crt; mbedtls_x509_crt_init(&crt);
+        uint8_t der[1400];
+        if (mbedtls_x509_crt_parse(&crt, (const unsigned char*)t, len + 1) == 0) {
+            int dl = mbedtls_pk_write_pubkey_der(&crt.pk, der, sizeof der);   /* Ende des Puffers */
+            if (dl > 0 && mbedtls_pk_parse_public_key(pk, der + sizeof der - dl, (size_t)dl) == 0) r = 0;
+        }
+        mbedtls_x509_crt_free(&crt);
+    }
+    kfree(t);
+    return r;
+}
+
+static int pk_fingerabdruck(mbedtls_pk_context* pk, char* fp, int max) {
+    uint8_t der[1400], h[32];
+    int dl = mbedtls_pk_write_pubkey_der(pk, der, sizeof der);
+    if (dl <= 0 || max < 24) return -1;
+    if (sha256_puffer(der + sizeof der - dl, (uint32_t)dl, h) != 0) return -1;
+    static const char hx[] = "0123456789ABCDEF";
+    int p = 0;
+    for (int i = 0; i < 8; i++) { if (i) fp[p++] = ':'; fp[p++] = hx[h[i] >> 4]; fp[p++] = hx[h[i] & 15]; }
+    fp[p] = 0;
+    return 0;
+}
+
+int update_schluessel_pem_pruefen(const char* pem, uint32_t len, char* fp, int max) {
+    mbedtls_pk_context pk; mbedtls_pk_init(&pk);
+    int r = pk_aus_pem(pem, len, &pk);
+    if (r == 0 && !mbedtls_pk_can_do_psa(&pk, PSA_ALG_RSA_PKCS1V15_SIGN(PSA_ALG_SHA_256), PSA_KEY_USAGE_VERIFY_HASH)) r = -2;   /* geprueft wird RSA PKCS#1 v1.5 */
+    if (r == 0 && fp && pk_fingerabdruck(&pk, fp, max) != 0) r = -1;
+    mbedtls_pk_free(&pk);
+    return r;
+}
+
+void update_signatur_pruefen_schluessel(const char* text, uint32_t len, const struct manifest* m,
+                                        struct update_signatur* out, const char* pem, uint32_t pem_len) {
+    mbedtls_pk_context pk; mbedtls_pk_init(&pk);
+    if (pk_aus_pem(pem, pem_len, &pk) != 0) { out->anzahl = 0; out->zustand = text && len ? USIG_KEIN_SCHLUESSEL : USIG_FEHLT; mbedtls_pk_free(&pk); return; }
+    pruefen_intern(text, len, m, out, &pk);
+    mbedtls_pk_free(&pk);
 }
 
 int update_datei_sha256(const char* pfad, uint8_t out[32], uint32_t* groesse_out) {

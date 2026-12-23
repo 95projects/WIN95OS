@@ -1,9 +1,11 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 #ifndef ZEITABGLEICH_H
 #define ZEITABGLEICH_H
+#include <stdint.h>
 
 /*
  * Win95OS - Uhrzeit ueber das Netz stellen (SNTP, RFC 4330), Nov 2026
@@ -27,5 +29,6 @@ void zeitabgleich_setzen(int an);       /* speichert; beim Einschalten sofort ei
 int  zeitabgleich_laeuft(void);
 const char* zeitabgleich_status(void);  /* z.B. "Zuletzt gestellt: 2026-11-15 13:20:05 (um +3 s)" */
 const char* zeitabgleich_server(void);
+void zeit_jetzt_utc(uint32_t* unix_s, int* versatz_min);   /* jetzt als UTC-Sekunden seit 1970 und Zeitzonenversatz in Minuten (Retro Watch) */
 
 #endif

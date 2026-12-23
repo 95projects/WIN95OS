@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -258,6 +259,12 @@ static void br_sel_mehrfach(struct dom_node* tn, int ti, int rx, int ry) {
 static int br_sb_achse, br_sb_start, br_sb_m0;
 
 /* JavaScript-Mausereignisse: Element unter dem Zeiger (mouseover/out/enter/leave/move) */
+/* Zustand (:hover/:active/:focus), den die Stile der Seite gerade abbilden, und Elemente, die noch ein ganzes Layout brauchen */
+#define BR_Z_MAX 32
+static struct dom_node* br_z_alt[3];
+static struct dom_node* br_z_offen[BR_Z_MAX];
+static int br_z_noffen;
+static uint64_t br_z_ms;
 static struct dom_node* br_js_hover;
 static unsigned long long br_js_maus_ms;
 /* Bildlauf per Skript (window.scrollTo & Co.), sanft animiert; scroll-/scrollend-Ereignisse */
@@ -279,6 +286,7 @@ static void browser_dokument_freigeben(void) {
     css_prop_leeren(); render_highlight_loeschen();   /* registrierte Eigenschaften und Hervorhebungen gehoeren zur alten Seite */
     form_fokus_setzen(0);
     css_zustand_setzen(0, 0); css_zustandsregeln_loeschen();   /* :hover/:active/:focus gehoeren zur alten Seite */
+    br_z_alt[0] = br_z_alt[1] = br_z_alt[2] = 0; br_z_noffen = 0;
     jsd_ende();                      /* JavaScript vor dem Baum beenden (hat Zeiger in den Baum) */
     mse_neu_sitzung();               /* MediaSource-Puffer der alten Seite verwerfen (Player gestoppt) */
     programm_videoplayer_seite_stop(); vs_schliessen(); browser_video_aktiv = 0;
@@ -349,6 +357,15 @@ static void browser_style_text_sammeln(struct dom_node* knoten, char* ziel, int*
  * layout_ausfuehren()). */
 static void browser_neu_layout_nachholen(void);
 static void browser_neu_layout_ex(int drosseln);
+static void br_zustand_tick(void);
+static uint64_t g_layout_ende = 0, g_layout_dauer = 0;
+static void br_knoten_vergessen(struct dom_node* n) {
+    if (br_js_hover == n) br_js_hover = 0;
+    if (br_se_n == n) br_se_n = 0;
+    for (int i = 0; i < 3; i++) if (br_z_alt[i] == n) br_z_alt[i] = 0;
+    for (int i = 0; i < br_z_noffen; i++) if (br_z_offen[i] == n) br_z_offen[i] = br_z_offen[--br_z_noffen];
+}
+static void br_zustand_merken(void) { br_z_alt[0] = css_z_hover; br_z_alt[1] = css_z_active; br_z_alt[2] = form_fokus; br_z_noffen = 0; }
 static uint64_t g_css_hash = 0;      /* Pruefsumme des CSS-Textes, aus dem browser_stylesheet zuletzt gebaut wurde */
 static uint64_t browser_css_hash(const char* t, int n) { uint64_t h = 1469598103934665603ULL; for (int i = 0; i < n; i++) { h ^= (uint8_t)t[i]; h *= 1099511628211ULL; } return h ^ (uint64_t)n; }
 /* Liefert den zusammengesetzten CSS-Text (kmalloc, vom Aufrufer freizugeben) oder 0 */
@@ -1714,7 +1731,7 @@ void programm_browser_tick(void) {
         render_scroll_ende_holen();
     }
     br_blase_tick();
-    if (browser_win_id >= 0 && browser_dokument && css_zustand_geaendert_holen() && css_zustandsregeln_da()) browser_neu_layout_ex(1);   /* :hover/:active/:focus */
+    if (browser_win_id >= 0 && browser_dokument) br_zustand_tick();
     browser_neu_layout_nachholen();
     haenger_marke("browser: Animationen");
     if (browser_win_id < 0 || !browser_dokument) return;
@@ -2771,11 +2788,11 @@ static void browser_seite_oeffnen(const char* pfad, enum browser_nav_art art);
 /* Neu-Layout. Von Skripten und Animationen ausgeloest (drosseln = 1) darf es hoechstens ein Viertel der Rechenzeit belegen:
  * Auf grossen Seiten (YouTube) dauert ein Layout 1-2 s; wurde es bei jeder Aenderung sofort wiederholt, kam die Hauptschleife nicht mehr zu
  * Maus, Tastatur und Zeichnen -- das System schien eingefroren. Die Aenderung wird dann gemerkt (g_layout_aus) und nachgeholt. */
-static uint64_t g_layout_ende = 0, g_layout_dauer = 0;
 static int g_layout_aus = 0;
 static void browser_neu_layout_ex(int drosseln) {
     if (!browser_dokument) return;
-    if (drosseln && g_layout_dauer > 3 && timer_get_ticks() < g_layout_ende + g_layout_dauer * 3) {
+    /* sehr grosse Seiten (ueber 1 s je Durchlauf): laengere Pause, damit Maus und Fenster dazwischen bedienbar bleiben */
+    if (drosseln && g_layout_dauer > 3 && timer_get_ticks() < g_layout_ende + g_layout_dauer * (g_layout_dauer > 100 ? 10 : 3)) {
         g_layout_aus = 1;
         return;
     }
@@ -2794,6 +2811,8 @@ static void browser_neu_layout_ex(int drosseln) {
     }
     browser_vh_setzen(ch);
     browser_dokument_hoehe = layout_ausfuehren(browser_dokument, 0, 0, browser_inhalt_breite(cw), browser_stylesheet);
+    css_knoten_vergessen_fn = br_knoten_vergessen;
+    br_zustand_merken();
     g_layout_ende = timer_get_ticks(); g_layout_dauer = g_layout_ende - t0;
     int32_t ih = (int32_t)ch - BROWSER_WERKZEUGLEISTE_HOEHE - BROWSER_STATUSZEILE_HOEHE; if (ih < 0) ih = 0;
     browser_bildlauf_klemmen(cw, ih);
@@ -2802,6 +2821,29 @@ static void browser_neu_layout_ex(int drosseln) {
 static void browser_neu_layout(void) { browser_neu_layout_ex(0); }                 /* vom Nutzer ausgeloest: sofort */
 static void browser_neu_layout_nachholen(void) {                                    /* Hauptschleife: gemerkte Aenderung nachholen */
     if (g_layout_aus) browser_neu_layout_ex(1);
+}
+/* :hover/:active/:focus: nur die betroffenen Elemente anpassen. Aendert sich dabei die Anordnung im Textfluss, braucht es
+ * die ganze Seite -- auf kleinen Seiten sofort, auf grossen erst, wenn die Maus kurz ruht. */
+static void br_zustand_tick(void) {
+    uint64_t jetzt = timer_get_ticks();
+    if (css_zustand_geaendert_holen() && css_zustandsregeln_da()) {
+        struct dom_node* neu[3] = { css_z_hover, css_z_active, form_fokus };
+        if (neu[0] == br_z_alt[0] && neu[1] == br_z_alt[1] && neu[2] == br_z_alt[2]) {   /* nur :valid o. ae. */
+            if (g_layout_dauer <= 50) browser_neu_layout_ex(1);
+        } else if (g_layout_aus) {
+            browser_neu_layout_ex(1);   /* ohnehin ein Layout faellig */
+        } else {
+            int r = layout_zustand(browser_dokument, browser_stylesheet, br_z_alt, neu, br_z_offen, &br_z_noffen, BR_Z_MAX);
+            br_z_alt[0] = neu[0]; br_z_alt[1] = neu[1]; br_z_alt[2] = neu[2];
+            br_z_ms = jetzt;
+            if (r & 1) { render_ungueltig(); wm_mark_dirty(); }
+            if ((r & 2) && g_layout_dauer <= 50) browser_neu_layout_ex(1);
+        }
+    }
+    if (br_z_noffen && jetzt - br_z_ms >= 40) {
+        if (layout_zustand_offen(browser_dokument, br_z_offen, br_z_noffen)) browser_neu_layout();
+        br_z_noffen = 0;
+    }
 }
 /* <details> auf-/zuklappen: Attribut "open" setzen bzw. entfernen, dann neu layouten */
 static char* browser_dup(const char* s) { size_t n = strlen(s); char* p = (char*)kmalloc(n + 1); if (p) memcpy(p, s, n + 1); return p; }
@@ -2904,9 +2946,16 @@ static void br_fdyn_suchen(struct dom_node* n, int rek);
 static void br_fdyn_pumpen(void);
 static void browser_js_nachlauf(void) {
     if (!jsd_aktiv() || !browser_dokument) return;
-    br_fdyn_suchen(browser_dokument, 0);   /* per Skript eingefuegte/umgeleitete <iframe> nachladen */
+    /* Den ganzen Baum nur nach einer Aenderung (oder fuer ein neues Dokument) absuchen: auf grossen Seiten kostete das in
+     * JEDEM Durchlauf der Hauptschleife ueber die halbe Rechenzeit, das System wirkte wie eingefroren. */
+    int veraendert = jsd_veraendert();
+    static struct dom_node* abgesucht;
+    if (veraendert || abgesucht != browser_dokument) {
+        abgesucht = browser_dokument;
+        br_fdyn_suchen(browser_dokument, 0);   /* per Skript eingefuegte/umgeleitete <iframe> nachladen */
+    }
     br_fdyn_pumpen();
-    if (jsd_veraendert()) browser_neu_layout_ex(1);
+    if (veraendert) browser_neu_layout_ex(1);
     else { struct dom_node* cl[8]; int cn = cv_neu_gemalt_liste(cl, 8);
            if (cn > 0) browser_teil_neu(cl, cn); else if (cn < 0) wm_mark_dirty(); }       /* nur auf eine <canvas> gemalt: nur deren Bereich, kein Layout */
     { const char* aid = 0; const char* au = jsd_anker(&aid);

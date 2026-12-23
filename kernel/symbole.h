@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -36,6 +37,10 @@ enum symbol_id {
     /* Startmenue-Hauptmenue */
     SYM_PROGRAMME, SYM_DOKUMENTE, SYM_SYSTEMSTEUERUNG, SYM_SUCHEN, SYM_HILFE, SYM_AUSFUEHREN,
     SYM_BILDSCHIRMFOTO, SYM_BEENDEN,
+    SYM_TERMINAL, SYM_ZEICHENTABELLE,   /* Dez 2026 */
+    SYM_MOBILFUNK,                      /* Dez 2026: Mobilfunk (Systemsteuerung, Desktop-Verknuepfung) */
+    SYM_TELEFON, SYM_SMS,               /* Dez 2026: Programm Telefon, .SMS-Dateien */
+    SYM_RETROWATCH,                     /* Dez 2026: Programm Uhr (Retro Watch) */
     SYM_ANZAHL
 };
 

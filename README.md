@@ -104,8 +104,20 @@ day to day: ASRock B850 Pro-A, AMD Ryzen 7 9700X, 32 GB RAM, NVMe SSD.
 - Bluetooth adapter (USB)
 - Sound: HD Audio with Realtek codec, line out (since v0.2.3)
 
-**Not tested yet**
+**Not tested on real hardware yet** (only in QEMU, some parts only as host tests)
 - HDMI audio and recording (microphone)
+- Mobile modem: calls, SMS, data, call audio, waking from standby
+- Retro Watch over Bluetooth LE, call audio with a Bluetooth headset
+- USB serial adapters (FTDI, CP210x, CH340, CDC-ACM)
+- USB Ethernet adapters: ASIX AX88772, Realtek RTL8152
+- eMMC, I2C touchscreens, battery level via RP2040
+
+> **Emergency calls:** Win95OS is not a tested telephone. Emergency calls have
+> not been tested and can fail.
+>
+> **Battery:** Win95OS controls neither charging nor cell protection. The level
+> read via RP2040 is an estimate and no protection against deep discharge.
+> Building with Li-ion cells is at your own risk.
 
 **Detected, not working yet**
 - Wi-Fi: MediaTek MT7922 – detected and firmware loaded, but no connection yet
@@ -133,8 +145,20 @@ wird im Alltag benutzt: ASRock B850 Pro-A, AMD Ryzen 7 9700X, 32 GB RAM, NVMe-SS
 - Bluetooth-Adapter (USB)
 - Ton: HD Audio mit Realtek-Codec, Line-Out (seit v0.2.3)
 
-**Noch nicht getestet**
+**Auf echter Hardware noch nicht getestet** (nur in QEMU, teils nur als Host-Test)
 - HDMI-Ton und Aufnahme (Mikrofon)
+- Mobilfunk-Modem: Anrufe, SMS, Daten, Gesprächston, Aufwachen aus dem Standby
+- Retro Watch über Bluetooth LE, Gesprächston mit Bluetooth-Headset
+- USB-Seriell-Adapter (FTDI, CP210x, CH340, CDC-ACM)
+- USB-Ethernet-Adapter: ASIX AX88772, Realtek RTL8152
+- eMMC, I2C-Touchscreens, Akkustand über RP2040
+
+> **Notrufe:** Win95OS ist kein geprüftes Telefon. Notrufe sind nicht getestet
+> und können scheitern.
+>
+> **Akku:** Win95OS steuert weder das Laden noch den Schutz der Zellen. Der über
+> RP2040 gelesene Stand ist eine Schätzung und kein Schutz vor Tiefentladung.
+> Der Selbstbau mit Li-Ion-Zellen geschieht auf eigene Gefahr.
 
 **Erkannt, funktioniert noch nicht**
 - WLAN: MediaTek MT7922 – erkannt, Firmware geladen, aber noch keine Verbindung
@@ -170,6 +194,22 @@ Ein eigenes signiertes Image braucht immer einen Neubau: zuerst
 mit `sh signing/schluessel_erzeugen.sh` den Schlüssel erzeugen,
 danach `make`. Der Schlüssel wird dabei ins Image eingebaut. Ohne
 Neubau erscheint die Meldung „nicht signiert“.
+
+## Your own programs and drivers / Eigene Programme und Treiber
+
+Programs for Win95OS are built with the Program SDK in `programm-sdk/` – as a portable
+`.ELF` or as an installable `.PKG` package, with templates for a complete program and
+for sound: [programm-sdk/README.md](programm-sdk/README.md). Own drivers:
+[treiber-sdk/README.md](treiber-sdk/README.md). Offering programs for `95get` from an
+own package source (e.g. on GitHub): [PAKETQUELLE.md](PAKETQUELLE.md). Rules for the
+user interface: [UI_KONVENTION.md](UI_KONVENTION.md).
+
+Programme für Win95OS entstehen mit dem Programm-SDK in `programm-sdk/` – als portable
+`.ELF` oder als installierbares `.PKG`-Paket, mit Vorlagen für ein vollständiges
+Programm und für Ton: [programm-sdk/README.md](programm-sdk/README.md). Eigene Treiber:
+[treiber-sdk/README.md](treiber-sdk/README.md). Programme für `95get` aus einer eigenen
+Paketquelle anbieten (z. B. auf GitHub): [PAKETQUELLE.md](PAKETQUELLE.md). Regeln für
+die Oberfläche: [UI_KONVENTION.md](UI_KONVENTION.md).
 
 ## Disclaimer
 

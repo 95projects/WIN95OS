@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MPL-2.0
+# Copyright (c) 2026 Quadrat
 # This Source Code Form is subject to the terms of the Mozilla Public
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
@@ -8,7 +9,7 @@ mit einer Gegenstelle ("Peer"-Geraeten) auf einem virtuellen Link.
 Aufruf: dongle.py <unix-socket> [peer-skript.py]
 QEMU: -chardev socket,id=r,path=<unix-socket> -device usb-redir,chardev=r
 """
-import asyncio, struct, sys, os, logging, importlib.util
+import asyncio, struct, sys, os, logging, importlib.util, types
 
 from bumble.controller import Controller
 from bumble.link import LocalLink
@@ -23,6 +24,7 @@ HELLO, DEVICE_CONNECT, DEVICE_DISCONNECT, RESET, INTERFACE_INFO, EP_INFO, SET_CO
     CONFIGURATION_STATUS, SET_ALT_SETTING, GET_ALT_SETTING, ALT_SETTING_STATUS = 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11
 START_INT, STOP_INT, INT_STATUS = 15, 16, 17
 CANCEL = 21
+START_ISO, STOP_ISO, ISO_STATUS = 12, 13, 14
 START_BULK_RECV, STOP_BULK_RECV, BULK_RECV_STATUS = 25, 26, 27
 CONTROL_PACKET, BULK_PACKET, ISO_PACKET, INTERRUPT_PACKET, BUFFERED_BULK = 100, 101, 102, 103, 104
 CAP_CONNECT_VERSION, CAP_EP_INFO_MPS, CAP_64IDS, CAP_32BULK = 1, 4, 5, 6
@@ -36,10 +38,26 @@ CFG_DESC_BODY = (bytes([9, 4, 0, 0, 3, 0xE0, 1, 1, 0]) +
                  bytes([7, 5, 0x81, 3, 16, 0, 1]) +
                  bytes([7, 5, 0x82, 2, 64, 0, 0]) +
                  bytes([7, 5, 0x02, 2, 64, 0, 0]))
-CFG_DESC = bytes([9, 2]) + struct.pack('<H', 9 + len(CFG_DESC_BODY)) + bytes([1, 1, 0, 0x80, 50]) + CFG_DESC_BODY
+# zweite Schnittstelle: Sprachkanal (isochron), Alternativen wie in Bluetooth Core Vol 4 Teil B
+SCO_MPS = [0, 9, 17, 25, 33, 49]
+for _alt, _m in enumerate(SCO_MPS):
+    CFG_DESC_BODY += bytes([9, 4, 1, _alt, 2, 0xE0, 1, 1, 0]) + bytes([7, 5, 0x83, 1, _m, 0, 1]) + bytes([7, 5, 0x03, 1, _m, 0, 1])
+CFG_DESC = bytes([9, 2]) + struct.pack('<H', 9 + len(CFG_DESC_BODY)) + bytes([2, 1, 0, 0x80, 50]) + CFG_DESC_BODY
 
 
 class DongleController(Controller):
+    # aeltere Befehle fuer den Sprachkanal (0x0428/0x0429); Bumble kennt nur die "Enhanced"-Form
+    def on_hci_setup_synchronous_connection_command(self, command):
+        p = command.parameters
+        log.warning('SCO: Setup, Pakettypen %04x', p[15] | (p[16] << 8))
+        ersatz = types.SimpleNamespace(connection_handle=p[0] | (p[1] << 8), op_code=command.op_code)
+        return self.on_hci_enhanced_setup_synchronous_connection_command(ersatz)
+
+    def on_hci_accept_synchronous_connection_request_command(self, command):
+        ersatz = types.SimpleNamespace(bd_addr=hci.Address(command.parameters[:6], hci.Address.PUBLIC_DEVICE_ADDRESS),
+                                       op_code=command.op_code)
+        return self.on_hci_enhanced_accept_synchronous_connection_request_command(ersatz)
+
     def on_hci_inquiry_command(self, command):
         self._send_hci_command_status(0, command.op_code)
         async def run():
@@ -67,6 +85,22 @@ INTEL = os.environ.get('INTEL', '')      # '', 'legacy', 'tlv', 'tlv2'
 REALTEK = os.environ.get('REALTEK', '')  # '' | 'rom' (ungepatchter RTL8822B) | 'warm' (schon gepatcht, Reset 0xFC66 stellt das ROM her)
 if REALTEK:
     DEV_DESC = DEV_DESC[:8] + bytes([0xDA, 0x0B]) + DEV_DESC[10:]
+
+
+# Ein echter Funkchip fragt bei "Authentication Requested" zuerst den Host nach dem gespeicherten Schluessel
+# (Core Spec Vol 2, Part F, 4.2.10). bumbles Nachbau faengt sofort mit der Neukopplung an; das wuerde das
+# Wiederverbinden nach einem Neustart unmoeglich machen.
+def _auth(self, command):
+    v = self.find_classic_connection_by_handle(command.connection_handle)
+    if not v:
+        self._send_hci_command_status(hci.HCI_ErrorCode.UNKNOWN_CONNECTION_IDENTIFIER_ERROR, command.op_code)
+        return
+    self._send_hci_command_status(hci.HCI_COMMAND_STATUS_PENDING, command.op_code)
+    v.ssp_state.is_initiator = True
+    self.send_hci_packet(hci.HCI_Link_Key_Request_Event(bd_addr=v.peer_address))
+
+
+DongleController.on_hci_authentication_requested_command = _auth
 
 
 class RealtekSim:
@@ -192,6 +226,12 @@ class Redir:
         self.bulk_pending = []      # (id, laenge)
         self.acl_queue = []
         self.ev_queue = []
+        self.alt = 0
+        self.iso_task = None
+        self.sco_handle = None
+        self.sco_rx = bytearray()
+        self.sco_datei = open(os.environ.get('SCOAUS', '/tmp/sco_hin.raw'), 'wb')
+        self.ton_n = 0
         controller.host = self
         self.intel = IntelSim(self) if INTEL else None
         self.rtl = RealtekSim(self) if REALTEK else None
@@ -200,10 +240,60 @@ class Redir:
     def on_packet(self, data: bytes):
         t, body = data[0], data[1:]
         if t == 4:
+            if body[0] == 0x2C and body[2] == 0:
+                self.sco_handle = body[3] | (body[4] << 8)
+                log.warning('SCO steht, Handle %d', self.sco_handle)
+            if body[0] == 0x05 and self.sco_handle is not None and (body[3] | (body[4] << 8)) == self.sco_handle:
+                log.warning('SCO getrennt')
+                self.sco_handle = None
             self.ev_queue.append(body)
         elif t == 2:
             self.acl_queue.append(body)
         self.pump()
+
+    # --- Sprachkanal ---
+    def endpunkte_melden(self):
+        types = bytearray([255] * 32); ivl = bytearray(32); ifs = bytearray(32); mps = [0] * 32
+        types[0] = 0; mps[0] = 64; types[16] = 0; mps[16] = 64
+        types[1 + 16] = 3; ivl[1 + 16] = 1; mps[1 + 16] = 16     # 0x81
+        types[2 + 16] = 2; mps[2 + 16] = 64                      # 0x82
+        types[2] = 2; mps[2] = 64                                # 0x02
+        if self.alt:
+            types[3 + 16] = 1; ivl[3 + 16] = 1; ifs[3 + 16] = 1; mps[3 + 16] = SCO_MPS[self.alt]
+            types[3] = 1; ivl[3] = 1; ifs[3] = 1; mps[3] = SCO_MPS[self.alt]
+        self.send(EP_INFO, 0, bytes(types) + bytes(ivl) + bytes(ifs) + struct.pack('<32H', *mps))
+
+    async def iso_lauf(self):
+        """Eingang: 1-kHz-Ton (Rechteck) als SCO-Pakete, ein isochrones Paket je Millisekunde."""
+        loop = asyncio.get_running_loop()
+        start = loop.time(); gesendet = 0; nr = 0; puf = bytearray()
+        while True:
+            await asyncio.sleep(0.008)
+            soll = int((loop.time() - start) * 1000)
+            while gesendet < soll:
+                m = SCO_MPS[self.alt] or 17
+                if self.sco_handle is not None:
+                    while len(puf) < m:
+                        daten = bytearray()
+                        for i in range(24):
+                            daten += struct.pack('<h', 6000 if ((self.ton_n // 4) & 1) else -6000)
+                            self.ton_n += 1
+                        puf += struct.pack('<HB', self.sco_handle, len(daten)) + daten
+                    d = bytes(puf[:m]); del puf[:m]
+                else:
+                    d = b''
+                self.send(ISO_PACKET, nr, struct.pack('<BBH', 0x83, 0, len(d)) + d)
+                gesendet += 1; nr += 1
+
+    def sco_heraus(self, d):
+        self.sco_rx += d
+        while len(self.sco_rx) >= 3:
+            h = self.sco_rx[0] | (self.sco_rx[1] << 8); n = self.sco_rx[2]
+            if h != self.sco_handle:
+                del self.sco_rx[0]; continue
+            if len(self.sco_rx) < 3 + n: break
+            self.sco_datei.write(bytes(self.sco_rx[3:3 + n])); self.sco_datei.flush()
+            del self.sco_rx[:3 + n]
 
     def send(self, typ, ident, payload=b''):
         self.w.write(struct.pack(HDR, typ, len(payload), ident) + payload)
@@ -227,14 +317,9 @@ class Redir:
         hello = await self.r.readexactly(ln)
         gcaps = struct.unpack_from('<I', hello, 64)[0] if ln >= 68 else 0
         log.warning('Gast-Hello: %r caps=%x', hello[:20], gcaps)
-        ifi = struct.pack('<I', 1) + bytes([0]) + bytes(31) + bytes([0xE0]) + bytes(31) + bytes([1]) + bytes(31) + bytes([1]) + bytes(31)
+        ifi = struct.pack('<I', 2) + bytes([0, 1]) + bytes(30) + bytes([0xE0, 0xE0]) + bytes(30) + bytes([1, 1]) + bytes(30) + bytes([1, 1]) + bytes(30)
         self.send(INTERFACE_INFO, 0, ifi)
-        types = bytearray([255] * 32); ivl = bytearray(32); ifs = bytearray(32); mps = [0] * 32
-        types[0] = 0; mps[0] = 64; types[16] = 0; mps[16] = 64
-        types[1 + 16] = 3; ivl[1 + 16] = 1; mps[1 + 16] = 16     # 0x81
-        types[2 + 16] = 2; mps[2 + 16] = 64                      # 0x82
-        types[2] = 2; mps[2] = 64                                # 0x02
-        self.send(EP_INFO, 0, bytes(types) + bytes(ivl) + bytes(ifs) + struct.pack('<32H', *mps))
+        self.endpunkte_melden()
         self.send(DEVICE_CONNECT, 0, struct.pack('<BBBBHHH', 2, 0xE0, 1, 1, 0x8087 if INTEL else (0x0BDA if REALTEK else 0x0A12), 0x0001, 0x8800))
         await self.w.drain()
         while True:
@@ -288,7 +373,20 @@ class Redir:
         elif t == GET_CONFIGURATION:
             self.send(CONFIGURATION_STATUS, ident, struct.pack('<BB', 0, 1))
         elif t == SET_ALT_SETTING:
+            if p[0] == 1:
+                self.alt = p[1]; self.endpunkte_melden()
+                log.warning('Schnittstelle 1, Alternative %d', self.alt)
             self.send(ALT_SETTING_STATUS, ident, struct.pack('<BBB', 0, p[0], p[1]))
+        elif t == START_ISO:
+            self.send(ISO_STATUS, ident, struct.pack('<BB', 0, p[0]))
+            if p[0] & 0x80 and not self.iso_task:
+                self.iso_task = asyncio.get_running_loop().create_task(self.iso_lauf())
+        elif t == STOP_ISO:
+            if p[0] & 0x80 and self.iso_task:
+                self.iso_task.cancel(); self.iso_task = None
+            self.send(ISO_STATUS, ident, struct.pack('<BB', 0, p[0]))
+        elif t == ISO_PACKET:
+            self.sco_heraus(p[4:])
         elif t == GET_ALT_SETTING:
             self.send(ALT_SETTING_STATUS, ident, struct.pack('<BBB', 0, p[0], 0))
         elif t in (RESET, 24):

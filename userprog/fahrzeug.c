@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -14,6 +15,7 @@
 #include "leiste.h"
 #include "fz3bild.h"
 #include "fz3mod.h"
+#include "spielton.h"
 
 #define VW 560
 #define VH 320
@@ -146,6 +148,7 @@ static void ende_setzen(int grund) {
     if (zl_an && zeitlimit > 0 && ende_punkte > best[str_lauf]) {
         best[str_lauf] = ende_punkte; sp_hi_speichern(F3_STRECKE_HI[str_lauf], ende_punkte); ende_rekord = 1;
     }
+    st_spielen(grund == 1 ? ST_VERLOREN : ende_rekord ? ST_GEWONNEN : ST_REIHE);
     dirty = 1;
 }
 
@@ -156,6 +159,7 @@ static void reparatur(void) {
     W.zeit = zeit; W.weite = weite; W.vmax_ist = vm; W.startx = sx; W.aufprall_max = am;
     cam_init = 0; lenk_ziel = 0; hbr_an = 0;
     meld("Fahrzeug repariert (an dieser Stelle, Blick nach vorn).");
+    st_spielen(ST_KLICK);
 }
 
 /* ───────── Eingabe ───────── */
@@ -177,6 +181,7 @@ static void menue_wahl(int c) {
 
 static void taste(int c, int m) {
     (void)m;
+    if (st_taste(c)) { dirty = 1; return; }
     if (c >= 'A' && c <= 'Z') c += 32;
     if (modus == M_MENU) {
         if (c == KEY_LINKS || c == KEY_RECHTS || c == KEY_HOCH || c == KEY_RUNTER) { menue_wahl(c); return; }
@@ -242,12 +247,12 @@ static const lk_t KP[] = {
     {"Leerlauf", 'x', 0, 0, spielt}, LK_TRENNER,
     {"Bremse", ' ', 0, 0, spielt}, {"Handbremse", 'b', 0, an_hbr, spielt}, LK_TRENNER,
     {"Kamera", 'c', 0, 0, im_spiel}, {"Dreh <", 'q', 0, 0, im_spiel}, {"Dreh >", 'e', 0, 0, im_spiel}, {"Balken", 'g', 0, an_gitter, im_spiel}, LK_TRENNER,
-    {"Reparatur", 'r', 0, 0, spielt}, {"Maus lenken", 'o', 0, an_maus, 0}, {"Weiterfahren", 'f', 0, 0, im_ende},
+    {"Reparatur", 'r', 0, 0, spielt}, {"Maus lenken", 'o', 0, an_maus, 0}, {"Weiterfahren", 'f', 0, 0, im_ende}, LK_TRENNER, ST_LEISTE,
 };
 static const lk_t KM[] = {
     {"< Auto", KEY_LINKS, 0, 0, 0}, {"Auto >", KEY_RECHTS, 0, 0, 0}, {"^ Strecke", KEY_HOCH, 0, 0, 0}, {"Strecke v", KEY_RUNTER, 0, 0, 0}, LK_TRENNER,
     {"Zeitlimit", 'z', 0, an_zl, 0}, {"Maus lenken", 'o', 0, an_maus, 0}, {"Hilfe", 'i', 0, 0, 0}, LK_TRENNER,
-    {"Start", 13, 0, 0, 0},
+    {"Start", 13, 0, 0, 0}, LK_TRENNER, ST_LEISTE,
 };
 static const lk_t* leiste_aktuell(int* n) {
     if (modus == M_MENU) { *n = LK_N(KM); return KM; }
@@ -597,7 +602,10 @@ void _start(void) {
                     b3_teilchen_erzeugen(&W);
                     b3_teilchen_schritt(h);
                     sim_acc -= h; n++;
-                    if (W.aufprall > 6.0f && W.aufprall > aufprall_anzeige * 0.5f) { aufprall_anzeige = W.aufprall; aufprall_halten = 2.5f; }
+                    if (W.aufprall > 6.0f && W.aufprall > aufprall_anzeige * 0.5f) {
+                        if (aufprall_halten < 2.0f) st_spielen(W.aufprall > 15.0f ? ST_EXPLOSION : ST_ABLEGEN);   /* hoechstens alle 0,5 s */
+                        aufprall_anzeige = W.aufprall; aufprall_halten = 2.5f;
+                    }
                     if (W.nan_reset) { reparatur(); W.nan_reset = 0; meld("Berechnung entgleist - Fahrzeug neu aufgebaut."); break; }
                 }
                 if (sim_acc > 0.2f) sim_acc = 0;

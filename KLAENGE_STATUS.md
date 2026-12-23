@@ -57,3 +57,32 @@ Statt "ein Stream, Treiber rechnet um" gibt es jetzt eine Mischerschicht in `aud
 - Getestet: Rechnertest des Kerns (`tools/audio_mix_test.c`): 44,1->48 kHz 1 kHz: Stoerprodukte -91 dB, 15 kHz -96 dB, 8->48 kHz -87 dB, 22,05->48 kHz -98 dB, 96->48 kHz -95 dB, gleiche Rate -95 dB (16-Bit-Quantisierungsgrenze); bei 40 %/10 % Lautstaerke keine Verzerrungsprodukte, nur gleichmaessiges Dither-Rauschen. QEMU intel-hda: Startklang richtig (Frequenzen 784/988 Hz), drei Klaenge gleichzeitig (Start+Fehler+Warnung) laufen alle durch, Spitze 5500, kein Uebersteuern. QEMU AC'97: Startklang kommt an.
 - NICHT getestet: echte Hardware (ALC897), USB-Audio und Bluetooth-A2DP, Video-Wiedergabe mit dem Mischer, Medienwiedergabe-Stop (wartet bis ~0,2 s auf den Ringrest). Falls es auf echter Hardware leiser/rauschiger als vorher ist: `AMX_HW_LAUT` auf 75 stellen (alter Zustand des Chip-Verstaerkers) und neu bauen.
 - 2026-10-30 Eilfix (Einfrieren beim Laden von Webseiten, auch Uhr): NICHT der Mischer und nicht der Rauschfix. Ursache waren veraltete Objektdateien in meinen inkrementellen Update-Builds (kein Header-Tracking im Makefile): Kernel aus sauberem Neubau (E) lief auf echter Hardware, die inkrementellen Staende (Mischer ein/aus) hingen. Regel: Update-Archive nur aus einem Build ohne alte .o (make clean / frischer Baum). Zusaetzlich beendet sich die Mischer-Aufgabe jetzt im Leerlauf (audio_open startet sie bei Bedarf neu).
+
+
+## Tonkanaele fuer Programme (Dez 2026)
+`kernel/tonkanal.c`: Jedes Programm (Adressraum, alle Threads zusammen) bekommt bis zu 4 eigene Kanaele, zusammen hoechstens 12;
+der Mischer hat dafuer jetzt 16 statt 8 Plaetze. Ein Kanal gehoert dem Programm: andere Programme koennen ihn weder beschreiben
+noch schliessen. Beim Programmende (normal, Absturz, Task-Manager) gibt `tonkanal_prozess_ende()` alles frei - aus task.c, sobald
+die letzte Task des Adressraums weg ist; blockiert nie (Stroeme werden sofort abgebrochen, Datei-/Klang-Kanaele bekommen ein
+Abbruch-Flag fuer ihre Aufgabe).
+- Strom (`ton_kanal_oeffnen/schreiben/frei`): wie bisher PCM vom Programm. `ton_kanal_frei` erlaubt Schreiben ohne Warten.
+- Datei (`ton_datei_abspielen`): Aufgabe "tonladen" liest und dekodiert (WAV 8/16/24 Bit eigener Leser, sonst audiodec: MP3, FLAC,
+  OGG/Opus, M4A/AAC), Aufgabe "tonspiel" fuettert den Mischer nur so weit, wie der Ring Platz hat. Bis 24 Mio. Werte (gut 4 min
+  Stereo 48 kHz), laengeres wird abgeschnitten. Installierte Programme ohne Recht "Dateien": nur eigene Ordner (`elf_pfad_erlaubt`).
+- Klang (`ton_puffer_abspielen`): fertiger PCM-Puffer, wird kopiert, im Hintergrund gespielt, bis 16 MB.
+- Je Kanal: Lautstaerke (`audio_stream_lautstaerke`, wirkt beim Schreiben in den Ring), Pause, Schleife, "laeuft?", Fehlertext.
+- Die alten `ton_aus_*`-Aufrufe benutzen einen Standardkanal des Programms (Verhalten gleich: zweites Oeffnen = -2, Latenzformel
+  unveraendert). Neu dabei: sie klingen jetzt gleichzeitig mit anderen Programmen statt "belegt".
+- Fix nebenbei: `task_create_kernel()` uebernimmt das cr3 des Aufrufers. Aus einem Syscall gestartet, liefen "audiomix" (und die neuen
+  Aufgaben) im Adressraum des Programms, das zufaellig den ersten Ton oeffnete - dessen Adressraum wurde nie freigegeben, und das
+  Programm galt nie als beendet. Neu: `task_create_kernel_systemraum()` (Kernel-cr3) fuer diese Dienst-Aufgaben.
+
+Getestet (QEMU, HDA, Mitschnitt per FFT): Klang 440 Hz, drei Klaenge gleichzeitig (262/330/392 Hz), WAV 8 Bit, MP3-Schleife, eigener
+Strom; Programmende ohne Aufraeumen (Endlosschleife + Strom enden mit dem Programm); Beenden ueber den Task-Manager; alte ton_aus-
+Aufrufe gleichzeitig mit dem Strom eines anderen Programms. Nicht getestet: echte Hardware, AC'97, USB-Audio, Bluetooth-Audio.
+
+## Spielklaenge (Dez 2026)
+`userlib/spielton.h`: zehn selbst erzeugte Klaenge (Klick, Ablegen, Punkt, Reihe, Fehler, Gewonnen, Verloren, Explosion, Prall, Mischen),
+22050 Hz Mono, beim ersten Gebrauch berechnet - keine fremden Dateien. Alle 14 Spiele (2048, Ameisen, Blockdash, Breakout, Fahrzeug,
+FreeCell, Herz, Kommandant, Minesweeper, Schach, Snake, Solitaire, Sudoku, Tetris) spielen sie bei ihren Ereignissen. Ein Schalter fuer
+alle Spiele: Knopf "Ton (F9)" in jedem Spiel (eingedrueckt = an) und Taste F9, gespeichert unter HKCU\Software\Win95OS\Spiele, Wert Ton.

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -162,7 +163,7 @@ static uint64_t modul_wert(struct w_proz* w, const char* n) {
     if (!n[0]) return w->basis;
     int mi = w_mod_nach_name(w, n);
     if (mi >= 0) return w->mod[mi].basis;
-    if (w_sysdll(n) || laufzeit_dll(n)) return pseudo_handle(n);
+    if (w_sysdll_w(w, n) || laufzeit_dll(n)) return pseudo_handle(n);
     return 0;
 }
 static uint64_t f_GetModuleHandleA(struct w_proz* w, struct interrupt_frame* f) {
@@ -190,7 +191,7 @@ static uint64_t laden_name(struct w_proz* w, struct interrupt_frame* f, const ch
     int mi = w_mod_nach_name(w, n);
     if (mi > 0) { w->mod[mi].refs++; return w->mod[mi].basis; }
     if (mi == 0) return w->basis;
-    if (w_sysdll(n)) return pseudo_handle(n);
+    if (w_sysdll_w(w, n)) return pseudo_handle(n);
     uint64_t r = w_mod_laufzeit_laden(w, f, n);
     if (r) return r;
     if (laufzeit_dll(n)) { w_fehler(w, 0); return pseudo_handle(n); }
@@ -260,6 +261,23 @@ static uint64_t f_RaiseFailFastException(struct w_proz* w, struct interrupt_fram
     if (P1 && w_uok(w, P1, 16)) { serial_debug_put_hex(*(uint32_t*)P1, 8); serial_debug_print(" Adresse 0x"); serial_debug_put_hex(*(uint64_t*)(P1 + 16 < P1 ? 0 : P1 + 16), 16); }
     if (w_uok(w, f->rsp, 8)) { serial_debug_print(" Aufrufer 0x"); serial_debug_put_hex(*(uint64_t*)f->rsp, 16); }
     { int k = 0; serial_debug_print(" Stapel:"); for (uint64_t a = f->rsp; a < f->rsp + 0x1000 && k < 14 && w_uok(w, a, 8); a += 8) { uint64_t v = *(uint64_t*)a; if (v >= 0x00007FF600000000ULL && v < 0x00007FF610000000ULL) { serial_debug_print(" "); serial_debug_put_hex(v & 0xFFFFFFFFULL, 8); k++; } } }
+    if (P1 && w_uok(w, P1, 48)) { serial_debug_print("\n  Info0 0x"); serial_debug_put_hex(*(uint64_t*)(P1 + 32), 16); serial_debug_print(" Info1 0x"); serial_debug_put_hex(*(uint64_t*)(P1 + 40), 16); }
+    if (P2 && w_uok(w, P2, 0x100)) {
+        static const struct { int o; const char* n; } rg[] = { {0xF8,"rip"},{0x78,"rax"},{0x80,"rcx"},{0x88,"rdx"},{0x98,"rsp"},{0xA0,"rbp"},{0xB8,"r8"},{0xC0,"r9"},{0xB0,"rdi"},{0xA8,"rsi"} };
+        serial_debug_print("\n ");
+        for (int i = 0; i < 10; i++) { serial_debug_print(" "); serial_debug_print(rg[i].n); serial_debug_print("=0x"); serial_debug_put_hex(*(uint64_t*)(P2 + rg[i].o), 16); }
+    }
+    for (int sp = 0; sp < 2; sp++) {   /* Modul + Versatz fuer Adresse und Aufrufer (Fehlersuche) */
+        uint64_t ad = 0; if (sp == 0) { if (P1 && w_uok(w, P1, 24)) ad = *(uint64_t*)(P1 + 16); } else if (w_uok(w, f->rsp, 8)) ad = *(uint64_t*)f->rsp;
+        for (int m = 0; ad && m < w->nmod; m++) if (ad >= w->mod[m].basis && ad < w->mod[m].basis + w->mod[m].groesse) { serial_debug_print(sp ? "\n  Aufrufer in " : "\n  Adresse in "); serial_debug_print(w->mod[m].name); serial_debug_print("+0x"); serial_debug_put_hex(ad - w->mod[m].basis, 8); }
+    }
+    {   /* Fehlersuche: Rueckkehradressen auf dem Stapel (Modul+Versatz) */
+        int k = 0; serial_debug_print("\n  Stapel-Module:");
+        for (uint64_t a = f->rsp; a < f->rsp + 0x6000 && k < 60 && w_uok(w, a, 8); a += 8) {
+            uint64_t v = *(uint64_t*)a;
+            for (int m = 1; m < w->nmod; m++) if (v >= w->mod[m].basis && v < w->mod[m].basis + w->mod[m].groesse) { serial_debug_print(" "); serial_debug_print(w->mod[m].name); serial_debug_print("+"); serial_debug_put_hex(v - w->mod[m].basis, 8); k++; break; }
+        }
+    }
     serial_debug_print("\n"); w_api_spur_ausgeben();
     w_ende(w, (int)0xC0000602u); return 0;
 }   /* STATUS_FAIL_FAST_EXCEPTION */

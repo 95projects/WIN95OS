@@ -1,8 +1,11 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+#include "uhr_protokoll.h"
 #include "bt.h"
+#include "bt_sco.h"
 #include "usb.h"
 #include "serial.h"
 #include "string.h"
@@ -176,8 +179,7 @@ static void init_weiter(void) {
         return;
     }
     H.bereit = 1;
-    char a[18]; bt_adr_text(H.bdaddr, a);
-    serial_debug_print("[bt] Adapter bereit, Adresse "); serial_debug_print(a); serial_debug_print("\n");
+    serial_debug_print("[bt] Adapter bereit.\n");   /* keine Geraeteadresse im Protokoll (steht nur hinter Details >> in der Systemsteuerung) */
     treiber_eintragen("bluetooth", "1.0", bt_realtek_geladen() ? "Bluetooth-Adapter (USB, Realtek-Firmware geladen)" : "Bluetooth-Adapter (USB)", TR_LAEUFT, TK_ANSCHLUESSE);
 }
 
@@ -209,6 +211,10 @@ static void ad_auswerten(struct bt_fund* f, const uint8_t* d, int n) {
         int vl = l - 1;
         if (t == 0x09 || (t == 0x08 && !f->name[0])) name_setzen(f, v, vl);
         else if (t == 0x19 && vl >= 2) f->erscheinung = le16(v);
+        else if (t == 0x06 || t == 0x07) {                       /* 128-Bit-UUIDs */
+            static const uint8_t uhr_uuid[16] = UHR_UUID_DIENST;
+            for (int i = 0; i + 16 <= vl; i += 16) if (!memcmp(v + i, uhr_uuid, 16)) f->uhr_dienst = 1;
+        }
         else if (t == 0x02 || t == 0x03) {
             for (int i = 0; i + 1 < vl; i += 2) {
                 uint16_t u = le16(v + i);
@@ -712,7 +718,10 @@ static void hci_starten(struct usb_geraet* g, int mit_init) {
     if (mit_init) init_weiter();
 }
 
+struct usb_geraet* bt_hci_usb_geraet(void) { return H.aktiv ? H.g : 0; }
+
 void bt_hci_geraet_entfernt(struct usb_geraet* g) {
+    if (H.aktiv && g == H.g) bt_sco_adapter_weg();
     bt_mtk_entfernt(g);
     bt_intel_entfernt(g);
     bt_realtek_entfernt(g);

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -219,6 +220,15 @@ int vfs_selbsttest_schreiben(char buchstabe) {
 }
 
 /* Schreibschutz setzen (an=1) oder aufheben. FAT32: schaltet den gemeinsamen Schalter des Treibers. 0 = ok. */
+/* Zahl der offenen Dateien auf diesem Laufwerk (vor dem Formatieren geprueft) */
+int vfs_laufwerk_offene(char buchstabe) {
+    if (buchstabe >= 'a' && buchstabe <= 'z') buchstabe -= 32;
+    int idx = laufwerk_index_finden(buchstabe), n = 0;
+    if (idx < 0) return 0;
+    for (int i = 0; i < VFS_MAX_OPEN; i++) if (open_files[i].in_use && open_files[i].drive == idx) n++;
+    return n;
+}
+
 int vfs_laufwerk_schreibschutz(char buchstabe, int an) {
     if (buchstabe >= 'a' && buchstabe <= 'z') buchstabe -= 32;
     int idx = laufwerk_index_finden(buchstabe);
@@ -763,6 +773,7 @@ int vfs_open(const char* path) {
     return r;
 }
 
+volatile uint32_t vfs_aenderungen;   /* Explorer-Fenster lesen neu, wenn sich der Stand aendert */
 void vfs_close(int fd) {
     if (fd < 0 || fd >= VFS_MAX_OPEN || !open_files[fd].in_use) return;
     struct vfs_file* f = &open_files[fd];
@@ -771,6 +782,7 @@ void vfs_close(int fd) {
                       laufwerke[f->drive].netz_port, f->path);
     }
     open_files[fd].in_use = 0;
+    if (f->geschrieben) { f->geschrieben = 0; vfs_aenderungen++; }
 }
 
 static int vfs_read_impl(int fd, void* buf, size_t count) {
@@ -867,6 +879,7 @@ static int vfs_write_impl(int fd, const void* buf, size_t count) {
 }
 
 int vfs_write(int fd, const void* buf, size_t count) {
+    if (fd >= 0 && fd < VFS_MAX_OPEN) open_files[fd].geschrieben = 1;
     /* Nov 2026: Position hinter dem Dateiende (vfs_seek erlaubt das jetzt, wie Windows/Linux): die Luecke erst
      * auffuellen - FAT32 mit Nullen, exFAT ueber die gueltige Laenge (dort liest man Nullen). */
     if (fd >= 0 && fd < VFS_MAX_OPEN && open_files[fd].in_use && open_files[fd].position > open_files[fd].size &&
@@ -1292,6 +1305,7 @@ static int vfs_create_impl(const char* path) {
 }
 
 int vfs_create(const char* path) {
+    vfs_aenderungen++;
     char esp_p[VFS_MAX_PATH]; path = esp_pfad(path, esp_p);
     vfs_lock();
     int r = vfs_create_impl(path);
@@ -1326,6 +1340,7 @@ static int vfs_mkdir_impl(const char* path) {
 }
 
 int vfs_mkdir(const char* path) {
+    vfs_aenderungen++;
     char esp_p[VFS_MAX_PATH]; path = esp_pfad(path, esp_p);
     vfs_lock();
     int r = vfs_mkdir_impl(path);
@@ -1379,6 +1394,7 @@ static int vfs_delete_impl(const char* path) {
 }
 
 int vfs_delete(const char* path) {
+    vfs_aenderungen++;
     char esp_p[VFS_MAX_PATH]; path = esp_pfad(path, esp_p);
     vfs_lock();
     int r = vfs_delete_impl(path);
@@ -1425,6 +1441,7 @@ static int vfs_rename_impl(const char* alt_pfad, const char* neuer_name) {
 }
 
 int vfs_rename(const char* alt_pfad, const char* neuer_name) {
+    vfs_aenderungen++;
     char esp_p[VFS_MAX_PATH]; alt_pfad = esp_pfad(alt_pfad, esp_p);
     vfs_lock();
     int r = vfs_rename_impl(alt_pfad, neuer_name);

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -137,11 +138,21 @@ void profil_ordner_sicherstellen(const char* name) {
     }
 }
 
+static void kurz_schluessel(char art, int i, char* out) {
+    int p = 0; out[p++] = art;
+    if (i >= 10) out[p++] = (char)('0' + i / 10);
+    out[p++] = (char)('0' + i % 10); out[p] = 0;
+}
+
 void profil_laden(const char* name) {
     char ordner[260];
     profil_ordner_pfad(name, ordner, sizeof(ordner));
 
     char pfad[280];
+
+    /* Zuerst den Desktop auf die vier eingebauten Symbole zuruecksetzen: sonst blieben die Verknuepfungen des vorher
+     * angemeldeten Benutzers stehen und wuerden beim naechsten Speichern in dieses Profil geschrieben. */
+    desktop_init();
 
     /* DESKTOP.DAT — Icon-Positionen */
     datei_pfad(ordner, "DESKTOP.DAT", pfad, sizeof(pfad));
@@ -181,21 +192,34 @@ void profil_laden(const char* name) {
 
             int typ = (int)config_wert_zahl(&dcfg, k_typ, 0);
             const char* vname = config_wert(&dcfg, k_name);
+            const char* vpfad = config_wert(&dcfg, k_pfad);
+            int32_t vx = (int32_t)config_wert_zahl(&dcfg, k_x, 20);
+            int32_t vy = (int32_t)config_wert_zahl(&dcfg, k_y, 15);
+
+            char kv[12], kp[12];
+            kurz_schluessel('V', i, kv); kurz_schluessel('P', i, kp);
+            const char* z = config_wert(&dcfg, kv);
+            if (z) {                                   /* neues, kurzes Format: eine Zeile je Verknuepfung */
+                int32_t werte[3] = { 0, 20, 15 };
+                for (int f = 0; f < 3; f++) {
+                    int minus = (*z == '-'); if (minus) z++;
+                    int32_t n = 0; while (*z >= '0' && *z <= '9') n = n * 10 + (*z++ - '0');
+                    werte[f] = minus ? -n : n;
+                    if (*z == ',') z++;
+                }
+                typ = werte[0]; vx = werte[1]; vy = werte[2]; vname = z;
+                vpfad = config_wert(&dcfg, kp);
+            }
             if (!vname || !vname[0]) continue;
 
             int neuer_index = desktop_icon_anzahl();
             int ok;
             if (typ == 1) {
-                const char* vpfad = config_wert(&dcfg, k_pfad);
                 ok = vpfad && desktop_verknuepfung_hinzufuegen_elf(vpfad, vname);
             } else {
                 ok = desktop_verknuepfung_hinzufuegen(vname);
             }
-            if (ok) {
-                int32_t x = (int32_t)config_wert_zahl(&dcfg, k_x, 20);
-                int32_t y = (int32_t)config_wert_zahl(&dcfg, k_y, 15);
-                desktop_icon_position_setzen(desktop_icon_name(neuer_index), x, y);
-            }
+            if (ok) desktop_icon_position_nach_index(neuer_index, vx, vy);
         }
     } else {
         /* Datei fehlt komplett — allererstes Login fuer dieses
@@ -320,33 +344,34 @@ void profil_speichern(const char* name) {
         int32_t x, y;
         desktop_icon_position_lesen(i, &x, &y);
 
-        char sx[40], sy[40];
-        icon_schluessel(iname, 'X', sx, sizeof(sx));
-        icon_schluessel(iname, 'Y', sy, sizeof(sy));
-
-        config_setzen_zahl(&dcfg, sx, x);
-        config_setzen_zahl(&dcfg, sy, y);
-
-        /* Zusaetzliche Verknuepfungen (nicht die vier eingebauten
-         * Icons) muessen komplett neu erzeugbar sein — Typ, Name/Pfad
-         * und Position, siehe profil_laden(). */
-        if (!desktop_icon_ist_fest(i)) {
-            char k_typ[32], k_name[32], k_pfad[32], k_x[32], k_y[32];
-            verknuepfung_schluessel(v_index, "TYP", k_typ, sizeof(k_typ));
-            verknuepfung_schluessel(v_index, "NAME", k_name, sizeof(k_name));
-            verknuepfung_schluessel(v_index, "PFAD", k_pfad, sizeof(k_pfad));
-            verknuepfung_schluessel(v_index, "X", k_x, sizeof(k_x));
-            verknuepfung_schluessel(v_index, "Y", k_y, sizeof(k_y));
-
+        if (desktop_icon_ist_fest(i)) {
+            char sx[40], sy[40];
+            icon_schluessel(iname, 'X', sx, sizeof(sx));
+            icon_schluessel(iname, 'Y', sy, sizeof(sy));
+            config_setzen_zahl(&dcfg, sx, x);
+            config_setzen_zahl(&dcfg, sy, y);
+        } else {
+            /* Verknuepfungen muessen komplett neu erzeugbar sein. Kurz halten: eine Einstellungsdatei hat hoechstens
+             * CONFIG_MAX_ZEILEN Zeilen, mit sieben Zeilen je Symbol gingen ab etwa einem Dutzend Eintraege verloren. */
+            char kv[12], kp[12], wert[CONFIG_MAX_WERT];
+            kurz_schluessel('V', v_index, kv); kurz_schluessel('P', v_index, kp);
             int ist_elf = desktop_icon_ist_elf(i);
-            config_setzen_zahl(&dcfg, k_typ, ist_elf ? 1 : 0);
-            config_setzen(&dcfg, k_name, iname);
+            int32_t werte[3] = { ist_elf ? 1 : 0, x, y };
+            int p = 0;
+            for (int f = 0; f < 3; f++) {
+                int32_t n = werte[f]; char z[12]; int m = 0;
+                if (n < 0) { wert[p++] = '-'; n = -n; }
+                do { z[m++] = (char)('0' + n % 10); n /= 10; } while (n);
+                while (m) wert[p++] = z[--m];
+                wert[p++] = ',';
+            }
+            for (const char* q = iname; *q && p < CONFIG_MAX_WERT - 1; q++) wert[p++] = *q;
+            wert[p] = 0;
+            config_setzen(&dcfg, kv, wert);
             if (ist_elf) {
                 const char* vpfad = desktop_icon_programm_pfad(i);
-                config_setzen(&dcfg, k_pfad, vpfad ? vpfad : "");
+                config_setzen(&dcfg, kp, vpfad ? vpfad : "");
             }
-            config_setzen_zahl(&dcfg, k_x, x);
-            config_setzen_zahl(&dcfg, k_y, y);
             v_index++;
         }
     }

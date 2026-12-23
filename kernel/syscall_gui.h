@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -59,6 +60,18 @@
 #define SYS_OAUTH_ERGEBNIS 196 /* oauth_ergebnis(buf, max) -> -1 wartet, -2 nichts aktiv, sonst Laenge der abgefangenen Adresse */
 #define SYS_KONTEN 211 /* konto_name(index, buf, max) -> Kontoart (0 Administrator, 1 Benutzer, 2 Gast) und Name in buf; -1 = kein Konto mit diesem Index. Nur Namen, keine Kennwoerter */
 #define SYS_DESKTOP_VERKN 226 /* desktop_verknuepfung(pfad, name) -> 0 ok, -1 Fehler: legt eine Desktop-Verknuepfung auf ein Programm unter \\PROGRAMME(Ix64) an (nur dort) */
+/* Tonkanaele je Programm (kernel/tonkanal.c, Dez 2026). Handles > 0; Fehler < 0 (siehe tonkanal.h). Ein Kanal gehoert dem
+ * Programm, das ihn geoeffnet hat, und wird beim Programmende (auch Absturz) freigegeben. Hoechstens 4 je Programm. */
+#define SYS_TON_KANAL_OEFFNEN    227 /* ton_kanal_oeffnen(rate, kanaele) -> Handle: eigener PCM-Strom, 16 Bit */
+#define SYS_TON_KANAL_SCHREIBEN  228 /* ton_kanal_schreiben(h, buf, bytes) -> 0: wartet, bis alles uebernommen ist */
+#define SYS_TON_KANAL_FREI       229 /* ton_kanal_frei(h) -> Bytes, die ohne Warten passen */
+#define SYS_TON_KANAL_LAUT       230 /* ton_kanal_lautstaerke(h, 0..100) -> 0 */
+#define SYS_TON_KANAL_SCHLIESSEN 231 /* ton_kanal_schliessen(h, sofort) -> 0: sofort=0 laesst den Rest ausklingen */
+#define SYS_TON_KANAL_LAEUFT     232 /* ton_kanal_laeuft(h) -> 1 laeuft/laedt, 0 fertig, <0 Fehler */
+#define SYS_TON_DATEI            233 /* ton_datei_abspielen(pfad, lautstaerke, flags) -> Handle: WAV/MP3/FLAC/OGG/M4A im Hintergrund */
+#define SYS_TON_PUFFER           234 /* ton_puffer_abspielen(pcm, bytes, rate|kanaele<<24, lautstaerke, flags) -> Handle */
+#define SYS_TON_KANAL_PAUSE      235 /* ton_kanal_pause(h, an) -> 0 (Datei/Puffer) */
+#define SYS_TON_FEHLERTEXT       236 /* ton_fehlertext(buf, max) -> Laenge: letzter Ton-Fehler dieses Programms */
 #define SYS_REG 210 /* reg(op, struct reg_aufruf*) -> REG_OK oder REG_E_*, siehe registry.h */
 #define SYS_HV 200 /* hv(befehl, arg2, arg3): Hardware-Virtualisierung Stufe 2, siehe hv.h */
 #define SYS_VIRT_TEST 199 /* virt_test(struct svm_bericht* out) -> 0: kurzer Gast-Test mit AMD-V (Stufe 1), Bericht in out */
@@ -154,5 +167,22 @@ void gui_sekundentakt(void);   /* Hauptschleife, 1x pro Sekunde: REDRAW an Progr
 #define SYS_DRUCK_SEITE    223 /* druck_seite(px, zeilen) -> 0: eine Seite (w Pixel breit) an den Druckauftrag haengen */
 #define SYS_DRUCK_ORIGINAL 225 /* druck_original(daten, n) -> 0: PDF-Datei als Original zum laufenden Druckauftrag */
 #define SYS_DRUCK_OEFFNEN  224 /* druck_oeffnen() -> 0: Druckdialog mit den abgegebenen Seiten */
+
+#define SYS_MOBIL_STATUS   237 /* mobil_status(struct mobil_status*, groesse) -> 0 (Struktur: kernel/mobilfunk.h, userlib/w95lib.h) */
+#define SYS_MOBIL_PIN      238 /* mobil_pin(pin, speichern) -> 0 abgeschickt, -1 ungueltig */
+#define SYS_MOBIL_SMS_SEND 239 /* mobil_sms_senden(pdu_hex, tpdu_laenge) -> Kennung > 0, -1 Fehler (nur auf Knopfdruck des Benutzers aufrufen) */
+#define SYS_MOBIL_SMS_ERG  240 /* mobil_sms_ergebnis(kennung, int* code) -> 0 laeuft, 1 gesendet, 2 Fehler */
+#define SYS_MOBIL_SMS_HOL  241 /* mobil_sms_holen(buf, max, int* index) -> Laenge des Hex-Textes, 0 = keine */
+#define SYS_MOBIL_SMS_LOE  242 /* mobil_sms_loeschen(index) -> 0 abgeschickt (erst nach sicherem Speichern aufrufen) */
+#define SYS_MOBIL_ANRUF    243 /* mobil_anruf(aktion 0 waehlen / 1 annehmen / 2 auflegen, nummer) -> 0 abgeschickt, -1 Fehler */
+#define SYS_MOBIL_PROFIL   245 /* mobil_profil(buf, max) -> 0: Profilordner des Benutzers "C:\BENUTZER\<Name>\" (mit Backslash am Ende) */
+#define SYS_MOBIL_EINST    244 /* mobil_einstellen(art 1 APN / 2 Daten ein-aus, text, zahl) -> 0 ok */
+
+/* Retro Watch (Dez 2026, kernel/uhr.c). Nur fuer nicht eingeschraenkte Programme. */
+#define SYS_UHR_STATUS     246 /* uhr_status(struct uhr_status*, groesse) -> 0 */
+#define SYS_UHR_AKTION     247 /* uhr_aktion(art 1 Zeit stellen / 2 Zeit lesen / 3 Wecker lesen / 4 Stoppuhr lesen / 5 verbinden / 6 trennen) -> 0 */
+#define SYS_UHR_SENDEN     248 /* uhr_senden(art 1 Meldung (daten = Text, zahl = wichtig) / 2 Wecker (daten = Liste, zahl = Anzahl)) -> 0 */
+#define SYS_UHR_DETAILS    249 /* uhr_details(zeile, buf, max) -> 1 Zeile da, 0 Ende */
+#define SYS_ANRUFTON       250 /* anrufton_status(struct anrufton_status*, groesse) */
 
 #endif /* SYSCALL_GUI_H */

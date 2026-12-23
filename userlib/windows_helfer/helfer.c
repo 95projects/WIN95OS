@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -477,3 +478,23 @@ __asm__(".globl frexp\n.set frexp, w95_frexp\n"
 wint_t w95_fputwc(wchar_t c, FILE* fp) { char u[4]; wchar_t t[2] = { c, 0 }; size_t n = w95_wcstombs(u, t, 4); return fwrite(u, 1, n, fp) == n ? (wint_t)c : (wint_t)-1; }
 wint_t w95_fgetwc(FILE* fp) { int c = fgetc(fp); if (c < 0) return (wint_t)-1; if (c < 0x80) return (wint_t)c; int n = (c >> 5) == 6 ? 1 : (c >> 4) == 14 ? 2 : 0; unsigned v = n == 1 ? (unsigned)(c & 31) : (unsigned)(c & 15); while (n-- > 0) { int d = fgetc(fp); if (d < 0) break; v = (v << 6) | (unsigned)(d & 63); } return (wint_t)v; }
 wint_t w95_ungetwc(wint_t c, FILE* fp) { return ungetc((int)(c & 0xFF), fp) < 0 ? (wint_t)-1 : c; }
+
+/* ════════ fuer Mesa (opengl32): _vscprintf, _aligned_realloc, _set_error_mode, wcsftime ════════ */
+int w95__vscprintf(const char* f, va_list a) { return vsnprintf(0, 0, f, a); }
+void* w95__aligned_realloc(void* p, size_t n, size_t al) {
+    if (!p) return _aligned_malloc(n, al);
+    if (!n) { _aligned_free(p); return 0; }
+    void* raw = ((void**)p)[-1]; size_t alt = _msize(raw) - (size_t)((char*)p - (char*)raw);
+    void* q = _aligned_malloc(n, al); if (!q) return 0;
+    memcpy(q, p, alt < n ? alt : n); _aligned_free(p); return q;
+}
+int w95__set_error_mode(int m) { (void)m; return 0; }
+size_t w95_wcsftime(wchar_t* d, size_t n, const wchar_t* f, const struct tm* t) {
+    char fn[128], out[256]; size_t i = 0;
+    for (; f[i] && i < sizeof fn - 1; i++) fn[i] = (char)f[i];
+    fn[i] = 0;
+    size_t r = w95_strftime(out, sizeof out, fn, t);
+    if (r + 1 > n) return 0;
+    for (size_t k = 0; k <= r; k++) d[k] = (wchar_t)(unsigned char)out[k];
+    return r;
+}

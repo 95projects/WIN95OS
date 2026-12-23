@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -2917,6 +2918,16 @@ static void execute_command(void) {
 
     if (*cmd == 0) return;
 
+    /* Programm in Anfuehrungszeichen ("C:\Program Files\dotnet\dotnet.exe" Datei.dll): wie unter Windows; gleicher Weg wie "run" */
+    if (*cmd == '"') {
+        char zeile[CMD_MAX_LEN]; int k = 0;
+        const char* r = "run "; while (*r && k < CMD_MAX_LEN - 1) zeile[k++] = *r++;
+        for (int i = 0; cmd[i] && k < CMD_MAX_LEN - 1; i++) zeile[k++] = cmd[i];
+        zeile[k] = 0;
+        shell_zeile_ausfuehren(zeile);
+        return;
+    }
+
     /* Kommando und Argument trennen */
     char* arg = cmd;
     while (*arg && *arg != ' ') arg++;
@@ -3109,6 +3120,7 @@ static void execute_command(void) {
                     case ELF_ERR_PE32:
                     case ELF_ERR_PE_ANDERS:
                     case ELF_ERR_WINDOWS:
+                    case ELF_ERR_DOTNET:
                         shell_print_line(elf_fehlertext(ergebnis));
                         break;
                     case ELF_ERR_NO_MEMORY:

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -69,6 +70,7 @@ struct vfs_file {
     char     path[VFS_MAX_PATH];
     struct exfat_obj ex;     /* nur auf exFAT-Laufwerken */
     struct rofs_obj ro;      /* nur auf NTFS/ext-Laufwerken (nur lesend) */
+    uint8_t  geschrieben;    /* beim Schliessen: Explorer-Fenster neu lesen */
 };
 
 /* Verzeichnis-Handle */
@@ -164,6 +166,7 @@ int     vfs_laufwerk_mounten(char buchstabe, int ata_drive, uint64_t partition_l
 int     vfs_laufwerk_fat32_aktivieren(char buchstabe);
 /* Schreiben erlaubt (exFAT je Datentraeger, FAT32 gemeinsamer Treiberschalter, Netz 1) / Schreibschutz setzen */
 int     vfs_laufwerk_beschreibbar(char buchstabe);
+int     vfs_laufwerk_offene(char buchstabe);      /* offene Dateien auf dem Laufwerk */
 int     vfs_trim(char buchstabe, uint64_t* sektoren);   /* SSD-TRIM auf Befehl: 0 ok, -1 Fehler, -2 kein TRIM, -3 verschluesselt, -4 Schreiben gesperrt */
 int     vfs_laufwerk_schreibschutz(char buchstabe, int an);
 int     vfs_selbsttest_schreiben(char buchstabe);

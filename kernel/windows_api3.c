@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -145,7 +146,7 @@ static void dd_win_pfad(struct w_proz* w, const char* host, char* out, int max) 
     int o = 0;
     int priv = wl_ > 0; for (int i = 0; i < wl_ && priv; i++) { char a = host[i], b = w->wurzel[i]; if (a >= 'a' && a <= 'z') a -= 32; if (b >= 'a' && b <= 'z') b -= 32; if (a != b) priv = 0; }
     if (priv && (host[wl_] == '\\' || host[wl_] == 0)) { out[o++] = 'C'; out[o++] = ':'; host += wl_; if (!*host) out[o++] = '\\'; }
-    else if ((host[0] == 'C' || host[0] == 'c') && host[1] == ':') { out[o++] = 'Z'; out[o++] = ':'; host += 2; }
+    else if ((host[0] == 'C' || host[0] == 'c') && host[1] == ':') { out[o++] = w_dotnet_gemeinsam(host + 2) ? 'C' : 'Z'; out[o++] = ':'; host += 2; }
     for (; *host && o < max - 1; host++) out[o++] = *host;
     out[o] = 0;
 }
@@ -362,7 +363,7 @@ const struct w_api w_api_k3[] = {
     AL(GetProcessHeaps, f_ret0), AL(GetDiskFreeSpaceA, f_err_nosupp),
     AL(HeapWalk, f_err_nosupp),
     AL(AddFontMemResourceEx, f_ret0), AL(RemoveFontMemResourceEx, f_ret0),
-    AL(RegisterEventSourceW, f_ret0), AL(DeregisterEventSource, f_ret1), AL(ReportEventW, f_ret1), AL(RegOpenKeyA, f_status2), AL(ChoosePixelFormat, f_ret0), AL(SetPixelFormat, f_err_nosupp), AL(DescribePixelFormat, f_ret0), AL(GetPixelFormat, f_ret0), AL(SwapBuffers, f_err_nosupp), AL(GetAcceptExSockaddrs, f_ret0), AL(AcceptEx, f_acceptex),
+    AL(RegisterEventSourceW, f_ret0), AL(DeregisterEventSource, f_ret1), AL(ReportEventW, f_ret1), AL(RegOpenKeyA, f_status2), AL(GetAcceptExSockaddrs, f_ret0), AL(AcceptEx, f_acceptex),
     /* VS Code/Electron (userenv, ntdll): Gruppenrichtlinien-Benachrichtigung gibt es nicht, aber der Aufruf gelingt; Loader-Sperre ohne Wirkung */
     AL(CoGetMalloc, f_efail), AL(ActivateKeyboardLayout, f_ret1), AL(RegisterGPNotification, f_ret1), AL(UnregisterGPNotification, f_ret1), AL(LdrLockLoaderLock, f_ret0), AL(LdrUnlockLoaderLock, f_ret0),
     A(IsUserAnAdmin), A(EnumWindows), AL(OleInitialize, f_ret0), AL(OleUninitialize, f_ret0), /* CoCreateInstance: Hilfs-DLL (extra.c, winrt.c) */

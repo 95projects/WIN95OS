@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -171,7 +172,7 @@ static void hid_eintrag_schluessel(const struct usb_geraet* g, char art, char na
 
 static void hid_geraet_eintragen(int i, const struct usb_geraet* g, const struct hid_touch_felder* bm, int rad_gesehen) {
     const char* art; enum treiber_kategorie kat = TK_MAEUSE;
-    if (usb_hid_touchpad_erkannt(i)) art = "USB-Touchpad";
+    if (usb_hid_touchpad_erkannt(i)) art = usb_hid_touchscreen_erkannt(i) ? "USB-Touchscreen" : "USB-Touchpad";
     else if (g->interface_protokoll == 0x01 || (bm && hid_hat_tastatur(bm))) { art = "USB-Tastatur"; kat = TK_TASTATUREN; }
     else if (g->interface_protokoll == 0x02 || (bm && hid_hat_maus(bm)))
         art = (rad_gesehen || (bm && bm->maus_rad.gefunden)) ? "USB-Maus mit Rad" : "USB-Maus";

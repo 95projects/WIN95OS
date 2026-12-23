@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -280,7 +281,8 @@ void wg_textfeld_markieren(struct wg_textfeld* f, uint32_t anker, uint32_t curso
 int wg_textfeld_markierung(const struct wg_textfeld* f, uint32_t* von, uint32_t* bis) {
     if (!f || f->anker == f->cursor || f->sel_cursor != f->cursor || f->sel_laenge != f->laenge || f->anker > f->laenge || f->cursor > f->laenge) return 0;
     uint32_t a = f->anker < f->cursor ? f->anker : f->cursor, e = f->anker < f->cursor ? f->cursor : f->anker;
-    if (von) *von = a; if (bis) *bis = e;
+    if (von) *von = a;
+    if (bis) *bis = e;
     return 1;
 }
 void wg_textfeld_alles(struct wg_textfeld* f) { if (f) wg_textfeld_markieren(f, 0, f->laenge); }

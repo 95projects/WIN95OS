@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -26,12 +27,11 @@
  * nie beides), gewinnt HDA — das ist der Pfad fuers echte Board, siehe
  * audio_backend_registrieren() in audio.c fuer die Prioritaetsregel.
  *
- * Bewusste Vereinfachung (Plan Abschnitt 3: "Mischen mehrerer Quellen
- * fuer den Anfang nicht noetig"): es gibt GENAU EINEN aktiven Stream
- * gleichzeitig. audio_open() waehrend ein anderer Stream noch offen
- * ist, schlaegt klar fehl (Design-Regel 5: kein stilles Nichtstun),
- * statt Toene zu vermischen oder den alten Stream ungefragt zu
- * unterbrechen.
+ * Mischen: urspruenglich gab es genau einen Stream. Heute mischt audio.c
+ * bis zu 16 Stroeme (eigene Rate je Strom, siehe KLAENGE_STATUS.md);
+ * audio_open() scheitert mit -2 erst, wenn alle Plaetze belegt sind.
+ * Programme bekommen ihre Stroeme ueber tonkanal.c (je Programm eigene
+ * Kanaele, Freigabe beim Programmende).
  */
 
 struct audio_stream {
@@ -89,6 +89,18 @@ int  audio_open(struct audio_stream* s, uint32_t sample_rate, uint8_t channels, 
 /* 0 bei Erfolg, -1 bei ungueltigem/nicht offenem Stream. */
 int  audio_write(struct audio_stream* s, const void* data, uint32_t laenge);
 void audio_close(struct audio_stream* s);
+
+/* Fuer Tonkanaele der Programme (tonkanal.c):
+ *  audio_frei_frames      - so viele Frames passen ohne Warten in den Ring (-1 = Strom nicht offen)
+ *  audio_aktiv            - 1 = Strom spielt noch (auch nach audio_schliessen_ohne_warten, bis der Rest gespielt ist)
+ *  audio_stream_lautstaerke - Lautstaerke nur dieses Stroms (0-100), wirkt auf alles danach Geschriebene
+ *  audio_schliessen_ohne_warten - wie audio_close, aber ohne auf das Ausklingen zu warten
+ *  audio_abbrechen        - sofort still, ohne Rest; darf nicht blockieren (Aufraeumen beim Programmende) */
+int  audio_frei_frames(const struct audio_stream* s);
+int  audio_aktiv(const struct audio_stream* s);
+void audio_stream_lautstaerke(struct audio_stream* s, uint8_t prozent);
+void audio_schliessen_ohne_warten(struct audio_stream* s);
+void audio_abbrechen(struct audio_stream* s);
 
 /* Systemweite Lautstaerke (0-100), unabhaengig von einem offenen
  * Stream — wirkt auch auf noch kommende Streams. Keine Wirkung ohne

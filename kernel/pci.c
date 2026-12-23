@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -822,4 +823,28 @@ int pci_s3_wiederherstellen(void) {
         }
     }
     return geaendert;
+}
+
+/* PME (Power Management Event) eines PCI-Geraets freigeben/sperren (PCI-PM-Capability, Konfigurationsregister PMCSR).
+ * an=1: PME_En setzen, altes PME_Status loeschen. an=0: PME_En loeschen; *status_war = PME_Status vor dem Loeschen.
+ * Rueckgabe: 0 = ok, -1 = keine PM-Capability, -2 = das Geraet meldet PME aus D0 nicht (PMC Bit 11). Das Geraet bleibt in D0. */
+int pci_pme_setzen(uint8_t bus, uint8_t dev, uint8_t func, int an, int* status_war) {
+    if (status_war) *status_war = 0;
+    struct pci_device* d = 0;
+    for (int i = 0; i < pci_geraete_anzahl(); i++) {
+        struct pci_device* k = pci_geraet_get(i);
+        if (k && k->bus == bus && k->device == dev && k->function == func) { d = k; break; }
+    }
+    if (!d) return -1;
+    int pm = pci_find_capability(d, 0x01);
+    if (pm <= 0) return -1;
+    uint16_t pmc = pci_read16(bus, dev, func, (uint8_t)(pm + 2));
+    if (an && !(pmc & (1u << 11))) return -2;
+    uint16_t cs = pci_read16(bus, dev, func, (uint8_t)(pm + 4));
+    if (status_war) *status_war = (cs & (1u << 15)) != 0;
+    uint16_t neu = (uint16_t)(cs & ~(1u << 8));       /* PME_En aus; Bit 15 (RW1C) unten gezielt */
+    if (an) neu |= (1u << 8);
+    neu |= (1u << 15);                                 /* Status loeschen */
+    pci_write16(bus, dev, func, (uint8_t)(pm + 4), neu);
+    return 0;
 }

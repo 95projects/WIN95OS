@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -34,5 +35,8 @@ void programm_medienwiedergabe_open_pfad(const char* pfad);
  * Wiedergabe zeitnah aktualisiert werden, nicht erst beim naechsten
  * ohnehin faelligen Redraw. */
 void programm_medienwiedergabe_tick(void);
+
+/* 1 = Endung einer Audiodatei, die die Medienwiedergabe spielt (WAV, MP3, FLAC, OGG, OPUS, M4A, AAC, WEBA) */
+int medienwiedergabe_ist_audio(const char* name);
 
 #endif /* MEDIENWIEDERGABE_H */

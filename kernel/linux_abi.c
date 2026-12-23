@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -29,6 +30,7 @@
 #include "tcp.h"
 #include "udp.h"
 #include "dns.h"
+#include "linux_snd.h"
 
 int linux_seriell_spiegeln = 1;   /* 2 = zusaetzlich jeden Systemaufruf auf die serielle Schnittstelle (Fehlersuche) */
 extern int elf_pfad_erlaubt(int task_id, const char* pfad);
@@ -59,7 +61,7 @@ extern int elf_pfad_erlaubt(int task_id, const char* pfad);
 #define L_EPROTONOSUPPORT 93
 
 #define LA_FDS 2048
-enum { FD_FREI = 0, FD_TTY, FD_DATEI, FD_VERZ, FD_NULL, FD_ZERO, FD_ZUFALL, FD_PIPE, FD_SOCK, FD_EVENT, FD_EPOLL, FD_VIRT, FD_EXT, FD_SHM, FD_INPUT, FD_SIGNAL };   /* FD_SIGNAL: signalfd, Maske in zaehler */
+enum { FD_FREI = 0, FD_TTY, FD_DATEI, FD_VERZ, FD_NULL, FD_ZERO, FD_ZUFALL, FD_PIPE, FD_SOCK, FD_EVENT, FD_EPOLL, FD_VIRT, FD_EXT, FD_SHM, FD_INPUT, FD_SIGNAL, FD_SND };   /* FD_SND: ALSA-Geraet (linux_snd.c) */   /* FD_SIGNAL: signalfd, Maske in zaehler */
 
 #define PIPE_GROESSE 16384
 struct la_fd;
@@ -94,6 +96,7 @@ struct la_fd {
     uint8_t* rx;                /* TCP: vorgelesene Bytes */
     struct lx* lx; uint32_t ino; uint64_t xpos; uint8_t xdir, xapp, xrd, xwr; char gp[160];   /* FD_EXT: Mount, Inode, Position, Ordner?, O_APPEND, Gastpfad (fuer dirfd) */
     char* vbuf; int vlen, vpos, vdir;   /* /proc, /sys, /etc: erzeugter Inhalt (vdir: Verzeichnisliste 'd|f|l' + Name + '\n') */
+    struct lsnd* snd;           /* FD_SND */
 };
 /* Mount-Namensraum (Stand Nov 2026, fuer bubblewrap/pressure-vessel): Tabelle Ansichtspfad -> globaler Gastpfad.
    Laengstes passendes Praefix gewinnt, bei gleicher Laenge der spaetere Eintrag. Eintrag 0 ist immer "/". */
@@ -450,6 +453,7 @@ static int host_pfad(struct la_proz* g, const char* gast, char* out, int max) {
     if (!strcmp(n, "/dev/tty") || !strcmp(n, "/dev/console")) return 4;
     if (!strcmp(n, "/dev/fb0")) return 5;
     if (!strcmp(n, "/dev/input/event0")) return 6;
+    { int a = lsnd_pfad(n); if (a) return 6 + a; }   /* 7 /dev/snd/controlC0, 8 /dev/snd/pcmC0D0p */
     const char* wurzel = g->wurzel; const char* rest = n;
     if (n[0] == '/' && n[1] == 'a' && n[2] == 'p' && n[3] == 'p' && (n[4] == '/' || n[4] == 0)) { wurzel = g->app; rest = n + 4; }
     int o = 0;
@@ -587,6 +591,7 @@ static void fd_los(struct la_fd* f) {
     if (f->pin) { f->pin->rdrs--; task_wecken(f->pin); task_wecken(f->pout ? f->pout : f->pin); pipe_los(f->pin); }
     if (f->pout) { f->pout->wrs--; task_wecken(f->pout); pipe_los(f->pout); }
     if (f->art == FD_SOCK) sock_los(f);
+    if (f->art == FD_SND) lsnd_schliessen(f->snd);
     if (f->vbuf) kfree(f->vbuf);
     kfree(f);
 }
@@ -594,6 +599,11 @@ static void la_schlafen(const void* kanal, uint64_t ticks) {
     task_warten_anmelden(kanal, ticks);
     task_warten_schlafen();
 }
+/* Rueckrufe fuer linux_snd.c */
+static int ok_ptr(struct la_proz* g, uint64_t p, uint64_t n);
+static int sig_unterbr(void);
+static int lsnd_ok(void* g, uint64_t p, uint64_t n) { return ok_ptr((struct la_proz*)g, p, n); }
+static int lsnd_warten(void* g) { (void)g; la_schlafen(&lsnd_warten, 1); return sig_unterbr(); }
 
 
 /* ───── Virtuelles /proc, /sys und /etc-Ersatzdateien ───── */
@@ -965,6 +975,11 @@ static int64_t l_open_in(struct la_proz* g, const char* gast, int flags, struct 
     int sp = host_pfad(g, gast, hp, sizeof hp);
     if (sp == 5) { int r = anzeige_oeffnen(); if (r < 0) return r; f->art = FD_SHM; f->dev = 1; f->shm = &g_fb_shm; return 0; }
     if (sp == 6) { int r = anzeige_oeffnen(); if (r < 0) return r; f->art = FD_INPUT; return 0; }
+    if (sp == 7 || sp == 8) {   /* ALSA: nur fuer 64-Bit-Programme (32 Bit hat andere Strukturen) */
+        if (g->ist32) return -L_ENOENT;
+        int fe = 0; f->snd = lsnd_oeffnen(sp - 6, &fe); if (!f->snd) return fe ? fe : -L_ENOENT;
+        f->art = FD_SND; f->nonblock = (flags & 04000) != 0; return 0;
+    }
     if (sp) { f->art = sp == 1 ? FD_NULL : sp == 2 ? FD_ZERO : sp == 3 ? FD_ZUFALL : FD_TTY; return 0; }
     if (!elf_pfad_erlaubt(task_current_id(), hp)) return -L_EACCES;
     struct vfs_dirent e;
@@ -1309,6 +1324,7 @@ static int fd_bereit(struct la_proz* g, struct la_fd* f) {
             break;
         case FD_EVENT: r = 4; if (f->zaehler) r |= 1; break;
         case FD_INPUT: r = g_ie_r != g_ie_w ? 1 : 0; break;
+        case FD_SND: r = lsnd_bereit(f->snd); break;
         case FD_SIGNAL: r = (g->pend & f->zaehler) ? 1 : 0; break;
         default: r = 5; break;
     }
@@ -1907,6 +1923,7 @@ static int64_t l_read(struct la_proz* g, int fdn, uint64_t buf, uint64_t n) {
             }
         }
         case FD_INPUT: return anzeige_lesen(g, f, buf, n);
+        case FD_SND: return -L_EINVAL;
         case FD_SHM: return shm_rw(f, buf, n, 0);
         case FD_NULL: return 0;
         case FD_ZERO: memset((void*)buf, 0, n); return (int64_t)n;
@@ -1979,6 +1996,7 @@ static int64_t l_write(struct la_proz* g, int fdn, uint64_t buf, uint64_t n) {
     switch (f->art) {
         case FD_TTY: aus_tty(g, (const char*)buf, n); return (int64_t)n;
         case FD_NULL: case FD_ZERO: case FD_ZUFALL: case FD_INPUT: return (int64_t)n;
+        case FD_SND: { struct lsnd_ctx c = { g, f->nonblock, lsnd_ok, lsnd_warten }; return lsnd_schreiben(f->snd, buf, n, &c); }
         case FD_VERZ: return -L_EISDIR;
         case FD_PIPE: case FD_SOCK: if (f->art == FD_SOCK && f->dom && !f->pin && !f->pout) return sock_schreiben(g, f, buf, n); return pipe_schreiben(f, buf, n);
         case FD_EVENT: { if (n < 8) return -L_EINVAL; f->zaehler += *(uint64_t*)buf; task_wecken(f); return 8; }
@@ -2684,7 +2702,7 @@ static int sig_bauen(struct la_proz* g, struct interrupt_frame* f, int sig, int 
     uint64_t* r = sf->uc.gr;
     r[0] = f->r8; r[1] = f->r9; r[2] = f->r10; r[3] = f->r11; r[4] = f->r12; r[5] = f->r13; r[6] = f->r14; r[7] = f->r15;
     r[8] = f->rdi; r[9] = f->rsi; r[10] = f->rbp; r[11] = f->rbx; r[12] = f->rdx; r[13] = f->rax; r[14] = f->rcx; r[15] = f->rsp; r[16] = f->rip;
-    r[17] = f->rflags; r[18] = 0x33; r[19] = f->err_code; r[20] = f->int_no; r[22] = cr2;
+    r[17] = f->rflags; r[18] = f->cs & 0xFFFF; /* echter Benutzer-Selektor, damit iretq (.NET RtlRestoreContext) ihn wieder laden kann */ r[19] = f->err_code; r[20] = f->int_no; r[22] = cr2;
     sf->uc.fpp = (uint64_t)sf->fx;
     sf->uc.mask = g->suspflag[id] ? g->suspalt[id] : g->sigblk[id];
     __asm__ volatile("fxsave %0" : "=m"(*(uint8_t(*)[512])sf->fx) :: "memory");
@@ -2750,7 +2768,7 @@ int linux_signal_fehler(struct interrupt_frame* f, int vec, uint64_t cr2) {
     struct la_proz* g = t->linux_proz;
     int sig = vec == 0 ? 8 : vec == 6 ? 4 : vec == 3 ? 5 : vec == 17 ? 7 : (vec == 13 || vec == 14) ? 11 : 0;
     if (!sig || g->sa_h[sig] <= 1 || (g->sigblk[task_current_id()] & (1ULL << (sig - 1)))) return 0;
-    return sig_bauen(g, f, sig, vec == 14 ? 1 : 0x80, cr2, cr2);
+    return sig_bauen(g, f, sig, vec == 14 ? 1 : (vec == 0 || vec == 6 || vec == 17) ? 1 : 0x80, cr2, cr2);  /* FPE_INTDIV / ILL_ILLOPC / BUS_ADRALN, wie bei Linux (.NET unterscheidet daran) */
 }
 static int64_t l_sigaction(struct la_proz* g, int sig, uint64_t act, uint64_t oact) {
     if (sig < 1 || sig > 64) return -L_EINVAL;
@@ -2802,7 +2820,7 @@ static int ext_vor(const char* n, const char* p) { size_t l = strlen(p); return 
 /* Pfade, die nie ins ext2 gehen: /proc, /sys, /host (ganzes Laufwerk), /app (Programmordner) und die Standard-Geraete */
 static int ext_umgehen(const char* n) {
     return ext_vor(n, "/proc") || ext_vor(n, "/sys") || ext_vor(n, "/host") || ext_vor(n, "/app") ||
-           !strcmp(n, "/dev/null") || !strcmp(n, "/dev/zero") || !strcmp(n, "/dev/full") || !strcmp(n, "/dev/urandom") || !strcmp(n, "/dev/random") || !strcmp(n, "/dev/tty") || !strcmp(n, "/dev/console") || !strcmp(n, "/dev/fb0") || ext_vor(n, "/dev/input") ||
+           !strcmp(n, "/dev/null") || !strcmp(n, "/dev/zero") || !strcmp(n, "/dev/full") || !strcmp(n, "/dev/urandom") || !strcmp(n, "/dev/random") || !strcmp(n, "/dev/tty") || !strcmp(n, "/dev/console") || !strcmp(n, "/dev/fb0") || ext_vor(n, "/dev/input") || ext_vor(n, "/dev/snd") ||
            ext_vor(n, "/dev/fd") || !strcmp(n, "/dev/stdin") || !strcmp(n, "/dev/stdout") || !strcmp(n, "/dev/stderr");   /* -> fd_pfad_nummer */
 }
 /* 1 = ext2 (raw = Pfad fuer lx_aufloesen, nrm = normalisiert), 0 = bisheriger Weg, <0 Fehler */
@@ -3380,6 +3398,7 @@ static int64_t dispatch(struct la_proz* g, uint64_t nr, uint64_t a1, uint64_t a2
             struct la_fd* f = fd_hol(g, (int)a1);
             if (!f) return -L_EBADF;
             if (f->art == FD_INPUT || (f->art == FD_SHM && f->dev)) return anzeige_ioctl(g, f, a2, a3);
+            if (f->art == FD_SND && ((a2 >> 8) & 0xFF) != 0x54) { struct lsnd_ctx c = { g, f->nonblock, lsnd_ok, lsnd_warten }; return lsnd_ioctl(f->snd, a2, a3, &c); }
             /* fuer jede Art von Deskriptor (Sockets!): FIONBIO wie fcntl(O_NONBLOCK), FIOCLEX/FIONCLEX wie FD_CLOEXEC.
              * Python (socket.socket) und Steam (CreateBoundSocket) brachen vorher mit ENOTTY ab. */
             if (a2 == 0x5421) { if (!ok_ptr(g, a3, 4)) return -L_EFAULT; f->nonblock = *(int32_t*)a3 != 0; return 0; }   /* FIONBIO */
@@ -3790,6 +3809,17 @@ static int64_t dispatch(struct la_proz* g, uint64_t nr, uint64_t a1, uint64_t a2
             if (!ok_ptr(g, a1, a2)) return -L_EFAULT;
             for (uint64_t i = 0; i < a2; i++) ((uint8_t*)a1)[i] = (uint8_t)(zufall(g) >> 24);
             return (int64_t)a2;
+        }
+        /* Speicher sperren: es gibt keine Auslagerung, also immer erfuellt (mlock/munlock/mlockall/munlockall/mlock2; .NET legt damit eine Hilfsseite an) */
+        case 149: case 150: case 151: case 152: case 325: return 0;
+        /* membarrier: nur die "private expedited"-Befehle (.NET-Laufzeit: FlushProcessWriteBuffers); der Schreibpuffer der anderen Kerne
+         * wird per IPI (wie TLB-Shootdown, wartet auf alle Kerne) geleert. 0 = Abfrage, 1 = global, 8 = private, 16 = Anmeldung zu 8 */
+        case 324: {
+            extern void smp_tlb_shootdown(unsigned long long addr);
+            if (a1 == 0) return 1 | 8 | 16;
+            if (a1 == 16) return 0;
+            if (a1 == 1 || a1 == 8) { smp_tlb_shootdown(~0ULL); return 0; }
+            return -L_EINVAL;
         }
         case SYS_exit: if (g->nthreads > 1) thread_ende(g); ende(g, (int)a1); return 0;
         case SYS_exit_group: ende(g, (int)a1); return 0;

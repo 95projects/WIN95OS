@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -547,6 +548,13 @@ static uint64_t f_GetDC(struct w_proz* w, struct interrupt_frame* f) {
     if (wi < 0) { int dc = gdi_dc_fenster(w, g, -1, 0); return dc < 0 ? 0 : GW_HDC0 + (uint64_t)dc * 8; }   /* Bildschirm: Speicher-DC */
     int dc = gdi_dc_fenster(w, g, wi, 0); return dc < 0 ? 0 : GW_HDC0 + (uint64_t)dc * 8;
 }
+/* WindowFromDC: das Fenster, zu dem der DC gehoert (Mesa/opengl32 haengt sich dort mit seinem Fenster-Verfahren ein);
+ * Bildschirm-/Speicher-DCs bekommen weiter das Desktop-Fenster (ANGLE prueft nur auf != 0) */
+static uint64_t f_WindowFromDC(struct w_proz* w, struct interrupt_frame* f) {
+    struct w_gui* g = w_gui_hol(w, 0); if (!g || P1 < GW_HDC0) return 0;
+    uint64_t d = (P1 - GW_HDC0) / 8; if ((P1 - GW_HDC0) % 8 || d >= GW_MAXDC || !g->dc[d].used) return 0;
+    return g->dc[d].win >= 0 ? hw(g->dc[d].win) : 0x10;
+}
 static uint64_t f_ReleaseDC(struct w_proz* w, struct interrupt_frame* f) {
     struct w_gui* g = w_gui_hol(w, 0); if (!g || P2 < GW_HDC0) return 0; int dc = (int)((P2 - GW_HDC0) / 8); if (dc >= GW_MAXDC || !g->dc[dc].used) return 0;
     gdi_fertig(w, g, dc); gdi_dc_frei(g, dc); return 1;
@@ -768,7 +776,7 @@ const struct w_api w_api_gui[] = {
     A(GetWindowLongW), AL(GetWindowLongA, f_GetWindowLongW), A(SetWindowLongW), AL(SetWindowLongA, f_SetWindowLongW), A(GetClassLongPtrW), AL(GetClassLongPtrA, f_GetClassLongPtrW), AL(GetClassLongW, f_GetClassLongPtrW), AL(GetClassLongA, f_GetClassLongPtrW),
     A(GetClassNameW), A(GetClassNameA), A(GetWindowThreadProcessId),
     A(SetFocus), A(GetFocus), A(GetActiveWindow), A(SetActiveWindow), A(SetForegroundWindow), AL(GetForegroundWindow, f_GetActiveWindow), A(SetCapture), A(ReleaseCapture), A(GetCapture),
-    A(InvalidateRect), A(InvalidateRgn), A(ValidateRect), A(RedrawWindow), A(EndPaint), A(GetDC), AL(GetWindowDC, f_GetDC), A(ReleaseDC),
+    A(InvalidateRect), A(InvalidateRgn), A(ValidateRect), A(RedrawWindow), A(EndPaint), A(GetDC), A(WindowFromDC), AL(GetWindowDC, f_GetDC), A(ReleaseDC),
     AL(w95k_PeekMessage, f_PeekMessageW), AL(w95k_GetMessage, f_GetMessageW), A(PostMessageW), AL(PostMessageA, f_PostMessageW), A(PostThreadMessageW), AL(PostThreadMessageA, f_PostThreadMessageW),
     A(PostQuitMessage), A(TranslateMessage), A(GetQueueStatus), A(WaitMessage), A(MsgWaitForMultipleObjects), A(MsgWaitForMultipleObjectsEx),
     A(SetTimer), A(KillTimer), A(GetCursorPos), A(SetCursorPos), A(GetAsyncKeyState), A(GetKeyState), A(GetKeyboardState),

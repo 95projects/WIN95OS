@@ -1,6 +1,6 @@
 # Win95OS — Feature-Übersicht
 
-**Stand:** 2026-10-23 · Von Grund auf selbst geschriebenes x86-64-UEFI-Betriebssystem in C/Assembly. Kein Linux-Unterbau, kein fremder Kernel — Bootloader, Speicherverwaltung, Dateisystem, Netzwerk-Stack, GUI und Anwendungen sind alle Eigenentwicklung. **499 Quelldateien, ~251.000 Zeilen** (Kernel allein: ~245.500 Zeilen in 380 Dateien).
+**Stand:** 2026-12-18 · Von Grund auf selbst geschriebenes x86-64-UEFI-Betriebssystem in C/Assembly. Kein Linux-Unterbau, kein fremder Kernel — Bootloader, Speicherverwaltung, Dateisystem, Netzwerk-Stack, GUI, Browser-Engine, Video-Decoder, Kompatibilitaetsschichten und Anwendungen sind Eigenentwicklung. **Fremd sind vor allem drei eingebundene Bibliotheken:** mbedTLS (TLS-Kryptografie), QuickJS (JavaScript-Engine) und Opus (Audio-Decoder). **Eigener Code: rund 360.000 Zeilen** von rund 705.000 im Quellbaum; Aufteilung und Lizenzen siehe HERKUNFT.md. (Die Zahlen bei den einzelnen Abschnitten unten stammen teils vom Oktober 2026.)
 
 Diese Datei ist die kompakte Landkarte. Für den vollen Verlauf einer Phase (Bugs, Testprotokolle, offene Rückfragen) gibt es jeweils eine eigene `*_STATUS.md`.
 
@@ -546,3 +546,56 @@ Canvas `shadowBlur`/`shadow*` und `filter`; `clip-path: path()`; Container-Einhe
   Das Claude-Programm selbst laeuft nicht (Chromium/Electron braucht DirectWrite, Direct3D 11, DXGI, DirectComposition).
 - Linux: 32-Bit-mmap sucht echte Luecken (Steam-Heapfehler bei 14 % behoben), PROT_NONE-Vorbehalte, HOME=/home/win95,
   `/tmp` im Abbild ist nach jedem Start leer, Fristen mit CLOCK_MONOTONIC (futex, clock_nanosleep) stimmen, das Linux-Abbild waechst bei Bedarf (128-MB-Gruppen), Python 3.12 15/15 mit Sockets und asyncio. Siehe LINUX_STATUS.md.
+
+### Software-Oekosystem: Programm-SDK und Paketquelle (2026-12-18)
+- **Programm-SDK** (`programm-sdk/`, wie `treiber-sdk/` im Quellbaum): eigenes Makefile (`make`, `make paket`, `make neu NAME=...`),
+  benutzt dieselbe Bibliothek wie die mitgelieferten Programme (`userlib/`, Teile von `kernel/`), nichts kopiert. Vorlage
+  `vorlage/textanzeige.c` (Fenster, Werkzeugleiste nach UI_KONVENTION.md, Oeffnen-Dialog, Mausrad, Doppelklick, Datenordner),
+  Anleitung `README.md` (Aufbau, Regeln, .inf-Schluessel, Rechte, Grenzen, Lizenz), Funktionsreferenz `REFERENZ.md` (aus den Headern
+  erzeugt, `make referenz`). Getestet: Bauen aus dem SDK, Paket ueber die Paketquelle installiert und in QEMU gestartet.
+- **Paketquelle fuer 95get**: `tools/erstelle_paketquelle.py` baut aus einem Ordner mit *.PKG/*.ELF eine Quelle (KATALOG.DAT/.SIG im
+  Format der Update-Quelle, INHALT.TXT zum Lesen); prueft jede Datei vorher. Veroeffentlichen z. B. ueber GitHub (raw-Adresse oder
+  Pages), Anleitung `PAKETQUELLE.md`. 95get-Quellen duerfen jetzt bis 95 Zeichen lang sein (vorher 63).
+- **GUI-Weg zu 95get**: Systemsteuerung > Software > "Paketquelle..." (kernel/get95.c): Quelle eintragen, Liste mit Stand/Groesse/Zustand,
+  Installieren (Pakete ueber den vorhandenen Installer), Entfernen, Alle aktualisieren, Haekchen "Auch ohne gueltige Signatur laden"
+  (nie vorbelegt). Jeder Knopf ruft denselben Befehl wie die Eingabeaufforderung auf. Getestet in QEMU: signierte Quelle (Test-
+  schluessel) ueber http, unsignierte Quelle (wird erst mit Haekchen geladen), Paket installieren, portables Programm laden und entfernen.
+- Fix: Netz-Quelle (Update und 95get) legte den Katalog zum Pruefen in `C:\SYSTEM` ab - den Ordner gibt es auf dem Live-Medium nicht,
+  dort schlug jede Netz-Quelle fehl. Der Ordner wird jetzt bei Bedarf angelegt.
+- Lizenzkoepfe: `tools/lizenzkopf_setzen.py` ergaenzt "Copyright (c) 2026 Quadrat" unter dem MPL-Hinweis (1102 Dateien) und setzt den
+  ganzen Kopf in eigenen Dateien ohne Kopf (9); Ausnahmen (Fremdcode, erzeugte Daten, noch zu pruefende Treiber) siehe HERKUNFT.md.
+
+### Zubehoer, Spiele und Terminal (2026-12-18)
+- **Archive packt ZIP**: Knopf "Packen..." (Strg+N) und Explorer-Rechtsklick "Als ZIP packen..."; eigener ZIP-Schreiber mit Deflate
+  (`userlib/zipschreib.h`). Einzelheiten und Grenzen in ARCHIV_STATUS.md.
+- **Medienwiedergabe mit Wiedergabeliste**: WAV, MP3, FLAC, OGG/Opus, M4A/AAC nacheinander; Datei.../Ordner... hinzufuegen, Weiter/Zurueck,
+  Wiederholen, Entfernen, Leeren, Liste als .M3U laden/speichern (Doppelklick auf .M3U im Explorer oeffnet sie). Gepackte Formate werden
+  im Hintergrund dekodiert; sehr lange Stuecke spielt sie nur bis ca. 7 Minuten (Speichergrenze, wird angezeigt).
+- **Zeichentabelle** (Zubehoer, ZEICHEN.ELF): Zeichen 32-255 der Systemschrift mit grosser Vorschau, Unicode-Wert und Art; Zeichen in einer
+  Zeile sammeln und mit Strg+C kopieren.
+- **FreeCell** (FREECELL.ELF, Spielnummern wie das Original, Rueckgaengig, Mehrfachzug nach freien Zellen/Spalten) und **Herz**
+  (HERZ.ELF, gegen drei Computerspieler, Weitergeben, alle ueblichen Regeln inkl. "Mond schiessen"). Kartenbild gemeinsam mit Solitaire
+  (`userlib/karten.h`). Die Gruppenrichtlinie "Keine Spiele" kennt beide.
+- **Terminal** (fest eingebaut, Start > Programme > Terminal): serielle Schnittstellen COM1-COM4 und USB-Seriell-Adapter (USB-COM1-4):
+  CDC-ACM (Arduino Leonardo/Micro/Due, viele Mikrocontroller), FTDI, CP210x, CH340/CH341 (Arduino-Nachbauten). Baud 300-921600, 8N1/8E1/8O1/
+  7E1/7O1/8N2, Zeilenende CR/LF/CR+LF, UTF-8 oder Latin-1, Echo, DTR/RTS (Arduino-Reset), Kopieren, Einfuegen-und-Senden, Mitschnitt
+  speichern, 600 Zeilen Rueckblaettern, einfache ANSI-Steuerfolgen. Neuer Treiber `kernel/usb_seriell.c` (meldet sich im Geraete-Manager
+  unter Anschluesse), xHCI unveraendert. Getestet in QEMU: COM2 und FTDI-USB-Seriell in beide Richtungen, Umlaute; CP210x/CH340/CDC-ACM
+  noch nicht an echter Hardware.
+- Ordner-Auswahl-Dialog: ein Klick auf einen Ordner uebernimmt ihn ins Namensfeld (Oeffnen waehlt ihn), Doppelklick wechselt hinein.
+- Englische Texte fuer alles Neue (sprache_tab).
+
+### Ton fuer Programme, Spielklaenge, Task-Manager (2026-12-19)
+- **Tonkanaele je Programm** (`kernel/tonkanal.c`): bis zu 4 Kanaele je Programm, mehrere Programme klingen gleichzeitig, Freigabe beim
+  Programmende auch nach Absturz oder Task-Manager. Neu in w95lib: Datei abspielen (WAV/MP3/FLAC/OGG/M4A im Hintergrund), fertigen Klang
+  abspielen, eigener Strom mit `ton_kanal_frei`, Lautstaerke/Pause/Schleife je Kanal, Fehlertext. Gilt fuer portable und installierte
+  Programme gleich; `ton_aus_*` laeuft unveraendert weiter. Einzelheiten in KLAENGE_STATUS.md.
+- **Programm-SDK**: Vorlage `vorlage/tonprobe.c` (alle drei Wege, mit Knoepfen) und Abschnitt "Ton" in der README; REFERENZ.md neu erzeugt.
+- **Spielklaenge** in allen 14 Spielen, selbst erzeugt, ein gemeinsamer Schalter "Ton (F9)".
+- Fix: **Task-Manager "Task beenden"** traf nie (Klickpruefung rechnete mit fester Titelhoehe ohne Menue- und Knopfleiste).
+- Fix: Kernel-Dienstaufgaben, die aus einem Syscall gestartet werden (Tonmischer), liefen im Adressraum des Programms und hielten ihn fest;
+  jetzt laufen sie im Adressraum des Kernels (`task_create_kernel_systemraum`).
+
+- **Ton in der Windows- und Linux-Schicht** (Dez 2026): Windows-Programme (32 und 64 Bit) nutzen WASAPI, waveOut, PlaySound/MessageBeep, DirectSound und XAudio2 (`userlib/windows_helfer/ton.c`, `ton2.c`; Kernel `windows_ton.c`); Linux-Programme (64 Bit) nutzen ALSA ueber libasound (`linux_snd.c`). Alles mischt ueber den vorhandenen Audio-Mischer. In QEMU mit Tonmitschnitt geprueft. Nicht vorhanden: Aufnahme, exklusiver WASAPI-Modus, Effekte, xWMA/ADPCM, Mehrkanal (wird auf Stereo gemischt).
+- **OpenGL fuer Windows-Programme** (Dez 2026, siehe OPENGL_STATUS.md): `opengl32.dll` ist jetzt Mesa 25.2.8 (Software-Renderer softpipe, OpenGL 3.3 Compatibility) statt eines leeren Platzhalters; liegt unter `C:\WIN95OS\OPENGL\64` und `\32`. In QEMU geprueft (Dreieck im Fenster). 64 und 32 Bit, sehr langsam (Software), keine GPU. Linux-Programme haben OpenGL/Vulkan in Software schon laenger (Mesa llvmpipe/lavapipe).
+- **.NET 8** (Dez 2026, siehe DOTNET_STATUS.md): laeuft in beiden Schichten (QEMU). Linux: Laufzeit im Abbild, `DOTNET_EnableWriteXorExecute=0 dotnet app.dll`. Windows: Microsoft-Laufzeit (nicht mitgeliefert, ZIP nach `C:\Program Files\dotnet` entpackt): .NET-Programme starten per Doppelklick auf die `.exe` und in der CMD; ohne Laufzeit erscheint eine Meldung mit dem Weg dorthin; Microsofts Installer laeuft nicht (kein Windows Installer).

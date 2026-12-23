@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -143,6 +144,8 @@ void task_init(void);
  * (0 = BSP). Fuer Benutzerprogramme (elf.c): siehe dortigen Kommentar. */
 int task_create_ruhend(const char* name, void (*entry)(void), int kern);
 void task_freigeben(int id);
+/* Kernel-Task im Adressraum des Kernels (nicht im cr3 des Aufrufers) - fuer Dienst-Aufgaben, die aus Syscalls gestartet werden */
+int task_create_kernel_systemraum(const char* name, void (*entry)(void), int kern);
 int task_create_kernel_auf_kern(const char* name, void (*entry)(void), int kern);
 int task_create_kernel(const char* name, void (*entry)(void));
 

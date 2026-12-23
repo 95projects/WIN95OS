@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -54,16 +55,33 @@ static uint64_t f_RtlPcToFileHeader(struct w_proz* w, struct interrupt_frame* f)
     return b;
 }
 static uint64_t f_RtlAddFunctionTable(struct w_proz* w, struct interrupt_frame* f) {
-    if (w->ndyn >= 16) return 0;
-    w->dyn[w->ndyn].tab = P1; w->dyn[w->ndyn].n = (uint32_t)P2; w->dyn[w->ndyn].basis = P3; w->ndyn++; return 1;
+    if (w->ndyn >= 128) return 0;
+    w->dyn[w->ndyn].tab = P1; w->dyn[w->ndyn].n = (uint32_t)P2; w->dyn[w->ndyn].basis = P3; w->dyn[w->ndyn].ende = 0; w->dyn[w->ndyn].id = 0; w->ndyn++; return 1;
 }
 static uint64_t f_RtlDeleteFunctionTable(struct w_proz* w, struct interrupt_frame* f) {
-    for (int i = 0; i < w->ndyn; i++) if (w->dyn[i].tab == P1) { w->dyn[i] = w->dyn[--w->ndyn]; return 1; }
+    for (int i = 0; i < w->ndyn; i++) if (!w->dyn[i].id && w->dyn[i].tab == P1) { w->dyn[i] = w->dyn[--w->ndyn]; return 1; }
+    return 0;
+}
+/* Wachsende Funktionstabellen (JIT-Code der .NET-Laufzeit und V8): RtlAddGrowableFunctionTable(&handle, tab, n, max, von, bis);
+ * die Eintraege sind RVAs relativ zu "von" und stehen sortiert im Speicher des Programms, RtlGrowFunctionTable meldet neue Eintraege. */
+static uint32_t wachs_id;
+static uint64_t f_RtlAddGrowableFunctionTable(struct w_proz* w, struct interrupt_frame* f) {
+    uint64_t von = P5, bis = P6;
+    if (!P1 || !w_uok(w, P1, 8) || w->ndyn >= 128) return 0xC000009AULL;   /* STATUS_INSUFFICIENT_RESOURCES */
+    int i = w->ndyn++; w->dyn[i].tab = P2; w->dyn[i].n = (uint32_t)P3; w->dyn[i].basis = von; w->dyn[i].ende = bis; w->dyn[i].id = ++wachs_id;
+    *(uint64_t*)P1 = w->dyn[i].id; return 0;
+}
+static uint64_t f_RtlGrowFunctionTable(struct w_proz* w, struct interrupt_frame* f) {
+    for (int i = 0; i < w->ndyn; i++) if (w->dyn[i].id && w->dyn[i].id == (uint32_t)P1) { w->dyn[i].n = (uint32_t)P2; break; }
+    return 0;
+}
+static uint64_t f_RtlDeleteGrowableFunctionTable(struct w_proz* w, struct interrupt_frame* f) {
+    for (int i = 0; i < w->ndyn; i++) if (w->dyn[i].id && w->dyn[i].id == (uint32_t)P1) { w->dyn[i] = w->dyn[--w->ndyn]; break; }
     return 0;
 }
 static uint64_t f_Eins(struct w_proz* w, struct interrupt_frame* f) { (void)w; (void)f; return 1; }
 const struct w_api w_api_seh[] = {
-    A(RtlLookupFunctionEntry), A(RtlPcToFileHeader), A(RtlAddFunctionTable), A(RtlDeleteFunctionTable), AL(RtlInstallFunctionTableCallback, f_Eins),
+    { "W95K_RtlLookupFunctionEntry", f_RtlLookupFunctionEntry, 0 }, A(RtlPcToFileHeader), A(RtlAddFunctionTable), { "W95K_RtlDeleteFunctionTable", f_RtlDeleteFunctionTable, 0 }, A(RtlAddGrowableFunctionTable), A(RtlGrowFunctionTable), A(RtlDeleteGrowableFunctionTable),
 };
 const int w_api_seh_n = (int)(sizeof w_api_seh / sizeof w_api_seh[0]);
 

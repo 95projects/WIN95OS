@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -858,7 +859,7 @@ int exfat_formatieren(int drive, uint64_t lba, uint64_t sektoren, const char* be
     return fehler ? -1 : 0;
 }
 
-#ifndef EXFAT_EXTERN
+#if !defined(EXFAT_EXTERN) || defined(EXFAT_MIT_WERKZEUGE)   /* Bootmanager: auch Pruefen/Reparieren */
 /* ScanDisk und Defragmentierung fuer exFAT (Kern und Rechnertest, nicht im Bootmanager) */
 #include "exfat_werkzeuge.inc"
 #endif

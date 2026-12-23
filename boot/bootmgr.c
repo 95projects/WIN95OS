@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -2959,7 +2960,7 @@ static void lesetest_rek(const CHAR16* dir, int tiefe, UINT64* dateien, UINT64* 
 static void reparatur_lesetest(void) {
     bm_cls();
     Print(T(L"Lesetest aller Dateien (nur lesen)\n\n"
-          L"Jede Datei auf C: wird einmal ganz gelesen, um Lesefehler zu finden.\n"
+          L"Jede Datei auf dem gewaehlten Laufwerk (FAT32 oder exFAT) wird einmal ganz gelesen, um Lesefehler zu finden.\n"
           L"Es wird nichts veraendert. Das kann dauern. Es prueft NICHT die innere\n"
           L"Ordnung des Dateisystems (Cluster-Ketten, Querverweise): dafuer gibt es\n"
           L"Scandisk im laufenden System oder im Reparaturmodus des Live-Mediums.\n"));
@@ -3179,6 +3180,7 @@ struct fp_eintrag {
     UINT64 mb;
     int vol;            /* Nummer wie bei 'vols', -1 = von der Firmware nicht als Dateisystem eingebunden */
     int fat32;
+    int exfat;
     CHAR16 text[100];
 };
 
@@ -3187,7 +3189,7 @@ static UINTN fp_liste(struct fp_eintrag* out, UINTN max) {
     UINTN n = 0, k = 0; EFI_HANDLE* h = NULL;
     volumes_suchen();
     if (EFI_ERROR(uefi_call_wrapper(BS->LocateHandleBuffer, 5, ByProtocol, &bg, NULL, &n, &h)) || !h) return 0;
-    UINT8* s0 = AllocatePool(512);
+    UINT8* s0 = AllocatePool(4096);
     for (UINTN i = 0; i < n && k < max && s0; i++) {
         EFI_BLOCK_IO* b;
         if (EFI_ERROR(uefi_call_wrapper(BS->HandleProtocol, 3, h[i], &bg, (void**)&b)) || !b || !b->Media || !b->Media->MediaPresent) continue;
@@ -3195,12 +3197,15 @@ static UINTN fp_liste(struct fp_eintrag* out, UINTN max) {
         int hat_fs = !EFI_ERROR(uefi_call_wrapper(BS->HandleProtocol, 3, h[i], &fg, &dummy));
         if (!b->Media->LogicalPartition && !hat_fs) continue;     /* ganze Platte ohne Dateisystem */
         struct fp_eintrag* e = &out[k];
-        e->h = h[i]; e->vol = -1; e->fat32 = 0;
+        e->h = h[i]; e->vol = -1; e->fat32 = 0; e->exfat = 0;
         for (UINTN v = 0; v < vol_n; v++) if (vol_liste[v] == h[i]) e->vol = (int)v;
         e->mb = ((UINT64)b->Media->LastBlock + 1) * b->Media->BlockSize / (1024 * 1024);
-        CHAR16 art[48]; StrCpy(art, T(L"kein FAT32 (nicht pruefbar)"));
+        CHAR16 art[48]; StrCpy(art, T(L"unbekannt (nicht pruefbar)"));
         CHAR16 name[14]; name[0] = 0;
-        if (b->Media->BlockSize != 512) StrCpy(art, T(L"Sektorgroesse nicht 512 (nicht pruefbar)"));
+        if (b->Media->BlockSize >= 512 && b->Media->BlockSize <= 4096 &&
+            !EFI_ERROR(uefi_call_wrapper(b->ReadBlocks, 5, b, b->Media->MediaId, (EFI_LBA)0, (UINTN)b->Media->BlockSize, s0)) && exfat_ist_exfat(s0)) {
+            e->exfat = 1; StrCpy(art, L"exFAT");
+        } else if (b->Media->BlockSize != 512) StrCpy(art, T(L"Sektorgroesse nicht 512 (nicht pruefbar)"));
         else if (!EFI_ERROR(uefi_call_wrapper(b->ReadBlocks, 5, b, b->Media->MediaId, (EFI_LBA)0, (UINTN)512, s0)) && s0[510] == 0x55 && s0[511] == 0xAA) {
             if (CompareMem(s0 + 82, "FAT32   ", 8) == 0) {
                 e->fat32 = 1; StrCpy(art, L"FAT32");
@@ -3338,11 +3343,82 @@ static void fp_firmware_leeren(EFI_HANDLE h) {
     uefi_call_wrapper(root->Close, 1, root);
 }
 
+/* ---- exFAT pruefen (kernel/exfat_werkzeuge.inc, derselbe Code wie ScanDisk im System) ---- */
+#define FPX_MAX 256
+static struct exfat_problem* fpx_liste;
+static int fpx_n;
+static void fpx_melde(void* ctx, const struct exfat_problem* p) { (void)ctx; if (fpx_n < FPX_MAX) fpx_liste[fpx_n++] = *p; }
+static void fpx_hook(void) { if ((++fp_punkte & 0xFF) == 0) Print(L"."); }
+
+static const CHAR16* fpx_text(int typ) {
+    switch (typ) {
+    case EXP_VERLOREN: return T(L"belegt, aber keiner Datei zugeordnet (Reparatur: freigeben)");
+    case EXP_BELEGT_ALS_FREI: return T(L"von einer Datei benutzt, aber als frei vermerkt (Reparatur: als belegt vermerken)");
+    case EXP_QUERVERWEIS: return T(L"von zwei Dateien benutzt (Reparatur kuerzt diese Datei)");
+    case EXP_UNGUELTIG: return T(L"Kette zeigt ins Leere (Reparatur kuerzt die Datei)");
+    case EXP_KETTE_ZU_KURZ: return T(L"Kette kuerzer als die Datei (Reparatur kuerzt die Datei)");
+    case EXP_KETTE_ZU_LANG: return T(L"Kette laenger als die Datei (Reparatur setzt das Ende)");
+    case EXP_SATZ_PRUEFSUMME: return T(L"Pruefsumme des Eintrags falsch (Reparatur: neu berechnen)");
+    case EXP_SATZ_KAPUTT: return T(L"Eintrag unlesbar (Reparatur entfernt ihn)");
+    case EXP_EINTRAG_VERWAIST: return T(L"Eintragsrest ohne Datei (Reparatur: als unbenutzt markieren)");
+    case EXP_GUELTIG_ZU_GROSS: return T(L"gueltige Laenge groesser als die Datei (Reparatur: angleichen)");
+    case EXP_BOOT_PRUEFSUMME: return T(L"Pruefsumme des Bootbereichs falsch (Reparatur: neu berechnen)");
+    default: return T(L"Sicherungskopie des Bootbereichs weicht ab (Reparatur: neu kopieren)");
+    }
+}
+
+static void fp_exfat(struct fp_eintrag* e) {
+    int v = -1;
+    exf_einbinden(NULL, 0);
+    for (int i = 0; i < exf_anzahl; i++) if (exf_handle[i] == e->h) v = i;
+    if (v < 0) { Print(T(L"Das Dateisystem laesst sich nicht einhaengen (Boot-Sektor unplausibel).\n\nBeliebige Taste...\n")); warte_taste(); return; }
+    uefi_call_wrapper(BS->SetWatchdogTimer, 4, 0, 0, 0, NULL);
+    fpx_liste = AllocatePool(sizeof(struct exfat_problem) * FPX_MAX);
+    if (!fpx_liste) { Print(T(L"Zu wenig Speicher.\n")); warte_taste(); return; }
+    fpx_n = 0; fp_punkte = 0;
+    Print(T(L"Pruefe (nur lesen) "));
+    int n = exfat_pruefen(exf_vol[v], fpx_hook, fpx_melde, 0);
+    Print(L"\n\n");
+    int geschrieben = 0;
+    if (n < 0) Print(T(L"Die Pruefung ist nicht moeglich (zu wenig Speicher oder das Dateisystem ist nicht lesbar).\n"));
+    else if (n == 0) Print(T(L"Keine Probleme gefunden: Belegungsplan, Cluster-Ketten aller Dateien und Ordner, Eintraege und Bootbereich sind in Ordnung.\n"));
+    else {
+        int verlust = 0;
+        for (int i = 0; i < fpx_n; i++) if (exfat_problem_verlust(fpx_liste[i].typ)) verlust++;
+        Print(T(L"%d Problem(e) gefunden:\n"), n);
+        for (int i = 0; i < fpx_n && i < 12; i++) {
+            CHAR16 dn[48]; a2w(fpx_liste[i].name, dn, 48);
+            Print(L"  %s%s%s\n", dn, dn[0] ? L": " : L"", fpx_text(fpx_liste[i].typ));
+        }
+        if (fpx_n > 12) Print(L"  ...\n");
+        if (verlust) Print(T(L"\nBei %d davon gehen beim Reparieren Daten verloren.\n"), verlust);
+        if (exf_bio[v]->Media->ReadOnly) Print(T(L"\nDer Datentraeger ist schreibgeschuetzt. Es wird nichts veraendert.\n"));
+        else if (bestaetigen(T(L"Alle jetzt reparieren?"))) {
+            int ok = 0, fehl = 0;
+            for (int i = 0; i < fpx_n; i++) { if (exfat_reparieren(exf_vol[v], &fpx_liste[i]) == 0) ok++; else fehl++; }
+            exfat_sync(exf_vol[v]);
+            uefi_call_wrapper(exf_bio[v]->FlushBlocks, 1, exf_bio[v]);
+            geschrieben = 1;
+            Print(T(L"\n%d Reparatur(en) ausgefuehrt, %d Fehler.\n"), ok, fehl);
+        }
+    }
+    FreePool(fpx_liste);
+    if (geschrieben && e->vol >= 0) {
+        Print(T(L"\nDie Firmware hat dieses Laufwerk eingebunden und kennt den neuen Zustand erst nach einem Neustart.\nBeliebige Taste: Neustart.\n"));
+        warte_taste();
+        uefi_call_wrapper(RT->ResetSystem, 4, EfiResetWarm, EFI_SUCCESS, 0, NULL);
+        return;
+    }
+    Print(T(L"\nBeliebige Taste...\n"));
+    warte_taste();
+}
+
 static void fp_pruefen_und_reparieren(struct fp_eintrag* e) {
     bm_cls();
     Print(T(L"=== Dateisystem pruefen ===\n%s\n\n"), e->text);
+    if (e->exfat) { fp_exfat(e); return; }
     if (!e->fat32) {
-        Print(T(L"Die Pruefung gibt es nur fuer FAT32 mit 512-Byte-Sektoren. Hier wurde etwas anderes gefunden.\n\nBeliebige Taste...\n"));
+        Print(T(L"Die Pruefung gibt es nur fuer exFAT und fuer FAT32 mit 512-Byte-Sektoren. Hier wurde etwas anderes gefunden.\n\nBeliebige Taste...\n"));
         warte_taste(); return;
     }
     uefi_call_wrapper(BS->SetWatchdogTimer, 4, 0, 0, 0, NULL);   /* lange Pruefungen sollen nicht vom Firmware-Watchdog (5 min) beendet werden */
@@ -3654,7 +3730,7 @@ static const CHAR16* reparatur_namen[] = {
     L"Systemdateien aus der letzten funktionierenden Version erneuern",
     L"Boot-Eintrag neu anlegen (nur eigene ESP)",
     L"Ordner Programme aus einer erweiterten Sicherung wiederherstellen",
-    L"Dateisystem pruefen (FAT32: Cluster-Ketten, FAT-Kopien) ...",
+    L"Dateisystem pruefen (FAT32, exFAT) ...",
     L"Systemdateien von anderem Laufwerk erneuern ...",
     L"Laufwerk waehlen ...",
     L"Zurueck zum Bootmanager",

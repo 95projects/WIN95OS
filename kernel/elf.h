@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -82,9 +83,13 @@ int elf_task_starten(const char* name, const char* path, uint64_t entry, uint64_
 #define ELF_ERR_PE32        -9   /* 32-Bit-Windows-Programm (PE32): die Windows-Schicht fuehrt nur x64-Programme aus */
 #define ELF_ERR_PE_ANDERS   -10  /* Windows-Datei, die sich nicht starten laesst (DLL, andere Architektur, Teilsystem) */
 #define ELF_ERR_WINDOWS     -11  /* Windows-Programm (PE) liess sich nicht laden / ist beschaedigt */
+#define ELF_ERR_DOTNET      -12  /* .NET-Programm (apphost), die .NET-Laufzeit ist nicht installiert */
 #define ELF_ERR_TASK        -7   /* Task-Erstellung fehlgeschlagen (kein freier Slot / kein Kernel-Speicher) */
 
 int elf_load_and_run(const char* path, const char* name);
+/* Wie elf_load_and_run(), aber das ELF liegt im Speicher (fest einkompiliertes Programm). path ist nur die
+ * Bezeichnung (kein echter Pfad); Rechte wie bei einem Programm von C:\ (nicht eingeschraenkt). */
+int elf_load_and_run_speicher(const void* daten, uint64_t laenge, const char* path, const char* name, const char* arg);
 
 /* Startargument (z.B. der Pfad der Datei, die per Doppelklick geoeffnet wurde).
  * elf_load_and_run_arg() startet wie elf_load_and_run(), das Programm holt den

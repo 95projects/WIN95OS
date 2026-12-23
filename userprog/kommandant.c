@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -11,6 +12,7 @@
 #include "spiel.h"
 #include "leiste.h"
 #include "rtskern.h"
+#include "spielton.h"
 
 #define VW 560                       /* Kartenansicht (Pixel) */
 #define VH 300
@@ -310,6 +312,7 @@ static void spiel_starten(int s) {
 static void ende_pruefen(void) {
     if (modus != M_PLAY || !W->ende) return;
     modus = M_ENDE; dirty = 1;
+    st_spielen(W->ende == 1 ? ST_GEWONNEN : ST_VERLOREN);
     if (W->ende == 1) {
         int sek = (int)(W->t / RK_HZ);
         if (best[szen] == 0 || sek < best[szen]) { best[szen] = sek; ende_neu_rekord = 1; sp_hi_speichern(HI_NAME[szen], sek); }
@@ -344,6 +347,7 @@ static void waehle_zyklisch(int* pos, int modus_k) {      /* 0 Ingenieure, 1 Fab
 
 static void taste(int c, int m) {
     (void)m;
+    if (st_taste(c)) { dirty = 1; return; }
     if (c >= 'A' && c <= 'Z') c += 32;
     if (modus == M_MENU) {
         if (c == KEY_HOCH) { msel = (msel + 2) % 3; dirty = 1; }
@@ -390,7 +394,7 @@ static lk_t K[] = {
     {"Neu", 'n', 0, 0, 0}, {"Pause", 'p', 0, an_pause, 0}, {"Menue", 'm', 0, 0, 0}, LK_TRENNER,
     {"Zoom+", '+', 0, 0, 0}, {"Zoom-", '-', 0, 0, 0}, {tempo_txt, 't', 0, 0, 0}, {"Rand", 'r', 0, an_rand, 0}, LK_TRENNER,
     {"ACU", 'c', 0, 0, 0}, {"Armee", 'a', 0, 0, 0}, {"Ing", 'e', 0, 0, 0}, {"Fabrik", 'f', 0, 0, 0}, {"Naechste", 'u', 0, 0, 0}, LK_TRENNER,
-    {"Stopp", 's', 0, 0, 0}, {"AngBew", 'g', 0, an_amode, 0}, {"Abbruch", 'x', 0, 0, 0}, {"Befehl", 13, 0, 0, 0},
+    {"Stopp", 's', 0, 0, 0}, {"AngBew", 'g', 0, an_amode, 0}, {"Abbruch", 'x', 0, 0, 0}, {"Befehl", 13, 0, 0, 0}, LK_TRENNER, ST_LEISTE,
 };
 
 /* ───────── Zeichnen: Karte ───────── */

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -40,7 +41,7 @@ static uint8_t aktuelle_lautstaerke = 75;
  *    sie als EIN Stream in den Treiber.
  *  - Lautstaerke digital (Q15, 0,6 dB je Prozent, ueber den Block weich verlaufend) mit Dither; der Verstaerker im Chip bleibt auf 100 %.
  */
-#define AMX_MAX_STREAMS 8
+#define AMX_MAX_STREAMS 16   /* Dez 2026: war 8 - jedes Programm hat jetzt eigene Tonkanaele (tonkanal.c), dazu die Kernel-Nutzer */
 #define AMX_HW_LAUT 100      /* Verstaerker im Chip; 100 = Einheitsverstaerkung, die Lautstaerke kommt aus dem Mischer */
 
 enum { Z_FREI = 0, Z_OFFEN = 1, Z_SCHLIESST = 2, Z_FERTIG = 3, Z_WARTET = 4, Z_FEHLER = 5, Z_ANLEGEN = 6 };
@@ -54,6 +55,7 @@ struct amx_str {
     volatile uint64_t wr, tail;    /* absolute Frame-Zaehler: geschrieben / freigegeben */
     uint64_t pos;                  /* Leseposition Q24, absolute Frame-Zaehler */
     uint64_t ende;                 /* beim Schliessen: Zaehler hinter dem letzten echten Frame */
+    volatile uint32_t gain;        /* Lautstaerke dieses Stroms, Q15 (32768 = unveraendert); wirkt beim Schreiben in den Ring */
 };
 static struct amx_str str_tab[AMX_MAX_STREAMS];
 static struct spinlock str_sperre = SPINLOCK_INIT("audio");
@@ -94,6 +96,8 @@ static void mischer_task(void) {
             task_yield(); continue;
         }
         if (offene == 0) {
+            /* abgebrochene Stroeme (audio_abbrechen) liegen evtl. noch als Z_FERTIG da: hier freigeben, sonst endet die Aufgabe nie */
+            for (int i = 0; i < AMX_MAX_STREAMS; i++) if (str_tab[i].zustand == Z_FERTIG) str_freigeben(&str_tab[i]);
             if (gestartet || konfiguriert) { if (be->stille) be->stille(); gestartet = 0; konfiguriert = 0; }
             /* Leerlauf: Aufgabe beenden (sonst frisst sie dauerhaft Rechenzeit); audio_open() startet sie bei Bedarf neu */
             unsigned long f = spin_lock_irqsave(&str_sperre);
@@ -218,7 +222,7 @@ int audio_open(struct audio_stream* s, uint32_t sample_rate, uint8_t channels, u
 
     struct amx_str* st = &str_tab[id];
     st->ring = ring; st->rate = sample_rate; st->art = 0;
-    st->wr = st->tail = AMX_VOR; st->pos = (uint64_t)AMX_VOR << 24; st->ende = 0;
+    st->wr = st->tail = AMX_VOR; st->pos = (uint64_t)AMX_VOR << 24; st->ende = 0; st->gain = 32768u;
     st->gen = ++gen_zaehler;
     memset(s, 0, sizeof(*s));
     s->sample_rate = sample_rate; s->channels = channels; s->bits = bits;
@@ -231,7 +235,7 @@ int audio_open(struct audio_stream* s, uint32_t sample_rate, uint8_t channels, u
         unsigned long f2 = spin_lock_irqsave(&str_sperre);
         int neu = !mischer_laeuft; mischer_laeuft = 1;
         spin_unlock_irqrestore(&str_sperre, f2);
-        if (neu && task_create_kernel_auf_kern("audiomix", mischer_task, 0) < 0) {
+        if (neu && task_create_kernel_systemraum("audiomix", mischer_task, 0)   /* nicht im Adressraum des Programms, das zufaellig den ersten Ton oeffnet */ < 0) {
             mischer_laeuft = 0; s->_offen = 0;
             int16_t* r = st->ring; st->ring = 0; if (r) kfree(r);
             st->zustand = Z_FREI; return -1;
@@ -267,10 +271,20 @@ int audio_write(struct audio_stream* s, const void* data, uint32_t laenge) {
         uint64_t frei = AMX_RING - (st->wr - st->tail);
         if (frei == 0) { task_yield(); continue; }
         uint32_t n = frames - i; if (n > frei) n = (uint32_t)frei;
-        for (uint32_t k = 0; k < n; k++) {
-            uint32_t ix = (uint32_t)(st->wr + k) & (AMX_RING - 1);
-            if (s->channels == 1) { st->ring[2 * ix] = q[i + k]; st->ring[2 * ix + 1] = q[i + k]; }
-            else { st->ring[2 * ix] = q[2 * (i + k)]; st->ring[2 * ix + 1] = q[2 * (i + k) + 1]; }
+        uint32_t g = st->gain;
+        if (g >= 32768u) {
+            for (uint32_t k = 0; k < n; k++) {
+                uint32_t ix = (uint32_t)(st->wr + k) & (AMX_RING - 1);
+                if (s->channels == 1) { st->ring[2 * ix] = q[i + k]; st->ring[2 * ix + 1] = q[i + k]; }
+                else { st->ring[2 * ix] = q[2 * (i + k)]; st->ring[2 * ix + 1] = q[2 * (i + k) + 1]; }
+            }
+        } else {   /* Kanal-Lautstaerke (tonkanal.c): Werte beim Schreiben skalieren, der Mischer bleibt unveraendert */
+            for (uint32_t k = 0; k < n; k++) {
+                uint32_t ix = (uint32_t)(st->wr + k) & (AMX_RING - 1);
+                int32_t a = s->channels == 1 ? q[i + k] : q[2 * (i + k)];
+                int32_t b = s->channels == 1 ? a : q[2 * (i + k) + 1];
+                st->ring[2 * ix] = (int16_t)((a * (int32_t)g) >> 15); st->ring[2 * ix + 1] = (int16_t)((b * (int32_t)g) >> 15);
+            }
         }
         __sync_synchronize();
         st->wr += n; i += n;
@@ -295,6 +309,48 @@ void audio_close(struct audio_stream* s) {
         if (timer_get_ticks() - t0 > 500) break;   /* 5 s: Hardware haengt — nicht ewig blockieren */
         task_yield();
     }
+}
+
+/* ── Ergaenzungen fuer Tonkanaele der Programme (tonkanal.c, Dez 2026) ── */
+static struct amx_str* str_von(const struct audio_stream* s) {
+    if (!s || !s->_offen || s->_id >= AMX_MAX_STREAMS) return 0;
+    struct amx_str* st = &str_tab[s->_id];
+    return st->gen == s->_gen ? st : 0;
+}
+int audio_frei_frames(const struct audio_stream* s) {
+    struct amx_str* st = str_von(s);
+    if (!st || st->zustand != Z_OFFEN || !aktiver_backend) return -1;
+    return (int)(AMX_RING - (st->wr - st->tail));
+}
+int audio_aktiv(const struct audio_stream* s) {
+    if (!s || s->_id >= AMX_MAX_STREAMS) return 0;
+    struct amx_str* st = &str_tab[s->_id];
+    if (st->gen != s->_gen) return 0;
+    int z = st->zustand;
+    return z == Z_OFFEN || z == Z_SCHLIESST || z == Z_WARTET;
+}
+void audio_stream_lautstaerke(struct audio_stream* s, uint8_t prozent) {
+    struct amx_str* st = str_von(s);
+    if (st) st->gain = prozent >= 100 ? 32768u : amx_lautstaerke_q15(prozent);
+}
+void audio_schliessen_ohne_warten(struct audio_stream* s) {
+    struct amx_str* st = str_von(s);
+    if (!st) { if (s) s->_offen = 0; return; }
+    s->_offen = 0;
+    if (st->zustand == Z_FEHLER) { int16_t* r = st->ring; st->ring = 0; if (r) kfree(r); st->zustand = Z_FREI; return; }
+    if (st->zustand != Z_OFFEN) return;
+    st->ende = st->wr;
+    __sync_synchronize();
+    st->zustand = Z_SCHLIESST;   /* der Mischer spielt den Rest und gibt den Platz frei */
+}
+void audio_abbrechen(struct audio_stream* s) {
+    if (!s || s->_id >= AMX_MAX_STREAMS) return;
+    struct amx_str* st = &str_tab[s->_id];
+    s->_offen = 0;
+    if (st->gen != s->_gen) return;
+    int z = st->zustand;
+    if (z == Z_FEHLER) { int16_t* r = st->ring; st->ring = 0; if (r) kfree(r); st->zustand = Z_FREI; return; }
+    if (z == Z_OFFEN || z == Z_SCHLIESST) { __sync_synchronize(); st->zustand = Z_FERTIG; }   /* sofort still; der Mischer gibt den Platz frei */
 }
 
 void audio_set_volume(uint8_t prozent) {

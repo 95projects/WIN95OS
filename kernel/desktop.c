@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -225,6 +226,29 @@ void desktop_icon_position_setzen(const char* name, int32_t x, int32_t y) {
  * Desktop-Verknuepfungen — beliebige Programme auf den Desktop legen
  * ═══════════════════════════════════════════ */
 
+/* Naechste freie Stelle: spaltenweise von oben nach unten, nie unter der Taskleiste oder ausserhalb des Bildschirms
+ * (frueher alles in einer Spalte: ab dem 10. Symbol unsichtbar bzw. nach dem Einpassen uebereinander). */
+static void desk_freie_stelle(int32_t* x, int32_t* y) {
+    int32_t max_y = (int32_t)fb_get_height() - DESKTOP_TASKBAR_H - ICON_SIZE - FONT_HEIGHT - 4;
+    int32_t max_x = (int32_t)fb_get_width() - ICON_SIZE - 20;
+    for (int32_t sx = ICON_X; sx <= max_x; sx += 136) {   /* 136: Platz fuer lange Beschriftungen */
+        for (int32_t sy = ICON_FIRST_Y; sy <= max_y; sy += ICON_SPACING) {
+            int belegt = 0;
+            for (int k = 0; k < icon_count; k++) {
+                int32_t dx = icons[k].x - sx, dy = icons[k].y - sy;
+                if (dx > -100 && dx < 100 && dy > -60 && dy < 60) { belegt = 1; break; }
+            }
+            if (!belegt) { *x = sx; *y = sy; return; }
+        }
+    }
+    *x = ICON_X; *y = ICON_FIRST_Y;
+}
+
+void desktop_icon_position_nach_index(int index, int32_t x, int32_t y) {
+    if (index < 0 || index >= icon_count) return;
+    icons[index].x = x; icons[index].y = y;
+}
+
 /* Erstellt eine neue Verknuepfung fuer ein Programm aus
  * programme_name()/programme_anzahl() (programme.c). Setzt sie an
  * die naechste freie Stelle in derselben einspaltigen Anordnung wie
@@ -253,8 +277,7 @@ int desktop_verknuepfung_hinzufuegen(const char* programm_name) {
     icons[i].programm_name[p] = 0;
     icons[i].ist_elf = 0;
 
-    icons[i].x = ICON_X;
-    icons[i].y = ICON_FIRST_Y + ICON_SPACING * i;
+    desk_freie_stelle(&icons[i].x, &icons[i].y);
     icons[i].selected = 0;
     icons[i].on_open = 0;
     icons[i].ist_fest = 0;
@@ -288,8 +311,7 @@ int desktop_verknuepfung_hinzufuegen_elf(const char* pfad, const char* anzeige_n
     icons[i].programm_name[p] = 0;
     icons[i].ist_elf = 1;
 
-    icons[i].x = ICON_X;
-    icons[i].y = ICON_FIRST_Y + ICON_SPACING * i;
+    desk_freie_stelle(&icons[i].x, &icons[i].y);
     icons[i].selected = 0;
     icons[i].on_open = 0;
     icons[i].ist_fest = 0;

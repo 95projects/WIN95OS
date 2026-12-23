@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -116,6 +117,10 @@ static struct w_reg* reg_hol(struct w_proz* w) {
     sz_w(r, k, "ProgramFilesDir", "C:\\Program Files"); sz_w(r, k, "ProgramFilesDir (x86)", "C:\\Program Files (x86)"); sz_w(r, k, "CommonFilesDir", "C:\\Program Files\\Common Files");
     k = key_mit_eltern(r, "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Cryptography"); sz_w(r, k, "MachineGuid", "7a1c2e40-95f0-4b6d-8d0c-0f95a0510001");
     k = key_mit_eltern(r, "HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\Nls\\CodePage"); sz_w(r, k, "ACP", "1252"); sz_w(r, k, "OEMCP", "850");
+    if (vfs_exists("C:\\Program Files\\dotnet\\host\\fxr")) {   /* .NET-Laufzeit installiert: apphost liest den Ort hier (wie unter Windows) */
+        k = key_mit_eltern(r, "HKEY_LOCAL_MACHINE\\SOFTWARE\\dotnet\\Setup\\InstalledVersions\\x64");
+        sz_w(r, k, "InstallLocation", "C:\\Program Files\\dotnet\\");
+    }
     key_mit_eltern(r, "HKEY_CURRENT_USER\\Software");
     w->reg = r; laden(w, r); return r;
 }

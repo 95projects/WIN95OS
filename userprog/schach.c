@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -14,6 +15,7 @@
  * Buchstaben: K Koenig, D Dame, T Turm, L Laeufer, S Springer, B Bauer.
  */
 #include "spiel.h"
+#include "spielton.h"
 
 #define ZELLE 52
 #define RAND 16
@@ -335,10 +337,13 @@ static void ende_pruefen(void) {
 }
 
 static void ziehen(const struct zug* m) {
+    int schlag = brett[m->nach] != 0 || (m->flag & F_EP);
     ausfuehren(m, &hist_u[hist_n]);
     hist_z[hist_n++] = *m;
     letzter_von = m->von; letzter_nach = m->nach;
     ende_pruefen();
+    st_spielen(ende == 1 ? ST_GEWONNEN : ende == 2 ? ST_VERLOREN : ende == 3 ? ST_ABLEGEN
+               : im_schach(seite) ? ST_REIHE : schlag ? ST_PUNKT : ST_ABLEGEN);
 }
 
 static void zug_zurueck(void) {
@@ -432,8 +437,9 @@ static void zeichnen(void) {
     taste(PX0, 160, 140, "Neu        (N)");
     taste(PX0, 192, 140, "Zurueck    (U)");
     taste(PX0, 224, 140, "Stufe      (L)");
-    gfx_draw_text(win, PX0, 270, "Rochade, e.p., Matt", COLOR_DARK_GREY);
-    gfx_draw_text(win, PX0, 286, "Umwandl. -> Dame", COLOR_DARK_GREY);
+    taste(PX0, 256, 140, st_aktiv() ? "Ton an    (F9)" : "Ton aus   (F9)");
+    gfx_draw_text(win, PX0, 302, "Rochade, e.p., Matt", COLOR_DARK_GREY);
+    gfx_draw_text(win, PX0, 318, "Umwandl. -> Dame", COLOR_DARK_GREY);
 }
 
 static void neues_spiel(void) { grundstellung(); }
@@ -450,6 +456,7 @@ static void klick(int x, int y) {
         if (y >= 160 && y < 184) { neues_spiel(); return; }
         if (y >= 192 && y < 216) { zug_zurueck(); return; }
         if (y >= 224 && y < 248) { stufe = stufe % 3 + 1; return; }
+        if (y >= 256 && y < 280) { st_umschalten(); return; }
     }
     if (ende || denkt || seite < 0) return;
     int c = (x - RAND) / ZELLE, r = y / ZELLE;
@@ -484,7 +491,8 @@ void _start(void) {
         else if (e.type == EVT_CLICK) { klick(e.param1, e.param2); dirty = 1; }
         else if (e.type == EVT_KEY) {
             int c = e.param1; if (c >= 'A' && c <= 'Z') c += 32;
-            if (c == 'n') neues_spiel();
+            if (st_taste(c)) { }
+            else if (c == 'n') neues_spiel();
             else if (c == 'u') zug_zurueck();
             else if (c == 'l') stufe = stufe % 3 + 1;
             dirty = 1;

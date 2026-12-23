@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -187,6 +188,7 @@ void wm_destroy_window(int id);
  * damit kein "Geisterfenster" ohne dazugehoerigen Prozess uebrig
  * bleibt. */
 void wm_destroy_windows_for_task(int task_id);
+int  wm_fenster_der_task(int task_id);   /* erstes sichtbares Fenster der Task, -1 = keins */
 
 /* Fenster in den Vordergrund bringen */
 void wm_focus_window(int id);

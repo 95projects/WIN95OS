@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -344,6 +345,7 @@ struct xhci_iin {
     uint8_t flag[256];               /* 1 = Event fuer diesen Platz eingetroffen */
 };
 
+#define XHCI_BULK_X_MAX 4   /* zusaetzliche Bulk-Endpunkte je Geraet (neben dem Hauptpaar) */
 struct xhci_geraet {
     int aktiv;                       /* 0 = freier Platz */
     int slot;                        /* von Enable Slot vergeben */
@@ -441,10 +443,18 @@ struct xhci_geraet {
     /* Einmaliger, nicht blockierender Bulk-IN-Empfang (USB-Netzwerk/Bluetooth, usb_net.c):
      * 0 = frei, 1 = laeuft, 2 = fertig (ok), 3 = fertig (Fehler). Rein additiv zu den
      * blockierenden Transfers oben. */
-    volatile int bulk_async_zustand;
-    uint64_t bulk_async_trb_phys;
-    uint32_t bulk_async_angefragt;
-    uint32_t bulk_async_ist;
+    /* Dez 2026: weitere Bulk-Endpunkte desselben Geraets (Verbundgeraete: Massenspeicher + CDC, Modem mit mehreren
+     * seriellen Schnittstellen). Das erste Paar je Richtung bleibt der Hauptweg (die Felder bulk_in_ und bulk_out_), jeder weitere
+     * Endpunkt bekommt hier einen eigenen Ring und wird ueber seine Endpunktadresse gefunden. */
+    struct { struct xhci_trb* ring; int index; int cycle; uint8_t dci; } bulk_x[XHCI_BULK_X_MAX];
+    /* Einmalige Bulk-IN-Empfaenge: je Endpunkt ein eigener Zustand, damit ein Geraet mit mehreren Anschluessen
+     * (Modem: AT und Gespraechston) gleichzeitig empfangen kann. dci == 0 = Platz frei. */
+    struct xhci_bulk_async {
+        uint8_t dci;
+        volatile int zustand;          /* 0 = frei, 1 = laeuft, 2 = fertig, 3 = Fehler */
+        uint64_t trb_phys;
+        uint32_t angefragt, ist;
+    } async_in[1 + XHCI_BULK_X_MAX];
 
     /* Isochroner Ausgabe-Endpunkt (USB-Audio, usb_audio.c): eigener Ring + Pufferbereich,
      * je ein Paket (= ein Frame) pro TRB. Rein additiv. */
@@ -1382,6 +1392,38 @@ static void endpoint_zuruecksetzen(struct xhci_geraet* g, int dci) {
     serial_debug_print("[xhci] Endpunkt-Halt aufgeloest (Reset Endpoint + Set TR Dequeue Pointer).\n");
 }
 
+/* Bulk-Ring zu einer Endpunktadresse finden (Dez 2026). anlegen=1: fuer die Einrichtung (Hauptpaar, wenn die Richtung frei
+ * ist oder dieselbe DCI hat, sonst ein Zusatzeintrag). anlegen=0: fuer Transfers; eine unbekannte Adresse faellt auf den
+ * Hauptweg zurueck, wie bisher. Rueckgabe 0 = nichts passend/kein Platz. */
+struct bulk_ref { struct xhci_trb** ring; int* index; int* cycle; uint8_t* dci; int haupt; int x; };
+static int bulk_ref_suchen(struct xhci_geraet* g, uint8_t ep_adresse, int richtung_in, int anlegen, struct bulk_ref* r) {
+    int dci = 2 * (int)(ep_adresse & 0x0F) + (richtung_in ? 1 : 0);
+    struct xhci_trb** hr = richtung_in ? &g->bulk_in_ring : &g->bulk_out_ring;
+    uint8_t* hd = richtung_in ? &g->bulk_in_dci : &g->bulk_out_dci;
+    int* hi = richtung_in ? &g->bulk_in_ring_index : &g->bulk_out_ring_index;
+    int* hc = richtung_in ? &g->bulk_in_ring_cycle : &g->bulk_out_ring_cycle;
+    r->haupt = 1; r->x = -1;
+    if (*hr && *hd == dci) { r->ring = hr; r->index = hi; r->cycle = hc; r->dci = hd; return 1; }
+    for (int i = 0; i < XHCI_BULK_X_MAX; i++)
+        if (g->bulk_x[i].ring && g->bulk_x[i].dci == dci) {
+            r->ring = &g->bulk_x[i].ring; r->index = &g->bulk_x[i].index; r->cycle = &g->bulk_x[i].cycle; r->dci = &g->bulk_x[i].dci;
+            r->haupt = 0; r->x = i; return 1;
+        }
+    if (anlegen) {
+        if (!*hr) { r->ring = hr; r->index = hi; r->cycle = hc; r->dci = hd; return 1; }
+        for (int i = 0; i < XHCI_BULK_X_MAX; i++)
+            if (!g->bulk_x[i].ring) {
+                r->ring = &g->bulk_x[i].ring; r->index = &g->bulk_x[i].index; r->cycle = &g->bulk_x[i].cycle; r->dci = &g->bulk_x[i].dci;
+                r->haupt = 0; r->x = i; return 1;
+            }
+        /* alles belegt: wie frueher das Hauptpaar ersetzen */
+        r->ring = hr; r->index = hi; r->cycle = hc; r->dci = hd; return 1;
+    }
+    r->ring = hr; r->index = hi; r->cycle = hc; r->dci = hd;   /* unbekannte Adresse: Hauptweg wie bisher */
+    return *hr != 0;
+}
+
+
 /* Wie endpoint_zuruecksetzen() oben, aber fuer einen BELIEBIGEN Ring
  * (Bulk-IN/-OUT statt fest verdrahtet EP0) — Mass-Storage-Geraete
  * brauchen genau dieselbe Wiederherstellung, wenn ein Bulk-Transfer
@@ -1780,15 +1822,19 @@ static int fremdes_event_weiterleiten(struct xhci_trb* ev) {
     /* Einmaliger Bulk-IN-Empfang (bulk_in_starten): Ergebnis festhalten, der Aufrufer holt es ab. */
     for (int i = 0; i < XHCI_MAX_GERAETE; i++) {
         struct xhci_geraet* g = &geraete[i];
-        if (!g->aktiv || g->bulk_async_zustand != 1 || g->bulk_async_trb_phys != zeigt_auf) continue;
-        if (code == TRB_COMPLETION_SUCCESS || code == TRB_COMPLETION_SHORT_PACKET) {
-            uint32_t rest = ev->status & 0xFFFFFF;
-            g->bulk_async_ist = (g->bulk_async_angefragt > rest) ? g->bulk_async_angefragt - rest : 0;
-            g->bulk_async_zustand = 2;
-        } else {
-            g->bulk_async_zustand = 3;
+        if (!g->aktiv) continue;
+        for (int k = 0; k <= XHCI_BULK_X_MAX; k++) {
+            struct xhci_bulk_async* as = &g->async_in[k];
+            if (as->zustand != 1 || as->trb_phys != zeigt_auf) continue;
+            if (code == TRB_COMPLETION_SUCCESS || code == TRB_COMPLETION_SHORT_PACKET) {
+                uint32_t rest = ev->status & 0xFFFFFF;
+                as->ist = (as->angefragt > rest) ? as->angefragt - rest : 0;
+                as->zustand = 2;
+            } else {
+                as->zustand = 3;
+            }
+            return 1;
         }
-        return 1;
     }
 
     for (int i = 0; i < XHCI_MAX_GERAETE; i++) {
@@ -2068,15 +2114,16 @@ static int xhci_bulk_endpunkt_einrichten_c(uint8_t adresse, uint8_t ep_adresse,
         serial_debug_putc('\n');
     }
 
-    struct xhci_trb** ring_feld = richtung_in ? &g->bulk_in_ring : &g->bulk_out_ring;
+    struct bulk_ref br;
+    bulk_ref_suchen(g, ep_adresse, richtung_in, 1, &br);
+    struct xhci_trb** ring_feld = br.ring;
     *ring_feld = (struct xhci_trb*)dma_alloc_page();
     if (!*ring_feld) {
         serial_debug_print("[xhci] Bulk-Ring-Allokation fehlgeschlagen.\n");
         return 0;
     }
     memset(*ring_feld, 0, 4096);
-    if (richtung_in) { g->bulk_in_ring_index = 0; g->bulk_in_ring_cycle = 1; g->bulk_in_dci = (uint8_t)dci; }
-    else             { g->bulk_out_ring_index = 0; g->bulk_out_ring_cycle = 1; g->bulk_out_dci = (uint8_t)dci; }
+    *br.index = 0; *br.cycle = 1; *br.dci = (uint8_t)dci;
 
     {
         struct xhci_trb* link = &(*ring_feld)[XHCI_RING_TRBS - 1];
@@ -2191,11 +2238,13 @@ static int xhci_bulk_transfer_c(uint8_t adresse, uint8_t ep_adresse,
         return -1;
     }
 
-    struct xhci_trb* ring = richtung_in ? g->bulk_in_ring : g->bulk_out_ring;
+    struct bulk_ref br;
+    if (!bulk_ref_suchen(g, ep_adresse, richtung_in, 0, &br)) return -1;
+    struct xhci_trb* ring = *br.ring;
     if (!ring) return -1;
-    int* index = richtung_in ? &g->bulk_in_ring_index : &g->bulk_out_ring_index;
-    int* cycle = richtung_in ? &g->bulk_in_ring_cycle : &g->bulk_out_ring_cycle;
-    uint8_t dci = richtung_in ? g->bulk_in_dci : g->bulk_out_dci;
+    int* index = br.index;
+    int* cycle = br.cycle;
+    uint8_t dci = *br.dci;
 
     for (int versuch = 0; versuch < 2; versuch++) {
         if (*index >= XHCI_RING_TRBS - 1) {   /* Link-TRB ueberspringen, Cycle drehen */
@@ -2334,48 +2383,59 @@ static int xhci_bulk_transfer_c(uint8_t adresse, uint8_t ep_adresse,
 
 /* Einmaligen Bulk-IN-Empfang scharf machen, OHNE zu warten. Das Ergebnis kommt als Transfer-Event
  * und wird in fremdes_event_weiterleiten() festgehalten. Rueckgabe 1 = scharf, 0 = nicht moeglich. */
+static struct xhci_bulk_async* bulk_async_finden(struct xhci_geraet* g, uint8_t dci, int anlegen) {
+    for (int k = 0; k <= XHCI_BULK_X_MAX; k++) if (g->async_in[k].dci == dci) return &g->async_in[k];
+    if (anlegen) for (int k = 0; k <= XHCI_BULK_X_MAX; k++) if (!g->async_in[k].dci) { g->async_in[k].dci = dci; return &g->async_in[k]; }
+    return 0;
+}
+
 static int xhci_bulk_in_starten_c(uint8_t adresse, uint8_t ep_adresse, void* daten, uint32_t laenge) {
-    (void)ep_adresse;
     struct xhci_geraet* g = geraet_finden(adresse);
-    if (!g || !g->bulk_in_ring || g->bulk_async_zustand != 0 || laenge == 0 || laenge > 0x1FFFFu) return 0;
-    struct xhci_trb* ring = g->bulk_in_ring;
-    if (g->bulk_in_ring_index >= XHCI_RING_TRBS - 1) {   /* Link-TRB: alter Zyklus, dann drehen (wie im blockierenden Weg) */
+    if (!g || laenge == 0 || laenge > 0x1FFFFu) return 0;
+    struct bulk_ref br;
+    if (!bulk_ref_suchen(g, ep_adresse, 1, 0, &br) || !*br.ring) return 0;
+    struct xhci_bulk_async* as = bulk_async_finden(g, *br.dci, 1);
+    if (!as || as->zustand != 0) return 0;
+    struct xhci_trb* ring = *br.ring;
+    if (*br.index >= XHCI_RING_TRBS - 1) {   /* Link-TRB: alter Zyklus, dann drehen (wie im blockierenden Weg) */
         ring[XHCI_RING_TRBS - 1].control =
-            (TRB_TYPE_LINK << TRB_TYPE_SHIFT) | (1u << 1) | (uint32_t)g->bulk_in_ring_cycle;
-        g->bulk_in_ring_index = 0;
-        g->bulk_in_ring_cycle = !g->bulk_in_ring_cycle;
+            (TRB_TYPE_LINK << TRB_TYPE_SHIFT) | (1u << 1) | (uint32_t)*br.cycle;
+        *br.index = 0;
+        *br.cycle = !*br.cycle;
     }
-    struct xhci_trb* trb = &ring[g->bulk_in_ring_index];
+    struct xhci_trb* trb = &ring[*br.index];
     uint64_t daten_phys = dma_phys(daten);
     trb->parameter_lo = (uint32_t)(daten_phys & 0xFFFFFFFF);
     trb->parameter_hi = (uint32_t)(daten_phys >> 32);
     trb->status = laenge & 0x1FFFFu;
-    g->bulk_async_trb_phys = dma_phys(trb);
-    g->bulk_async_angefragt = laenge;
-    g->bulk_async_ist = 0;
-    g->bulk_async_zustand = 1;
-    trb->control = (TRB_TYPE_NORMAL << TRB_TYPE_SHIFT) | TRB_IOC | (uint32_t)g->bulk_in_ring_cycle;
-    g->bulk_in_ring_index++;
-    doorbell_klingeln(g->slot * 4, (uint32_t)g->bulk_in_dci);
+    as->trb_phys = dma_phys(trb);
+    as->angefragt = laenge;
+    as->ist = 0;
+    as->zustand = 1;
+    trb->control = (TRB_TYPE_NORMAL << TRB_TYPE_SHIFT) | TRB_IOC | (uint32_t)*br.cycle;
+    (*br.index)++;
+    doorbell_klingeln(g->slot * 4, (uint32_t)*br.dci);
     return 1;
 }
 
 /* Ergebnis abholen: >0 = Bytes empfangen (Empfang ist danach wieder frei), 0 = laeuft noch,
  * -1 = Fehler (Endpunkt wurde zurueckgesetzt, Empfang wieder frei). */
 static int xhci_bulk_in_ergebnis_c(uint8_t adresse, uint8_t ep_adresse) {
-    (void)ep_adresse;
     interrupt_events_verarbeiten();
     struct xhci_geraet* g = geraet_finden(adresse);
     if (!g) return -1;
-    if (g->bulk_async_zustand == 1) return 0;
-    if (g->bulk_async_zustand == 2) {
-        g->bulk_async_zustand = 0;
-        return g->bulk_async_ist ? (int)g->bulk_async_ist : -2;   /* -2: leeres Paket, wieder frei */
+    struct xhci_bulk_async* as = bulk_async_finden(g, (uint8_t)(2 * (ep_adresse & 0x0F) + 1), 0);
+    if (!as) return -1;   /* nichts scharf gemacht */
+    if (as->zustand == 1) return 0;
+    if (as->zustand == 2) {
+        as->zustand = 0;
+        return as->ist ? (int)as->ist : -2;   /* -2: leeres Paket, wieder frei */
     }
-    if (g->bulk_async_zustand == 3) {
-        bulk_endpoint_zuruecksetzen(g, g->bulk_in_dci, g->bulk_in_ring,
-                                    &g->bulk_in_ring_index, &g->bulk_in_ring_cycle);
-        g->bulk_async_zustand = 0;
+    if (as->zustand == 3) {
+        struct bulk_ref br;
+        if (bulk_ref_suchen(g, (uint8_t)(as->dci >> 1), 1, 0, &br) && *br.ring)
+            bulk_endpoint_zuruecksetzen(g, *br.dci, *br.ring, br.index, br.cycle);
+        as->zustand = 0;
         return -1;
     }
     return -1;   /* nichts scharf gemacht */
@@ -4896,4 +4956,30 @@ int xhci_s3_wecken(void) {
     }
     cc = vorher;
     return laufend;
+}
+
+
+/* Root-Port in den Suspend (U3) setzen, damit ein Geraet mit eingeschaltetem Remote-Wakeup den Rechner wecken kann (Standby, aufwachen.c).
+ * Nur fuer einen Port mit aktivem Geraet; das Geraet muss vorher den Remote-Wakeup freigegeben haben.
+ * Rueckgabe 0 = Port steht in U3 (PCI-Ort des Controllers in bus, dev und fn), sonst -1. Beim Aufwachen setzt xhci_s3_wecken den Controller
+ * ohnehin zurueck; kommt es nicht zum Schlaf, bleibt der Port bis dahin einfach ruhig. */
+int xhci_port_suspendieren(int vport, int* bus, int* dev, int* fn) {
+    int l; struct xhci_ctrl* c = ctrl_von_port(vport, &l);
+    if (!c) return -1;
+    struct xhci_ctrl* vorher = cc;
+    cc = c;
+    int rc = -1;
+    uint32_t v = portsc_lesen(l);
+    if ((v & XHCI_PORTSC_CCS) && (v & XHCI_PORTSC_PED)) {
+        uint32_t n = portsc_neutral_lesen(l) & ~(0xFu << 5);
+        n |= (3u << 5) | (1u << 16);                      /* PLS = U3, Link-State-Write-Strobe */
+        portsc_schreiben_ohne_wc(l, n);
+        for (int t = 0; t < 30; t++) {                     /* bis 30 ms; der Standard nennt 10 ms */
+            timer_busy_delay_ms(1);
+            if (((portsc_lesen(l) >> 5) & 0xF) == 3) { rc = 0; break; }
+        }
+        if (rc == 0) { *bus = c->s_d_bus; *dev = c->s_d_device; *fn = c->s_d_function; }
+    }
+    cc = vorher;
+    return rc;
 }

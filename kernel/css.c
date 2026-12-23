@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -115,7 +116,9 @@ struct cplx {
 #define IMP_MAX 16
 struct kfstop { int off; const struct decl* d; int nd; };
 struct css_kf { const char* name; int nl; int nstops; struct kfstop* stops; struct css_kf* next; };
+struct zsel { const struct cplx* c; struct zsel* next; };   /* Selektoren mit :hover/:active/:focus */
 struct css_stylesheet {
+    struct zsel* zsels;
     struct css_kf* kfs;
     struct ablk* arena;
     struct cplx* b_id[BK];
@@ -379,8 +382,8 @@ static void nth_parsen(const char* p, const char* e, int* a, int* b) {
 }
 
 /* ─── Zustand fuer :hover / :active / :focus (vom Browser gesetzt) ───
- * Nur Zeiger werden verglichen (nie dereferenziert), ein veralteter Zeiger nach dem Freigeben der Seite schadet also nicht;
- * der Browser setzt sie trotzdem beim Seitenwechsel zurueck. g_css_zregeln = es gibt (seit dem letzten Zuruecksetzen) Regeln,
+ * Die Zeiger werden beim Vergleich auch verfolgt (Elternkette): darum loescht css_zustand_vergessen sie,
+ * sobald ein Knoten freigegeben wird. g_css_zregeln = es gibt (seit dem letzten Zuruecksetzen) Regeln,
  * die von diesem Zustand abhaengen: nur dann lohnt sich ein neues Layout bei Zustandswechsel. */
 struct dom_node* css_z_hover = 0;
 struct dom_node* css_z_active = 0;
@@ -390,6 +393,13 @@ void css_zustand_setzen(struct dom_node* hover, struct dom_node* active) {
     css_z_hover = hover; css_z_active = active;
 }
 void css_zustand_melden(void) { g_css_z_dirty = 1; }
+void (*css_knoten_vergessen_fn)(struct dom_node* n);   /* vom Browser gesetzt: eigene Zeiger auf den Knoten loeschen */
+/* n wird freigegeben (z. B. Skript ersetzt den Inhalt unter der Maus): sonst liefe der Stildurchlauf in freigegebenen Speicher */
+void css_zustand_vergessen(struct dom_node* n) {
+    if (css_z_hover == n) css_z_hover = 0;
+    if (css_z_active == n) css_z_active = 0;
+    if (css_knoten_vergessen_fn) css_knoten_vergessen_fn(n);
+}
 int (*css_besucht_fn)(struct dom_node* a);      /* vom Browser gesetzt: wurde die Adresse des Links schon besucht? */
 int css_zustandsregeln_da(void) { return g_css_zregeln; }
 void css_zustandsregeln_loeschen(void) { g_css_zregeln = 0; g_css_z_dirty = 0; }
@@ -630,8 +640,30 @@ static struct cplx* cplx_parsen(struct ablk** ar, const char* p, const char* e, 
     return c;
 }
 
+/* welche Zustaende (ZZ_*) kommen in der Bedingung bzw. im Selektor vor? */
+static int cplx_zustaende(const struct cplx* c);
+static int cond_zustaende(const struct cond* cd) {
+    if (cd->t == CT_PSEUDO) {
+        if (cd->pc == PC_HOVER) return ZZ_HOVER;
+        if (cd->pc == PC_ACTIVE) return ZZ_ACTIVE;
+        if (cd->pc == PC_FOCUS || cd->pc == PC_FOCUS_WITHIN || cd->pc == PC_FOCUS_VISIBLE) return ZZ_FOKUS;
+        return 0;
+    }
+    if (cd->t == CT_NOT || cd->t == CT_IS || cd->t == CT_HAS) {
+        int z = 0; for (const struct cplx* l = cd->sub; l; l = l->next) z |= cplx_zustaende(l);
+        return z;
+    }
+    return 0;
+}
+static int comp_zustaende(const struct comp* k) { int z = 0; for (int i = 0; i < k->ncond; i++) z |= cond_zustaende(&k->conds[i]); return z; }
+static int cplx_zustaende(const struct cplx* c) { int z = 0; for (int i = 0; i < c->nparts; i++) z |= comp_zustaende(&c->parts[i]); return z; }
+
 /* ─── Einsortieren in die Hash-Tabellen ─── */
 static void sel_einhaengen(struct css_stylesheet* sh, struct cplx* c) {
+    if (cplx_zustaende(c)) {
+        struct zsel* z = (struct zsel*)ar_alloc(&sh->arena, (int)sizeof *z);
+        if (z) { z->c = c; z->next = sh->zsels; sh->zsels = z; }
+    }
     struct comp* sub = &c->parts[c->nparts - 1];
     for (int i = 0; i < sub->ncond; i++) {
         if (sub->conds[i].t == CT_ID) {
@@ -1455,6 +1487,44 @@ static int match_links(const struct cplx* s, int i, struct dom_node* n) {
 
 static int cplx_match(const struct cplx* s, struct dom_node* n) {
     return match_links(s, s->nparts - 1, n);
+}
+
+/* passt e zu allen Bedingungen der Komponente, die NICHT vom Zustand abhaengen? (bewusst grosszuegig) */
+static int comp_locker(const struct comp* k, struct dom_node* n) {
+    if (k->taglen) {
+        struct comp t = *k; t.ncond = 0;
+        if (!comp_match(&t, n)) return 0;
+    }
+    for (int i = 0; i < k->ncond; i++) {
+        if (cond_zustaende(&k->conds[i])) continue;
+        struct comp t; t.tag = 0; t.taglen = 0; t.comb = 0; t.ncond = 1; t.conds = &k->conds[i];
+        g_budget = 2000;
+        if (!comp_match(&t, n)) return 0;
+    }
+    return 1;
+}
+static int blatt_art(const struct css_stylesheet* sh, struct dom_node* e, int zustaende) {
+    int art = 0;
+    for (const struct zsel* z = sh ? sh->zsels : 0; z; z = z->next) {
+        const struct cplx* c = z->c;
+        for (int k = 0; k < c->nparts; k++) {
+            const struct comp* p = &c->parts[k];
+            if (!(comp_zustaende(p) & zustaende)) continue;
+            /* :has(...:hover) -- betroffen ist ein Vorfahr, nicht e selbst */
+            for (int i = 0; i < p->ncond; i++) if (p->conds[i].t == CT_HAS && (cond_zustaende(&p->conds[i]) & zustaende)) {
+                for (const struct cplx* l = p->conds[i].sub; l; l = l->next)
+                    if (comp_locker(&l->parts[l->nparts - 1], e)) art |= ZA_VOLL;
+            }
+            if (!comp_locker(p, e)) continue;
+            if (k == c->nparts - 1) art |= ZA_SELBST;
+            else if (c->parts[k + 1].comb == '+' || c->parts[k + 1].comb == '~') art |= ZA_GESCHW;
+            else art |= ZA_UNTER;
+        }
+    }
+    return art;
+}
+int css_zustand_art(struct css_stylesheet* autor, struct dom_node* e, int zustaende) {
+    return blatt_art(g_ua, e, zustaende) | blatt_art(autor, e, zustaende);
 }
 
 /* ─── Treffer sammeln ─── */

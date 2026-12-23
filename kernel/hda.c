@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -102,8 +103,8 @@
 
 #define HDA_JACK_TICK_INTERVALL_TICKS 100   /* ~1s bei 100 Hz, siehe timer.c */
 
-#define BDL_EINTRAEGE 8      /* kleinerer Ring als bei AC'97 reicht hier —
-                              * gleiches Prinzip, siehe hda_schreiben() */
+#define BDL_EINTRAEGE 16     /* Zweierpotenz. 16 x 4 KB = rund 340 ms Vorrat: der Mischer laeuft auf demselben Kern wie die
+                              * Oberflaeche und kommt bei grossen Videobildern nicht immer rechtzeitig dran */
 #define PUFFER_GROESSE 4096
 
 struct hda_bdl_eintrag {
@@ -653,6 +654,7 @@ static int32_t interp_l = 0, interp_r = 0;   /* letzter Eingabewert fuer die Int
 static int konf_fehler = 0;   /* 0 ok, 1 Rate unbekannt, 2 Rate vom Codec nicht unterstuetzt, 3 Bittiefe */
 static uint32_t konf_pcm = 0;
 static int konv_aktiv = 0;   /* analog: Software-Umrechnung (Rate hoch / Mono->Stereo) aktiv */
+static uint32_t hw_rate = 48000;   /* Abtastrate, mit der die Hardware laeuft (fuer die Unterlauf-Erkennung) */
 static int hda_stream_konfigurieren(uint32_t sample_rate, uint8_t channels, uint8_t bits) {
     if (channels != 1 && channels != 2) return -1;
     if (bits == 0) bits = 16;   /* Vorgabe wie bisher, falls Aufrufer nichts angibt */
@@ -710,6 +712,7 @@ static int hda_stream_konfigurieren(uint32_t sample_rate, uint8_t channels, uint
     }
 
     int rate_idx = -1;
+    hw_rate = sample_rate ? sample_rate : 48000u;
     for (unsigned i = 0; i < sizeof(hda_raten) / sizeof(hda_raten[0]); i++) {
         if (hda_raten[i].hz == sample_rate) { rate_idx = (int)i; break; }
     }
@@ -888,9 +891,34 @@ static void hda_stream_anhalten(void) {
  * unten NIE endlos drehen (Systemeinfrierer beim Klang/Herunterfahren). */
 #define HDA_STALL_TICKS 100              /* ~1 s ohne LPIB-Bewegung = haengt (100 Hz) */
 
+/* Unterlauf erkennen. LPIB allein kann nicht unterscheiden, ob der Ring fast voll ist oder die Hardware den Schreiber schon
+ * ueberholt hat: im zweiten Fall wartete der Treiber auf "freie" Scheiben, waehrend alte Stuecke noch einmal erklangen
+ * (Wiederholungen wie bei einer haengenden CD). Deshalb wird der Vorrat mitgezaehlt. Ist er aufgebraucht, wird der Ring
+ * geleert und direkt hinter der gerade gespielten Scheibe weitergeschrieben: eine kurze Pause statt Wiederholungen. */
+static int32_t vorrat_bytes = 0;
+static uint32_t vorrat_lpib = 0;
+static uint64_t vorrat_tick = 0;
+static void vorrat_pruefen(void) {
+    uint32_t ring = BDL_EINTRAEGE * slot_bytes;
+    uint32_t lpib = reg_r32(ausgangs_stream_offset + SD_LPIB) % ring;
+    uint64_t jetzt = timer_get_ticks();
+    if (!laeuft) { vorrat_bytes = 0; vorrat_lpib = lpib; vorrat_tick = jetzt; return; }
+    uint32_t gespielt = (lpib + ring - vorrat_lpib) % ring;
+    uint32_t ring_ticks = (uint32_t)((uint64_t)ring * 100 / (hw_rate * 4u));
+    int zu_spaet = ring_ticks > 4 && jetzt - vorrat_tick >= ring_ticks - 2;   /* LPIB kann einmal ganz herum sein */
+    vorrat_lpib = lpib; vorrat_tick = jetzt;
+    vorrat_bytes -= (int32_t)gespielt;
+    if (vorrat_bytes > 0 && !zu_spaet) return;
+    memset(ring_puffer, 0, BDL_EINTRAEGE * PUFFER_GROESSE);
+    dma_zurueckschreiben(ring_puffer, BDL_EINTRAEGE * PUFFER_GROESSE);
+    schreib_index = (int)((lpib / slot_bytes + 1) % BDL_EINTRAEGE);
+    vorrat_bytes = (int32_t)(slot_bytes - lpib % slot_bytes);
+}
+
 /* Wartet, bis ein Ringpuffer-Slot frei ist. 1 = frei, 0 = Stream haengt
  * (Wiedergabe wird abgebrochen). */
 static int slot_frei_warten(void) {
+    vorrat_pruefen();
     uint32_t letzte = reg_r32(ausgangs_stream_offset + SD_LPIB);
     uint32_t letzte_pos = posbuf ? posbuf[posbuf_index * 2] : 0;
     uint64_t seit = timer_get_ticks();
@@ -970,6 +998,7 @@ static int hda_schreiben_hdmi(const void* data, uint32_t laenge) {
             laeuft = 1;
             hda_krume("wr RUN gesetzt", 0);
         }
+        vorrat_bytes += (int32_t)slot_bytes;
         schreib_index = (schreib_index + 1) % BDL_EINTRAEGE;
         q += hdmi_mono ? n : 2 * n;
         frames_rest -= n;
@@ -1001,6 +1030,7 @@ static int hda_schreiben(const void* data, uint32_t laenge) {
             laeuft = 1;
         }
 
+        vorrat_bytes += (int32_t)slot_bytes;
         schreib_index = (schreib_index + 1) % BDL_EINTRAEGE;
         quelle += chunk;
         rest -= chunk;

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -58,6 +59,8 @@
 #include "uvc.h"
 #include "usb_mikro.h"
 #include "sdhci.h"
+#include "modem.h"
+#include "mobilfunk.h"
 #include "rtsx.h"
 #include "watchdog.h"
 void linux_kernel_bereich(uint64_t von, uint64_t bis);
@@ -1801,6 +1804,9 @@ void kmain(struct boot_info* binfo) {
         } else if (sys.anmeldung_erforderlich) {
             boot_log("Anmeldung erforderlich");
             programm_login_open();
+        } else {
+            boot_log("Ohne Anmeldung - Profil des ersten Kontos");
+            programm_ohne_anmeldung(sys.konten_anzahl > 0 ? sys.konten[0].name : "Standard");
         }
     } else {
         boot_log("Kein FAT32-Schreibzugriff - Anmeldung uebersprungen");
@@ -1975,6 +1981,10 @@ void kmain(struct boot_info* binfo) {
         uvc_tick();
         usb_mikro_tick();
         sdhci_tick();
+        akku_tick();     /* vor modem_tick(): ein RP2040 mit Akku-Daten soll nicht als Modem angesprochen werden */
+        modem_tick();
+        mobilfunk_tick();
+        mobilfunk_ui_tick();
         rtsx_tick();
         usb_msc_tick();
         bt_tick();
@@ -2004,6 +2014,7 @@ void kmain(struct boot_info* binfo) {
         programm_browser_tick(); haenger_marke("programm_browser_tick");
         programm_defrag_tick(); haenger_marke("programm_defrag_tick");
         programm_medienwiedergabe_tick(); haenger_marke("programm_medienwiedergabe_tick");
+        { extern void terminal_tick(void); terminal_tick(); haenger_marke("terminal_tick"); }   /* Dez 2026: serielles Terminal */
         programm_videoplayer_tick(); haenger_marke("programm_videoplayer_tick");
         hda_tick(); haenger_marke("hda_tick");
         wh_tick(); haenger_marke("wh_tick");

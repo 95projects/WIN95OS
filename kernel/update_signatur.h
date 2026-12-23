@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -70,6 +71,14 @@ struct update_signatur {
  * m = das schon geladene Update-Manifest. */
 void update_signatur_pruefen(const char* text, uint32_t len, const struct manifest* m,
                              struct update_signatur* out);
+
+/* Wie update_signatur_pruefen(), aber gegen einen frei gewaehlten oeffentlichen Schluessel (PEM: "BEGIN PUBLIC KEY" oder ein
+ * Zertifikat) statt gegen den eingebauten - fuer Paketquellen mit eigenem Schluessel (95get, Weg 3). Ohne lesbaren Schluessel:
+ * USIG_KEIN_SCHLUESSEL. */
+void update_signatur_pruefen_schluessel(const char* text, uint32_t len, const struct manifest* m,
+                                        struct update_signatur* out, const char* pem, uint32_t pem_len);
+/* 0 = PEM ist ein brauchbarer RSA-Schluessel; fp = Fingerabdruck "AB:CD:..." (mind. 24 Zeichen), darf 0 sein */
+int update_schluessel_pem_pruefen(const char* pem, uint32_t len, char* fp, int max);
 
 /* Signierte SHA-256 fuer einen Manifest-Pfad, 0 wenn nicht enthalten. */
 const struct update_sig_eintrag* update_signatur_eintrag(const struct update_signatur* s, const char* pfad);

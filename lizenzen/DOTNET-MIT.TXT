@@ -1,0 +1,34 @@
+.NET 8 Laufzeit (Linux-Schicht: Ubuntu-Pakete dotnet-host-8.0, dotnet-hostfxr-8.0, dotnet-runtime-8.0 8.0.34-0ubuntu1~24.04.1, in /usr/lib/dotnet)
+.NET 8 runtime (Linux layer: Ubuntu packages dotnet-host-8.0, dotnet-hostfxr-8.0, dotnet-runtime-8.0 8.0.34-0ubuntu1~24.04.1, in /usr/lib/dotnet)
+
+Quelle / Source:  https://archive.ubuntu.com/ubuntu/  (Quellpaket / source package: dotnet8, "apt-get source dotnet8")
+Lizenz / License: MIT (dotnet/runtime); Drittanteile siehe / third-party parts see /usr/lib/dotnet/ThirdPartyNotices.txt im Linux-Abbild / in the Linux image
+
+Der vollstaendige Lizenztext liegt im Linux-Abbild unter /usr/lib/dotnet/LICENSE.txt und /usr/share/doc/dotnet-runtime-8.0/copyright.
+The full license text is in the Linux image at /usr/lib/dotnet/LICENSE.txt and /usr/share/doc/dotnet-runtime-8.0/copyright.
+
+Die Windows-Laufzeit (dotnet.exe, coreclr.dll ...) wird NICHT mitgeliefert (siehe DOTNET_STATUS.md).
+The Windows runtime (dotnet.exe, coreclr.dll ...) is NOT included (see DOTNET_STATUS.md).
+The MIT License (MIT)
+
+Copyright (c) .NET Foundation and Contributors
+
+All rights reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

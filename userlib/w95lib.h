@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -35,7 +36,9 @@
 #include <stdint.h>
 #include <stddef.h>
 
+#ifndef NULL   /* <stddef.h> definiert es schon gleich */
 #define NULL ((void*)0)
+#endif
 
 /* ═══════════════════════════════════════════
  * System
@@ -458,6 +461,33 @@ int  ton_aus_schreiben(const void* buf, int bytes);   /* wartet, bis der Ton ueb
 int  ton_aus_latenz_ms(void);                    /* geschaetzte Verzoegerung Schreiben -> Hoeren (ms), 0 = nicht offen */
 void ton_aus_schliessen(void);
 
+/* ── Tonkanaele (Dez 2026) ──
+ * Jedes Programm hat bis zu 4 eigene Kanaele, die das System mischt (mehrere Programme klingen gleichzeitig).
+ * Ein Kanal gehoert dem Programm; beim Beenden (auch Absturz) wird er freigegeben.
+ * Rueckgabe der Oeffnen-/Abspielaufrufe: Handle > 0, sonst einer der TON_E_-Werte (Text: ton_fehlertext).
+ * Die ton_aus_*-Aufrufe oben gibt es weiter; sie benutzen einen dieser Kanaele. */
+#define TON_E_KEINE_HW   -1     /* keine Tonhardware oder ungueltige Angaben */
+#define TON_E_BELEGT     -2     /* alle Kanaele des Programms (4) oder des Systems belegt */
+#define TON_E_SPEICHER   -3
+#define TON_E_DATEI      -4     /* Datei fehlt, darf nicht gelesen werden (Recht Dateien) oder ist nicht abspielbar */
+#define TON_E_HANDLE     -5
+#define TON_SCHLEIFE     1      /* flags: endlos wiederholen, bis ton_kanal_schliessen */
+/* Eigener PCM-Strom: 16 Bit, 1 oder 2 Kanaele, 4000-96000 Hz. schreiben wartet, bis alles uebernommen ist;
+ * ton_kanal_frei sagt, wie viele Bytes ohne Warten passen (fuer Programme, die nie haengen duerfen). */
+int  ton_kanal_oeffnen(int rate, int kanaele);
+int  ton_kanal_schreiben(int h, const void* buf, int bytes);
+int  ton_kanal_frei(int h);
+/* Datei abspielen (WAV 8/16/24 Bit, MP3, FLAC, OGG/Opus, M4A/AAC): kehrt sofort zurueck, Laden und Abspielen im Hintergrund.
+ * Laengere Stuecke als etwa 4 Minuten (Stereo, 48 kHz) werden nach dieser Zeit abgeschnitten. */
+int  ton_datei_abspielen(const char* pfad, int lautstaerke, int flags);
+/* Fertigen Klang abspielen (16 Bit, verschraenkt); der Puffer wird kopiert und darf danach geaendert werden. */
+int  ton_puffer_abspielen(const void* pcm, int bytes, int rate, int kanaele, int lautstaerke, int flags);
+int  ton_kanal_lautstaerke(int h, int lautstaerke);     /* 0-100, nur dieser Kanal */
+int  ton_kanal_pause(int h, int an);                    /* Datei/Puffer anhalten (1) oder weiter (0) */
+int  ton_kanal_laeuft(int h);                           /* 1 laeuft oder laedt, 0 fertig, TON_E_DATEI = nicht abspielbar */
+int  ton_kanal_schliessen(int h, int sofort);           /* sofort=0: den Rest noch ausklingen lassen */
+int  ton_fehlertext(char* buf, int max);                /* letzter Ton-Fehler dieses Programms, "" = keiner */
+
 
 /* ── Registrierung (siehe kernel/registry.h) ── */
 #define REG_NONE 0
@@ -488,6 +518,54 @@ int reg_key_enum(const char* pfad, uint32_t index, char* name, uint32_t max);   
 int reg_wert_enum(const char* pfad, uint32_t index, char* name, uint32_t name_max, uint32_t* typ, void* daten, uint32_t daten_max, uint32_t* laenge);
 /* Kontoname Nr. index (0, 1, ...) in name (max <= 64 Byte); Rueckgabe: Kontoart (0 Administrator, 1 Benutzer, 2 Gast) oder -1 am Ende der Liste */
 int konto_name(int index, char* name, int max);
+
+/* ── Retro Watch (Bluetooth LE). Die Strukturen muessen zu kernel/uhr.h passen. ── */
+struct uhr_wecker_st { uint8_t id, stunde, minute, tage, flags; };   /* tage: Bit0 Montag .. Bit6 Sonntag, 0 = einmalig; flags Bit0 = ein */
+struct uhr_status {
+    int32_t groesse, zustand, bereit, gekoppelt, beschaeftigt, zeit_gueltig;
+    uint8_t zeit[8];               /* Ortszeit laut Uhr: Jahr ab 2000, Monat, Tag, Stunde, Minute, Sekunde */
+    int32_t letzte_typ, letzte_status;
+    uint32_t antwort_zaehler;
+    int32_t wecker_gueltig, wecker_n;
+    struct uhr_wecker_st wecker[8];
+    int32_t stopp_gueltig, stopp_zustand;
+    uint32_t stopp_ms;
+    char name[24];
+    char fehler[48];
+};
+int uhr_status(struct uhr_status* s);
+int uhr_aktion(int art);   /* 1 Zeit stellen, 2 Zeit lesen, 3 Wecker lesen, 4 Stoppuhr lesen, 5 verbinden, 6 trennen,
+                              7 Anrufton verbinden, 8 Anrufton trennen, 9 Bluetooth-Einstellungen */
+struct anrufton_status {   /* muss zu kernel/uhr.h passen */
+    int32_t zustand, gemerkt, sprachkanal, modem_ton;
+    uint32_t vom_modem, zum_modem;
+    char name[24];
+    char fehler[96];
+};
+int anrufton_status(struct anrufton_status* s);
+int uhr_meldung(const char* text, int wichtig);
+int uhr_wecker_setzen(const struct uhr_wecker_st* w, int n);
+int uhr_details(int zeile, char* buf, int max);
+
+/* ── Mobilfunk (Modem). Die Struktur muss zu kernel/mobilfunk.h passen. Nichts wird still gesendet: SMS und Anrufe nur auf
+ * Knopfdruck des Benutzers ausloesen. ── */
+struct mobil_status {
+    int32_t groesse, vorhanden, sim, rssi, balken, reg, ereg, funk, im_netz;
+    int32_t anruf, anruf_eingehend, anruf_dauer_s, anruf_grund, anruf_zaehler, sms_zaehler, sms_wartend, sms_senden_frei;
+    int32_t daten_ein, pin_antwort, pin_versuche, pin_gespeichert;
+    char netz[32], modell[32], anruf_nr[40], apn[48];
+};
+/* sim: 1 bereit, 2 PIN, 3 PUK, 4 PIN2, 5 PUK2, 6 andere Sperre, 7 keine SIM; anruf: 0 keiner, 1 waehlt, 2 klingelt beim Gegenueber,
+ * 3 eingehend, 4 verbunden */
+int mobil_status(struct mobil_status* s);
+int mobil_pin(const char* pin, int speichern);
+int mobil_profil(char* buf, int max);                              /* Profilordner "C:\BENUTZER\<Name>\" (mit Backslash) */
+int mobil_sms_senden(const char* pdu_hex, int tpdu_laenge);       /* Kennung > 0; ergebnis() abfragen */
+int mobil_sms_ergebnis(int kennung, int* code);                   /* 0 laeuft, 1 gesendet, 2 Fehler (code: CMS-Nummer, -2 Zeit) */
+int mobil_sms_holen(char* pdu_hex, int max, int* index);          /* Laenge des Hex-Textes, 0 = keine */
+int mobil_sms_loeschen(int index);                                /* erst nach sicherem Speichern aufrufen */
+int mobil_anruf(int aktion, const char* nummer);                  /* 0 waehlen, 1 annehmen, 2 auflegen/abweisen */
+int mobil_einstellen(int art, const char* text, int zahl);        /* 1 APN, 2 Daten ein/aus (zahl) */
 int reg_wert_lesen(const char* pfad, const char* name, uint32_t* typ, void* daten, uint32_t daten_max, uint32_t* laenge);
 int reg_wert_setzen(const char* pfad, const char* name, uint32_t typ, const void* daten, uint32_t laenge);
 int reg_wert_loeschen(const char* pfad, const char* name);

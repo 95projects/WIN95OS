@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -22,6 +23,7 @@
 #include "leiste.h"
 #include "font.h"
 #include "sudokukern.h"
+#include "spielton.h"
 
 #define CELL 48
 #define BW (9 * CELL)
@@ -75,6 +77,7 @@ static void setze(int c, int nv, uint16_t nn, uint16_t grp) {
 }
 static void pruefe_fertig(void) {
     for (int i = 0; i < 81; i++) if (val[i] != sol[i]) return;
+    if (!solved) st_spielen(ST_GEWONNEN);
     solved = 1; tend = sys_get_ticks(); dirty = 1;
 }
 static void rueckgaengig(void) {
@@ -91,13 +94,14 @@ static void wiederholen(void) {
 }
 static void ziffer(int d) {
     if (solved) return;
-    if (fix[sel]) { melde("Vorgegebenes Feld - nicht aenderbar."); return; }
+    if (fix[sel]) { melde("Vorgegebenes Feld - nicht aenderbar."); st_spielen(ST_FEHLER); return; }
     ++grp_nr;
     if (notiz) {
         if (val[sel]) { melde("Feld ist belegt - erst leeren, dann Notizen."); return; }
         setze(sel, 0, (uint16_t)(notes[sel] ^ (1u << d)), grp_nr);
     } else {
         setze(sel, val[sel] == d ? 0 : d, 0, grp_nr);
+        st_spielen(fehler_an && val[sel] && val[sel] != sol[sel] ? ST_FEHLER : ST_KLICK);   /* Fehleranzeige an: falsche Ziffer hoerbar */
         pruefe_fertig();
     }
     dirty = 1;
@@ -269,6 +273,7 @@ static const lk_t K[] = {
     { "Notiz", 't', 0, an_notiz, a_ok }, { "Fehler", 'f', 0, an_fehler, a_ok }, { "Tipp", 'h', 0, 0, a_ok }, { "Auto-Notiz", 'a', 0, 0, a_ok },
     LK_TRENNER,
     { "Rueck", 'z', 0, 0, a_undo }, { "Wiederh", 'y', 0, 0, a_redo },
+    LK_TRENNER, ST_LEISTE,
     LK_TRENNER,
     { "1", '1', 0, 0, a_ok }, { "2", '2', 0, 0, a_ok }, { "3", '3', 0, 0, a_ok }, { "4", '4', 0, 0, a_ok }, { "5", '5', 0, 0, a_ok },
     { "6", '6', 0, 0, a_ok }, { "7", '7', 0, 0, a_ok }, { "8", '8', 0, 0, a_ok }, { "9", '9', 0, 0, a_ok }, { "Leeren", KEY_ENTF, 0, 0, a_ok },
@@ -303,6 +308,7 @@ static void zeichnen(void) {
 static void taste(int c, int mod) {
     int k = (c >= 'A' && c <= 'Z') ? c + 32 : c;
     meldung[0] = 0; dirty = 1;
+    if (st_taste(c)) return;
     if ((mod & MOD_STRG) && k == 'z') { rueckgaengig(); return; }
     if ((mod & MOD_STRG) && k == 'y') { wiederholen(); return; }
     if ((mod & MOD_STRG) && k == 's') { speichern(); return; }

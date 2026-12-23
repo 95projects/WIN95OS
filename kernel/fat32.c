@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -1280,20 +1281,6 @@ int fat32_mkdir(uint32_t dir_cluster, const char* name) {
  */
 int fat32_update_fsinfo(void) {
     if (!write_enabled) return -1;
-
-    {
-        char zeile[80]; int p = 0;
-        const char* hex = "0123456789ABCDEF";
-        const char* txt = "[fat32] update_fsinfo: fat_start_lba="; int j = 0;
-        while (txt[j]) zeile[p++] = txt[j++];
-        for (int nib = 7; nib >= 0; nib--) zeile[p++] = hex[(int)((fs.fat_start_lba >> (nib * 4)) & 0xF)];
-        const char* txt2 = " fat_size="; j = 0;
-        while (txt2[j]) zeile[p++] = txt2[j++];
-        for (int nib = 7; nib >= 0; nib--) zeile[p++] = hex[(int)((fs.fat_size >> (nib * 4)) & 0xF)];
-        zeile[p] = 0;
-        serial_debug_print(zeile);
-        serial_debug_putc('\n');
-    }
 
     /* Kein FSInfo-Sektor im BPB angegeben? Dann nutzt FAT32 den
      * ueblichen Platz direkt hinter dem Bootsektor. */

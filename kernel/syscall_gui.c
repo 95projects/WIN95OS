@@ -1,13 +1,16 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 #include "rechte.h"
 #include "konten.h"
+#include "profil.h"
 #include "virt.h"
 #include "svm.h"
 #include "hv.h"
 #include "syscall_gui.h"
+#include "mobilfunk.h"
 #include "clipboard.h"
 #include "oauth_fang.h"
 #include "sprache.h"
@@ -26,9 +29,14 @@
 #include "audio.h"
 #include "netdev.h"
 #include "ip.h"
-static struct audio_stream ton_aus;
-static int ton_aus_offen;
-static uint32_t ton_aus_rate, ton_aus_kan;
+#include "vfs.h"
+#include "tonkanal.h"   /* ton_aus_* laufen seit Dez 2026 ueber den Standardkanal des Programms (je Programm eigener Strom) */
+#include "elf.h"
+#include "uhr.h"
+#include "bt_hfp.h"
+#include "programme.h"
+#include "bt_sco.h"
+#include "anrufton.h"
 /* ─── Verbindungsaufbau der Konferenz als Hintergrund-Task ─── */
 static volatile int konf_lauf;          /* 0 frei, 1 laeuft, 2 fertig (Ergebnis nicht abgeholt) */
 static volatile int konf_erg;
@@ -1148,6 +1156,121 @@ uint64_t syscall_gui_handler(uint64_t num, uint64_t arg1, uint64_t arg2,
             tls_schliessen((int)arg1, 100);
             return 0;
         }
+        case SYS_UHR_STATUS: {
+            if (elf_eingeschraenkt(current) || arg2 < sizeof(struct uhr_status) || !puffer_gueltig((void*)arg1, sizeof(struct uhr_status), 1)) return (uint64_t)-1;
+            struct uhr_status* s = (struct uhr_status*)arg1;
+            s->groesse = (int32_t)sizeof(struct uhr_status);
+            return (uint64_t)(int64_t)uhr_status(s);
+        }
+        case SYS_UHR_AKTION: {
+            if (elf_eingeschraenkt(current)) return (uint64_t)-1;
+            switch (arg1) {
+            case 1: return (uint64_t)(int64_t)uhr_zeit_abgleichen();
+            case 2: return (uint64_t)(int64_t)uhr_zeit_anfragen();
+            case 3: return (uint64_t)(int64_t)uhr_wecker_anfragen();
+            case 4: return (uint64_t)(int64_t)uhr_stoppuhr_anfragen();
+            case 5: return (uint64_t)(int64_t)uhr_verbinden_gekoppelt();
+            case 6: uhr_trennen(); return 0;
+            case 7: return (uint64_t)(int64_t)bt_hfp_verbinden_gemerkt();
+            case 8: bt_hfp_trennen(); return 0;
+            case 9: programm_bluetooth_open(); return 0;
+            default: return (uint64_t)-1;
+            }
+        }
+        case SYS_ANRUFTON: {
+            if (elf_eingeschraenkt(current) || arg2 < sizeof(struct anrufton_status) || !puffer_gueltig((void*)arg1, sizeof(struct anrufton_status), 1)) return (uint64_t)-1;
+            struct anrufton_status* s = (struct anrufton_status*)arg1;
+            memset(s, 0, sizeof *s);
+            s->zustand = bt_hfp_zustand(); s->gemerkt = bt_hfp_gemerkt(0, s->name); s->name[23] = 0;
+            s->sprachkanal = bt_sco_zustand(); s->modem_ton = anrufton_laeuft();
+            anrufton_zahlen(&s->vom_modem, &s->zum_modem);
+            const char* f = bt_hfp_fehlertext();
+            if (!f[0]) f = bt_sco_fehlertext();
+            if (!f[0]) f = anrufton_fehlertext();
+            for (int i = 0; f[i] && i < (int)sizeof s->fehler - 1; i++) s->fehler[i] = f[i];
+            return 0;
+        }
+        case SYS_UHR_SENDEN: {
+            if (elf_eingeschraenkt(current)) return (uint64_t)-1;
+            if (arg1 == 1) {
+                char t[164]; const char* q = (const char*)arg2;
+                if (!string_gueltig(q, 161)) return (uint64_t)-1;
+                int i = 0; while (q[i] && i < 160) { t[i] = q[i]; i++; } t[i] = 0;
+                return (uint64_t)(int64_t)uhr_meldung_senden((int)arg3, t);
+            }
+            if (arg1 == 2) {
+                struct uhr_wecker_st w[8];
+                if (arg3 > 8 || (arg3 && !puffer_gueltig((void*)arg2, arg3 * sizeof w[0], 0))) return (uint64_t)-1;
+                for (uint64_t i = 0; i < arg3; i++) w[i] = ((const struct uhr_wecker_st*)arg2)[i];
+                return (uint64_t)(int64_t)uhr_wecker_setzen((int)arg3, w);
+            }
+            return (uint64_t)-1;
+        }
+        case SYS_UHR_DETAILS: {
+            if (elf_eingeschraenkt(current) || arg3 < 16 || arg3 > 128 || !puffer_gueltig((void*)arg2, arg3, 1)) return (uint64_t)-1;
+            return (uint64_t)(int64_t)uhr_details_zeile((int)arg1, (char*)arg2, (int)arg3);
+        }
+        case SYS_MOBIL_STATUS: {
+            if (elf_eingeschraenkt(current) || arg2 < sizeof(struct mobil_status) || !puffer_gueltig((void*)arg1, sizeof(struct mobil_status), 1)) return (uint64_t)-1;
+            return (uint64_t)(int64_t)mobilfunk_status((struct mobil_status*)arg1);
+        }
+        case SYS_MOBIL_PIN: {
+            char kp[12]; const char* pin = (const char*)arg1;
+            if (elf_eingeschraenkt(current) || !string_gueltig(pin, 12)) return (uint64_t)-1;
+            int i = 0; while (pin[i] && i < 11) { kp[i] = pin[i]; i++; } kp[i] = 0;
+            int r = mobilfunk_pin_senden(kp, arg2 ? 1 : 0);
+            for (i = 0; i < 12; i++) kp[i] = 0;
+            return (uint64_t)(int64_t)r;
+        }
+        case SYS_MOBIL_SMS_SEND: {
+            char kp[420]; const char* pdu = (const char*)arg1;
+            if (elf_eingeschraenkt(current) || !string_gueltig(pdu, 410)) return (uint64_t)-1;
+            int i = 0; while (pdu[i] && i < 409) { kp[i] = pdu[i]; i++; } kp[i] = 0;
+            return (uint64_t)(int64_t)mobilfunk_sms_senden(kp, (int)arg2);
+        }
+        case SYS_MOBIL_SMS_ERG: {
+            if (elf_eingeschraenkt(current) || (arg2 && !puffer_gueltig((void*)arg2, sizeof(int), 1))) return (uint64_t)2;
+            return (uint64_t)(int64_t)mobilfunk_sms_ergebnis((int)arg1, (int*)arg2);
+        }
+        case SYS_MOBIL_SMS_HOL: {
+            if (elf_eingeschraenkt(current) || arg2 < 2 || arg2 > 1024 || !puffer_gueltig((void*)arg1, arg2, 1) || (arg3 && !puffer_gueltig((void*)arg3, sizeof(int), 1))) return 0;
+            return (uint64_t)(int64_t)mobilfunk_sms_holen((char*)arg1, (int)arg2, (int*)arg3);
+        }
+        case SYS_MOBIL_SMS_LOE: {
+            if (elf_eingeschraenkt(current)) return (uint64_t)-1;
+            return (uint64_t)(int64_t)mobilfunk_sms_loeschen((int)arg1);
+        }
+        case SYS_MOBIL_ANRUF: {
+            char kp[34]; const char* nr = (const char*)arg2;
+            if (elf_eingeschraenkt(current)) return (uint64_t)-1;
+            kp[0] = 0;
+            if (arg1 == 0) {
+                if (!string_gueltig(nr, 34)) return (uint64_t)-1;
+                int i = 0; while (nr[i] && i < 33) { kp[i] = nr[i]; i++; } kp[i] = 0;
+            }
+            return (uint64_t)(int64_t)mobilfunk_anruf((int)arg1, kp);
+        }
+        case SYS_MOBIL_EINST: {
+            if (elf_eingeschraenkt(current)) return (uint64_t)-1;
+            if (arg1 == 1) {
+                char kp[52]; const char* t = (const char*)arg2;
+                if (!string_gueltig(t, 52)) return (uint64_t)-1;
+                int i = 0; while (t[i] && i < 51) { kp[i] = t[i]; i++; } kp[i] = 0;
+                return (uint64_t)(int64_t)mobilfunk_apn_setzen(kp);
+            }
+            if (arg1 == 2) return (uint64_t)(int64_t)mobilfunk_daten(arg3 ? 1 : 0);
+            return (uint64_t)-1;
+        }
+        case SYS_MOBIL_PROFIL: {
+            /* Profilordner des angemeldeten Benutzers ("C:\\BENUTZER\\<Name>\\") fuer Telefon: Nachrichten, Anrufliste, Adressbuch */
+            char* ziel = (char*)arg1; uint64_t max = arg2;
+            if (elf_eingeschraenkt(current)) return (uint64_t)-1;
+            if (max < 40 || max > 300 || !puffer_gueltig(ziel, max, 1)) return (uint64_t)-1;
+            const char* wer = konten_aktueller_benutzer();
+            profil_ordner_sicherstellen(wer);
+            profil_ordner_pfad(wer, ziel, (int)max);
+            return 0;
+        }
         case SYS_KONTEN: {
             /* Kontoname Nr. arg1 aus SYSTEM.DAT (die Namen stehen auch auf dem Anmeldebildschirm) */
             char* ziel = (char*)arg2; uint64_t max = arg3;
@@ -1194,30 +1317,68 @@ uint64_t syscall_gui_handler(uint64_t num, uint64_t arg1, uint64_t arg2,
             return (uint64_t)audio_verfuegbar();
         }
         case SYS_TON_AUS_OEFFNEN: {
-            if (ton_aus_offen) return (uint64_t)-2;
-            int r = audio_open(&ton_aus, (uint32_t)arg1, (uint8_t)arg2, 16);
-            if (r == 0) { ton_aus_offen = 1; ton_aus_rate = (uint32_t)arg1; ton_aus_kan = (uint32_t)arg2; }
-            return (uint64_t)(int64_t)r;
+            int h = tonkanal_std_oeffnen((uint32_t)arg1, (int)arg2);
+            return h > 0 ? 0 : (uint64_t)(int64_t)(h == TK_E_BELEGT ? -2 : -1);
         }
-        case SYS_TON_AUS_SCHREIBEN: {
-            void* buf = (void*)arg1; uint64_t len = arg2;
-            if (!ton_aus_offen || len == 0 || len > 65536 || !puffer_gueltig(buf, len, 0)) return (uint64_t)-1;
-            static uint8_t kopie[65536];   /* unter dem Kernel-Lock genutzt; Kopie, weil die Sperre beim Warten frei ist */
+        case SYS_TON_AUS_SCHREIBEN:
+        case SYS_TON_KANAL_SCHREIBEN: {
+            int h = num == SYS_TON_AUS_SCHREIBEN ? tonkanal_std() : (int)arg1;
+            void* buf = (void*)(num == SYS_TON_AUS_SCHREIBEN ? arg1 : arg2);
+            uint64_t len = num == SYS_TON_AUS_SCHREIBEN ? arg2 : arg3;
+            if (h <= 0 || len == 0 || len > 65536 || !puffer_gueltig(buf, len, 0)) return (uint64_t)-1;
+            /* Kopie, weil die Sperre beim Warten frei ist: je Task ein eigener Puffer (mehrere Programme schreiben gleichzeitig) */
+            uint8_t* kopie = (uint8_t*)kmalloc((size_t)len);
+            if (!kopie) return (uint64_t)-1;
             memcpy(kopie, buf, len);
             int lt = kernel_lock_ganz_freigeben();
-            int r = audio_write(&ton_aus, kopie, (uint32_t)len);
+            int r = tonkanal_schreiben(h, kopie, (uint32_t)len);
+            kernel_lock_wieder_holen(lt);
+            kfree(kopie);
+            return (uint64_t)(int64_t)(r == 0 ? 0 : -1);
+        }
+        case SYS_TON_AUS_LATENZ: {
+            int h = tonkanal_std();
+            if (h <= 0) return 0;
+            uint32_t rate = 0; int kan = 0;
+            if (tonkanal_format(h, &rate, &kan) != 0 || !rate || !kan) return 0;
+            const char* bn = audio_backend_name();
+            uint32_t ring = (bn[0] == 'A' && bn[1] == 'C') ? 126976u : 61440u;   /* Ringpuffer-Fuellstand der Treiber (wie im Videoplayer) */
+            return (uint64_t)(((uint64_t)ring * 1000u) / ((uint64_t)rate * (uint32_t)kan * 2u)) + 8192u * 1000u / rate;   /* dazu der Ring des Mischers */
+        }
+        case SYS_TON_AUS_SCHLIESSEN: {
+            int h = tonkanal_std();
+            if (h > 0) { int lt = kernel_lock_ganz_freigeben(); tonkanal_schliessen(h, 0); kernel_lock_wieder_holen(lt); }
+            return 0;
+        }
+        case SYS_TON_KANAL_OEFFNEN:  return (uint64_t)(int64_t)tonkanal_oeffnen((uint32_t)arg1, (int)arg2);
+        case SYS_TON_KANAL_FREI:     return (uint64_t)(int64_t)tonkanal_frei((int)arg1 ? (int)arg1 : tonkanal_std());   /* 0 = Standardkanal (ton_aus_*) */
+        case SYS_TON_KANAL_LAUT:     return (uint64_t)(int64_t)tonkanal_lautstaerke((int)arg1, (int)arg2);
+        case SYS_TON_KANAL_PAUSE:    return (uint64_t)(int64_t)tonkanal_pause((int)arg1, (int)arg2);
+        case SYS_TON_KANAL_LAEUFT:   return (uint64_t)(int64_t)tonkanal_laeuft((int)arg1);
+        case SYS_TON_KANAL_SCHLIESSEN: {
+            int lt = kernel_lock_ganz_freigeben();   /* ohne "sofort" wartet ein Strom bis zu 5 s auf das Ausklingen */
+            int r = tonkanal_schliessen((int)arg1, (int)arg2);
             kernel_lock_wieder_holen(lt);
             return (uint64_t)(int64_t)r;
         }
-        case SYS_TON_AUS_LATENZ: {
-            if (!ton_aus_offen || !ton_aus_rate || !ton_aus_kan) return 0;
-            const char* bn = audio_backend_name();
-            uint32_t ring = (bn[0] == 'A' && bn[1] == 'C') ? 126976u : 28672u;   /* Ringpuffer-Fuellstand der Treiber (wie im Videoplayer) */
-            return (uint64_t)(((uint64_t)ring * 1000u) / ((uint64_t)ton_aus_rate * ton_aus_kan * 2u));
+        case SYS_TON_DATEI: {
+            const char* pfad = (const char*)arg1;
+            if (!string_gueltig(pfad, VFS_MAX_PATH)) return (uint64_t)(int64_t)TK_E_DATEI;
+            if (!elf_pfad_erlaubt(current, pfad)) return (uint64_t)(int64_t)TK_E_DATEI;   /* installierte Programme ohne Recht Dateien */
+            char kp[VFS_MAX_PATH]; int i = 0;
+            while (pfad[i] && i < VFS_MAX_PATH - 1) { kp[i] = pfad[i]; i++; }
+            kp[i] = 0;
+            return (uint64_t)(int64_t)tonkanal_datei(kp, (int)arg2, (int)arg3);
         }
-        case SYS_TON_AUS_SCHLIESSEN: {
-            if (ton_aus_offen) { audio_close(&ton_aus); ton_aus_offen = 0; }
-            return 0;
+        case SYS_TON_PUFFER: {
+            const void* pcm = (const void*)arg1; uint64_t len = arg2;
+            if (len == 0 || len > TK_PUFFER_MAX || !puffer_gueltig(pcm, len, 0)) return (uint64_t)(int64_t)TK_E_KEINE_HW;
+            return (uint64_t)(int64_t)tonkanal_puffer(pcm, (uint32_t)len, (uint32_t)(arg3 & 0xFFFFFF), (int)(arg3 >> 24), (int)arg4, (int)arg5);
+        }
+        case SYS_TON_FEHLERTEXT: {
+            char* buf = (char*)arg1; int max = (int)arg2;
+            if (max <= 0 || max > 256 || !puffer_gueltig(buf, (uint64_t)max, 1)) return 0;
+            return (uint64_t)(int64_t)tonkanal_fehlertext(0, buf, max);
         }
         case SYS_KAM_SCHLIESSEN: {
             extern void uvc_schliessen(void);

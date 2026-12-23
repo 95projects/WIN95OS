@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -1638,6 +1639,7 @@ void* lay_auf_stapel(void* (*fn)(void*), void* arg) {
     return ret;
 }
 
+static int g_zl_zahl;   /* seit dem letzten ganzen Layout einzeln neu gestaltete Elemente (Stil-Speicher waechst) */
 struct lauf_args { struct dom_node* w; int breite, hoehe; struct css_stylesheet* sheet; };
 
 static void* lauf_impl(void* p) {
@@ -1648,6 +1650,7 @@ static void* lauf_impl(void* p) {
     css_viewport_setzen(lay_vw, lay_vh);
     lay_komposition(w);
     css_durchlauf_beginnen(a->sheet);
+    g_zl_zahl = 0;
     g_maxx = g_maxy = 0;
     g_nabs = 0;
     inl_neu_beginnen();
@@ -1708,3 +1711,308 @@ int layout_ausfuehren(struct dom_node* wurzel, int start_x, int start_y, int bre
 }
 
 void layout_viewport_hoehe_setzen(int h) { if (h > 0) g_vh_vorgabe = h; }
+
+/* ─── :hover/:active/:focus ohne Layout der ganzen Seite ─── */
+#define ZL_GRENZE 40000
+struct zl {
+    struct dom_node* wurzel; struct css_stylesheet* sheet;
+    struct dom_node* kasten[16]; int nkasten;   /* einzeln neu zu legende Kaesten */
+    struct dom_node** offen; int* noffen; int max;
+    int erg, zahl;
+};
+
+static int zl_im_baum(struct dom_node* w, const struct dom_node* z) {
+    for (struct dom_node* n = w; n; ) {
+        if (n == z) return 1;
+        if (n->erstes_kind) { n = n->erstes_kind; continue; }
+        while (n != w && !n->naechstes_geschwister) n = n->eltern;
+        if (n == w) break;
+        n = n->naechstes_geschwister;
+    }
+    return 0;
+}
+static int zl_ausser_fluss(const struct style* s) { return s->display == STYLE_DISPLAY_NONE || s->position == POS_ABSOLUTE || s->position == POS_FIXED; }
+static int zl_text_gleich(const char* a, const char* b) { return a == b || (a && b && !strcmp(a, b)); }
+static int zl_vars_gleich(const struct css_var* a, const struct css_var* b) {
+    for (int i = 0; i < 2000 && a != b; i++) {
+        if (!a || !b) return 0;
+        if (a->name_len != b->name_len || a->val_len != b->val_len || memcmp(a->name, b->name, (size_t)a->name_len)) return 0;
+        if (a->val_len > 0 && memcmp(a->val, b->val, (size_t)a->val_len)) return 0;
+        a = a->next; b = b->next;
+    }
+    return 1;
+}
+static void zl_nur_zeichnen_leeren(struct style* s) {
+    s->color = s->bg = 0; memset(s->border_color, 0, sizeof s->border_color); memset(s->border_style, 0, sizeof s->border_style);
+    s->decoration = 0; s->deco_farbe = 0; s->deco_stil = 0; s->deco_eigen = 0; s->deco_dicke = 0; s->underline_off = 0;
+    s->opacity = 255; s->visibility = 1; s->z_index = 0; s->z_auto = 0;
+    s->outline_color = 0; s->outline_offset = 0; s->outline_w = 0; s->outline_style = 0; s->outline_auto = 0; s->outline_innen = 0;
+    s->box_shadow = 0; s->text_shadow = 0; s->filter = 0; s->backdrop_filter = 0; s->clip_path = 0; s->blend = 0; s->bg_blend = 0;
+    s->transform = s->transform_origin = s->perspective = s->perspective_origin = 0; s->tr_translate = s->tr_rotate = s->tr_scale = 0;
+    s->cursor = 0; s->cursor_url = 0; s->cursor_hx = s->cursor_hy = 0; s->accent = s->caret = 0; s->col_rule_color = 0;
+    memset(s->radius, 0, sizeof s->radius); memset(&s->bg_x, 0, sizeof s->bg_x); memset(&s->bg_y, 0, sizeof s->bg_y);
+}
+/* 0 = gleich, 1 = nur anders zu zeichnen, 2 = Anordnung betroffen */
+static int zl_vergleich(const struct style* alt, const struct style* neu) {
+    static struct style a, b;
+    memcpy(&a, alt, sizeof a); memcpy(&b, neu, sizeof b);
+    if (a.display == STYLE_DISPLAY_NONE && b.display == STYLE_DISPLAY_NONE) return 0;
+    if (!zl_text_gleich(a.grid_cols, b.grid_cols) || !zl_text_gleich(a.grid_rows, b.grid_rows) || !zl_text_gleich(a.grid_col, b.grid_col) ||
+        !zl_text_gleich(a.grid_row, b.grid_row) || !zl_text_gleich(a.grid_auto_r, b.grid_auto_r) || !zl_text_gleich(a.grid_auto_c, b.grid_auto_c) ||
+        !zl_text_gleich(a.grid_areas, b.grid_areas) || !zl_text_gleich(a.grid_area, b.grid_area) || !zl_text_gleich(a.content, b.content) ||
+        !zl_text_gleich(a.counter_reset, b.counter_reset) || !zl_text_gleich(a.counter_inc, b.counter_inc) ||
+        !zl_text_gleich(a.counter_set, b.counter_set) || !zl_text_gleich(a.quotes, b.quotes)) return 2;
+    int bild = !zl_text_gleich(a.bg_image, b.bg_image);
+    if (bild && b.bg_image && strstr(b.bg_image, "url(")) return 2;   /* neues Bild muss geladen werden */
+    int andere = bild || !zl_vars_gleich(a.vars, b.vars);
+    struct style* p[2] = { &a, &b };
+    for (int i = 0; i < 2; i++) {
+        struct style* s = p[i];
+        s->grid_cols = s->grid_rows = s->grid_col = s->grid_row = s->grid_auto_r = s->grid_auto_c = s->grid_areas = s->grid_area = 0;
+        s->bg_image = s->content = s->counter_reset = s->counter_inc = s->counter_set = s->quotes = 0;
+        s->vars = 0; s->anim_d = 0; s->wm_innen = 0;
+    }
+    if (!andere) {
+        static struct style c, d;
+        memcpy(&c, &a, sizeof c); memcpy(&d, &b, sizeof d);
+        if (zl_text_gleich(c.box_shadow, d.box_shadow)) c.box_shadow = d.box_shadow = 0;
+        if (zl_text_gleich(c.text_shadow, d.text_shadow)) c.text_shadow = d.text_shadow = 0;
+        if (zl_text_gleich(c.transform, d.transform)) c.transform = d.transform = 0;
+        if (zl_text_gleich(c.transform_origin, d.transform_origin)) c.transform_origin = d.transform_origin = 0;
+        if (zl_text_gleich(c.perspective, d.perspective)) c.perspective = d.perspective = 0;
+        if (zl_text_gleich(c.perspective_origin, d.perspective_origin)) c.perspective_origin = d.perspective_origin = 0;
+        if (zl_text_gleich(c.tr_translate, d.tr_translate)) c.tr_translate = d.tr_translate = 0;
+        if (zl_text_gleich(c.tr_rotate, d.tr_rotate)) c.tr_rotate = d.tr_rotate = 0;
+        if (zl_text_gleich(c.tr_scale, d.tr_scale)) c.tr_scale = d.tr_scale = 0;
+        if (zl_text_gleich(c.filter, d.filter)) c.filter = d.filter = 0;
+        if (zl_text_gleich(c.backdrop_filter, d.backdrop_filter)) c.backdrop_filter = d.backdrop_filter = 0;
+        if (zl_text_gleich(c.clip_path, d.clip_path)) c.clip_path = d.clip_path = 0;
+        if (zl_text_gleich(c.cursor_url, d.cursor_url)) c.cursor_url = d.cursor_url = 0;
+        if (!memcmp(&c, &d, sizeof c)) return 0;
+    }
+    zl_nur_zeichnen_leeren(&a); zl_nur_zeichnen_leeren(&b);
+    return memcmp(&a, &b, sizeof a) ? 2 : 1;
+}
+
+static void zl_stil_holen(struct dom_node* n, struct style* out) {
+    css_stil_berechnen(n, &n->eltern->stil, out, 0);
+    out->wm_innen = 0;
+    if (out->wm && out->logisch) stil_logisch_physisch(out);
+}
+/* 0 = unsichtbar (Vorfahr display:none), 1 = normal, 2 = Sonderfall (Schatten-Baum, senkrechte Schrift) */
+static int zl_lage(const struct dom_node* n) {
+    if (n->stil.wm_innen || n->senk || (n->sflag & (SF_ROOT | SF_FLAT))) return 2;
+    for (const struct dom_node* p = n->eltern; p && p->typ == DOM_ELEMENT; p = p->eltern) {
+        if (p->stil.display == STYLE_DISPLAY_NONE) return 0;
+        if ((p->sflag & (SF_ROOT | SF_FLAT)) || !strcmp(p->tag, "svg")) return 2;
+    }
+    return n->eltern ? 1 : 2;
+}
+static void zl_offen(struct zl* z, struct dom_node* n) {
+    z->erg |= 2;
+    for (int i = 0; i < *z->noffen; i++) if (z->offen[i] == n) return;
+    if (*z->noffen < z->max) z->offen[(*z->noffen)++] = n;
+}
+static void zl_kasten_merken(struct zl* z, struct dom_node* n) {
+    for (int i = 0; i < z->nkasten; i++) if (z->kasten[i] == n) return;
+    if (z->nkasten < 16) z->kasten[z->nkasten++] = n; else z->erg |= 2;
+}
+/* n (oder etwas darin) muss neu angeordnet werden: geht das als einzelner Kasten ausserhalb des Flusses? */
+static int zl_anordnung(struct zl* z, struct dom_node* n) {
+    for (struct dom_node* p = n->eltern; p && p->typ == DOM_ELEMENT; p = p->eltern)
+        if (p->stil.position == POS_ABSOLUTE || p->stil.position == POS_FIXED) { zl_kasten_merken(z, p); return 1; }
+    return 0;
+}
+/* Hintergrund/Rahmen an einem Inline-Element, das beim Layout noch keinen hatte: Rechtecke aus den Textteilen bilden */
+static void zl_teile(struct dom_node* n, struct ibox* b, int* da, int tiefe) {
+    if (tiefe > 20) return;
+    for (struct dom_node* c = n->erstes_kind; c; c = c->naechstes_geschwister) {
+        if (c->typ == DOM_TEXT) {
+            const struct style* st = &n->stil;
+            for (struct text_fragment* f = c->fragmente; f; f = f->naechstes) {
+                int h = st->font_px + st->font_px / 5;
+                int x0 = f->x, y0 = f->y, x1 = f->x + f->w, y1 = f->y + h;
+                if (*da) { if (b->x < x0) x0 = b->x; if (b->y < y0) y0 = b->y; if (b->x + b->w > x1) x1 = b->x + b->w; if (b->y + b->h > y1) y1 = b->y + b->h; }
+                b->x = x0; b->y = y0; b->w = x1 - x0; b->h = y1 - y0; *da = 1;
+            }
+        } else if (c->typ == DOM_ELEMENT && c->stil.display == STYLE_DISPLAY_INLINE) zl_teile(c, b, da, tiefe + 1);
+    }
+}
+static void zl_inline_kasten(struct dom_node* n) {
+    const struct style* st = &n->stil;
+    if (st->display != STYLE_DISPLAY_INLINE || n->ibox || n->w <= 0) return;
+    if (!((st->bg >> 24) != 0 || st->bg_image || (st->outline_w && st->outline_style))) return;
+    struct ibox r; int da = 0;
+    zl_teile(n, &r, &da, 0);
+    if (!da) return;
+    struct ibox* b = (struct ibox*)kmalloc(sizeof *b);
+    if (!b) return;
+    *b = r; b->erste = b->letzte = 1; b->naechstes = 0;
+    n->ibox = b;
+}
+
+static void zl_stil(struct zl* z, struct dom_node* n, int unter, int tiefe) {
+    if (n->typ != DOM_ELEMENT || tiefe > 200) return;
+    int lage = zl_lage(n);
+    if (lage == 0) return;
+    if (lage == 2 || ++z->zahl > ZL_GRENZE) { z->erg |= 2; zl_offen(z, n); return; }
+    struct style* neu = (struct style*)kmalloc(sizeof *neu);
+    if (!neu) return;
+    zl_stil_holen(n, neu);
+    int k = zl_vergleich(&n->stil, neu);
+    if (k == 2) {
+        if (zl_ausser_fluss(&n->stil) && zl_ausser_fluss(neu)) zl_kasten_merken(z, n);
+        else if (!zl_anordnung(z, n)) zl_offen(z, n);
+        kfree(neu);
+        return;
+    }
+    int erben = 0;
+    if (k == 1) {
+        const struct style* a = &n->stil;
+        erben = a->color != neu->color || a->visibility != neu->visibility || a->decoration != neu->decoration || a->cursor != neu->cursor ||
+                !zl_text_gleich(a->text_shadow, neu->text_shadow) || a->accent != neu->accent || a->caret != neu->caret ||
+                a->deco_farbe != neu->deco_farbe || !zl_vars_gleich(a->vars, neu->vars);
+        neu->wm_innen = n->stil.wm_innen;
+        n->stil = *neu;
+        anim_nach_stil(n);
+        uint8_t f = n->lflags & (uint8_t)~(LF_STAPEL | LF_VERSTECKT);
+        const struct style* st = &n->stil;
+        if (st->position != POS_STATIC || st->opacity < 255 || st->transform || st->filter || st->clip_path || st->blend || st->tr_translate ||
+            st->tr_rotate || st->tr_scale || st->isolate) f |= LF_STAPEL;
+        if (!st->visibility) f |= LF_VERSTECKT;
+        n->lflags = f;
+        zl_inline_kasten(n);
+        z->erg |= 1;
+    }
+    /* ::before / ::after */
+    for (int w = 1; w <= 2 && n->stil.display != STYLE_DISPLAY_NONE && !ist_ersatz_tag(n); w++) {
+        struct dom_node* p = w == 1 ? n->before : n->after;
+        int da = css_stil_berechnen(n, &n->stil, neu, w) && neu->display != STYLE_DISPLAY_NONE;
+        if (!p && !da) continue;
+        neu->wm_innen = 0;
+        int kp = (p && da) ? zl_vergleich(&p->stil, neu) : 2;
+        if (kp == 1) { p->stil = *neu; z->erg |= 1; }
+        else if (kp == 2) {
+            if ((!p || zl_ausser_fluss(&p->stil)) && (!da || zl_ausser_fluss(neu))) {
+                if (p) unterbaum_reset(p);
+                pseudo_erzeugen(n, w);
+                struct dom_node* q = w == 1 ? n->before : n->after;
+                if (q) zl_kasten_merken(z, q); else z->erg |= 1;
+            } else if (!zl_anordnung(z, n)) zl_offen(z, n);
+        }
+    }
+    kfree(neu);
+    if (unter || erben)
+        for (struct dom_node* c = n->erstes_kind; c; c = c->naechstes_geschwister) zl_stil(z, c, unter, tiefe + 1);
+}
+
+/* einen Kasten ausserhalb des Flusses (samt Inhalt) neu gestalten und legen */
+static void zl_kasten_legen(struct zl* z, struct dom_node* n) {
+    struct dom_node* e = n->eltern;
+    if (!e || zl_lage(n) != 1) { zl_offen(z, n); return; }
+    int alt_da = n->w > 0 || n->h > 0, ax = n->x, ay = n->y;
+    if (!n->pseudo) {
+        unterbaum_reset(n); ibox_leeren(n);
+        stil_baum(n, &e->stil, 1);
+    }
+    z->erg |= 1;
+    if (n->stil.display == STYLE_DISPLAY_NONE) { n->x = n->y = n->w = n->h = 0; return; }
+    if (!zl_ausser_fluss(&n->stil)) { zl_offen(z, n); return; }
+    int cbx = 0, cby = 0, cbw = lay_vw, cbh = lay_vh;
+    if (n->stil.position == POS_ABSOLUTE) {
+        for (struct dom_node* p = e; p && p->typ == DOM_ELEMENT; p = p->eltern) {
+            if (p->stil.position == POS_STATIC && !p->stil.transform) continue;
+            if (p->w <= 0 && p->ibox) { cbx = p->ibox->x; cby = p->ibox->y; cbw = p->ibox->w; cbh = p->ibox->h; }
+            else {
+                cbx = p->x + p->stil.border_w[3]; cby = p->y + p->stil.border_w[0];
+                cbw = p->w - p->stil.border_w[3] - p->stil.border_w[1]; cbh = p->h - p->stil.border_w[0] - p->stil.border_w[2];
+            }
+            break;
+        }
+    }
+    /* Ersatz fuer die Lage im Fluss (gilt, wenn keine Abstaende angegeben sind) */
+    int sx = e->x + e->cox, sy = e->y + e->coy;
+    if (alt_da) { sx = ax; sy = ay; }
+    else for (struct dom_node* c = e->erstes_kind; c && c != n; c = c->naechstes_geschwister)
+        if (c->typ == DOM_ELEMENT && c->h > 0 && !zl_ausser_fluss(&c->stil)) sy = c->y + c->h;
+    n->x = sx * LU; n->y = sy * LU;
+    g_nabs = 0;
+    inl_neu_beginnen();
+    lay_tiefe = 1;
+    abs_ausfuehren(n, cbx * LU, cby * LU, cbw * LU, cbh * LU);
+    abs_abarbeiten(0, cbx * LU, cby * LU, cbw * LU, cbh * LU, 1);
+    lay_tiefe = 0;
+    einrasten_knoten(n);
+    einrasten(n, 0);
+    ausdehnung(n, 0);
+    if (n->y + n->h > g_maxy) g_maxy = n->y + n->h;
+}
+
+struct zl_auftrag { struct zl* z; struct dom_node* const* alt; struct dom_node* const* neu; };
+static void* zl_impl(void* p) {
+    struct zl_auftrag* a = (struct zl_auftrag*)p;
+    struct zl* z = a->z;
+    static struct dom_node* el[96]; static uint8_t bits[96]; int ne = 0;
+    for (int i = 0; i < 3; i++) {
+        struct dom_node* alt = a->alt[i]; struct dom_node* neu = a->neu[i];
+        if (alt == neu) continue;
+        if (alt && !zl_im_baum(z->wurzel, alt)) alt = 0;
+        for (int seite = 0; seite < 2; seite++) {
+            struct dom_node* von = seite ? neu : alt; struct dom_node* andere = seite ? alt : neu;
+            for (struct dom_node* e = von; e && e->typ != DOM_DOKUMENT; e = e->eltern) {
+                if (e->typ != DOM_ELEMENT) continue;
+                int auch = 0; for (struct dom_node* o = andere; o; o = o->eltern) if (o == e) { auch = 1; break; }
+                if (auch) break;
+                int j = 0; while (j < ne && el[j] != e) j++;
+                if (j == ne) { if (ne >= 96) { z->erg |= 2; continue; } el[ne] = e; bits[ne] = 0; ne++; }
+                bits[j] |= (uint8_t)(1 << i);      /* ZZ_HOVER, ZZ_ACTIVE, ZZ_FOKUS */
+            }
+        }
+    }
+    for (int j = 0; j < ne; j++) {   /* von aussen nach innen waere egal: jedes Element wird aus seinem Elternstil berechnet */
+        struct dom_node* e = el[j];
+        int art = css_zustand_art(z->sheet, e, bits[j]);
+        if (art & ZA_VOLL) zl_offen(z, e);
+        if (art & (ZA_SELBST | ZA_UNTER)) zl_stil(z, e, (art & ZA_UNTER) != 0, 0);
+        if (art & ZA_GESCHW) for (struct dom_node* s = e->naechstes_geschwister; s; s = s->naechstes_geschwister) zl_stil(z, s, 1, 0);
+    }
+    for (int i = 0; i < z->nkasten; i++) {
+        int in = 0;   /* liegt er in einem anderen gemerkten Kasten? dann wird er dort mit gelegt */
+        for (struct dom_node* o = z->kasten[i]->eltern; o && !in; o = o->eltern) for (int k = 0; k < z->nkasten; k++) if (z->kasten[k] == o) in = 1;
+        if (!in) zl_kasten_legen(z, z->kasten[i]);
+    }
+    return 0;
+}
+
+int layout_zustand(struct dom_node* wurzel, struct css_stylesheet* sheet, struct dom_node* const alt[3], struct dom_node* const neu[3],
+                   struct dom_node** offen, int* noffen, int max) {
+    struct zl z; memset(&z, 0, sizeof z);
+    z.wurzel = wurzel; z.sheet = sheet; z.offen = offen; z.noffen = noffen; z.max = max;
+    if (g_zl_zahl > 4 * ZL_GRENZE) { zl_offen(&z, wurzel); return z.erg; }   /* Stil-Speicher: einmal ganz neu */
+    struct zl_auftrag a = { &z, alt, neu };
+    lay_auf_stapel(zl_impl, &a);
+    g_zl_zahl += z.zahl;
+    if (z.erg & 1) g_gen++;
+    return z.erg;
+}
+
+int layout_zustand_offen(struct dom_node* wurzel, struct dom_node* const* offen, int noffen) {
+    for (int i = 0; i < noffen; i++) {
+        struct dom_node* n = offen[i];
+        if (n == wurzel) return 1;
+        if (!zl_im_baum(wurzel, n) || n->typ != DOM_ELEMENT) continue;
+        int lage = zl_lage(n);
+        if (lage == 0) continue;
+        if (lage == 2) return 1;
+        static struct style neu;
+        zl_stil_holen(n, &neu);
+        if (zl_vergleich(&n->stil, &neu) == 2) return 1;
+        for (int w = 1; w <= 2; w++) {
+            struct dom_node* p = w == 1 ? n->before : n->after;
+            int da = css_stil_berechnen(n, &n->stil, &neu, w) && neu.display != STYLE_DISPLAY_NONE;
+            neu.wm_innen = 0;
+            if (da != (p != 0) || (p && zl_vergleich(&p->stil, &neu) == 2)) return 1;
+        }
+    }
+    return 0;
+}

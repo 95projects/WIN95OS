@@ -1,0 +1,11 @@
+# Paketbeschreibung (Format: kernel/paketfmt.h, Werkzeug: tools/pkgbau.c)
+# Zeilen mit # sind Kommentare. Alle Schluessel stehen in programm-sdk/README.md.
+Name=Tonprobe
+Version=1.0
+Hersteller=Unbekannt
+Beschreibung=Vorlage aus dem Programm-SDK: Ton ausgeben (Datei, Klang, eigener Strom)
+Programm=TONPROBE.ELF|Tonprobe
+# Ton braucht kein Recht. "Dateien" nur, weil Tondateien von ueberall abgespielt werden sollen;
+# ohne dieses Recht darf ton_datei_abspielen() nur Dateien im eigenen Programm- und Datenordner lesen.
+Rechte=Dateien
+Daten=Nein

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -50,5 +51,14 @@ int akku_restlaufzeit_minuten(void);
 
 /* Kurzer Statustext fuer Debug-/Systemsteuerungs-Anzeige. */
 const char* akku_status_text(void);
+
+/* Zweite Quelle (Stufe 4, Dez 2026): Akku ueber den RP2040 (UPS Module 3S, INA219), siehe akku_rp.h und AKKU_STATUS.md.
+ * Gilt nur, wenn keine ACPI-Batterie da ist. Der Ladezustand ist dann eine SCHAETZUNG aus der Spannung; eine Restlaufzeit gibt es
+ * nicht (die Kapazitaet der Zellen ist Win95OS nicht bekannt). Win95OS steuert weder Laden noch Schutz der Zellen. */
+void akku_tick(void);                  /* aus der Hauptschleife, sucht/liest den RP2040 */
+int  akku_ist_schaetzung(void);        /* 1 = der Prozentwert ist aus der Spannung geschaetzt */
+int  akku_spannung_mv(void);           /* -1 = unbekannt (nur RP2040-Quelle) */
+int  akku_strom_ma(void);              /* mit Vorzeichen, positiv = laedt; 0 wenn unbekannt */
+const char* akku_quelle_text(void);    /* "ACPI-Batterie" / "RP2040 (UPS Module 3S)" / "" */
 
 #endif /* AKKU_H */

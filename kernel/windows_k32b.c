@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -38,7 +39,7 @@ int w_datei_pfad_win(struct w_proz* w, struct w_h* h, char* out, int max) {
     const char* hp = h->pfad; int o = 0; const char* rest = 0; char lw = 'C';
     int wl_ = 0; while (w->wurzel[wl_]) wl_++;
     if (wl_ && !strncmp(hp, w->wurzel, (size_t)wl_)) { rest = hp + wl_; lw = 'C'; }
-    else if (hp[0] == 'C' && hp[1] == ':') { rest = hp + 2; lw = 'Z'; }
+    else if (hp[0] == 'C' && hp[1] == ':') { rest = hp + 2; lw = w_dotnet_gemeinsam(rest) ? 'C' : 'Z'; }   /* gemeinsame .NET-Laufzeit heisst im Programm C:\\Program Files\\dotnet */
     else { rest = hp; lw = 'Z'; }
     if (max < 8) return -1;
     out[o++] = lw; out[o++] = ':';

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -45,6 +46,7 @@
  */
 
 #include "w95lib.h"
+#include "spielton.h"
 
 /* ─── Konstanten ─── */
 
@@ -298,6 +300,7 @@ static void bestenliste_pruefen(void) {
 static void sieg_pruefen(void) {
     if (aufgedeckt_anzahl == breite * hoehe - minen_anzahl) {
         zustand = SPIEL_GEWONNEN;
+        st_spielen(ST_GEWONNEN);
         bestenliste_pruefen();
     }
 }
@@ -321,10 +324,12 @@ static void zelle_klick(int x, int y) {
         aufgedeckt[idx] = 1;
         zustand = SPIEL_VERLOREN;
         alle_minen_aufdecken();
+        st_spielen(ST_EXPLOSION);
         return;
     }
 
     zelle_aufdecken_flut(x, y);
+    if (zustand == SPIEL_LAEUFT) st_spielen(ST_KLICK);
     sieg_pruefen();
 }
 
@@ -335,6 +340,7 @@ static void zelle_rechtsklick(int x, int y) {
     int idx = y * breite + x;
     if (aufgedeckt[idx]) return;
 
+    st_spielen(ST_KLICK);
     if (markierung[idx] == 0) { markierung[idx] = 1; flaggen_anzahl++; }
     else if (markierung[idx] == 1) { markierung[idx] = 2; flaggen_anzahl--; }
     else { markierung[idx] = 0; }
@@ -370,6 +376,7 @@ static void zelle_chord(int x, int y) {
                 aufgedeckt[nidx] = 1;
                 zustand = SPIEL_VERLOREN;
                 alle_minen_aufdecken();
+                st_spielen(ST_EXPLOSION);
                 return;
             }
             zelle_aufdecken_flut(nx, ny);
@@ -415,13 +422,14 @@ static const uint32_t ZAHL_FARBEN[9] = {
 /* Knopfreihe — Positionen fest, siehe Layout-Rechnung im
  * Kommentarblock am Dateianfang. */
 struct knopf { int x, w; const char* text; };
-#define KNOPF_ANZAHL 5
+#define KNOPF_ANZAHL 6
 static const struct knopf KNOEPFE[KNOPF_ANZAHL] = {
     { 10,  50, "Neu" },
     { 64,  90, "Anfaenger" },
     { 158, 64, "Fortg." },
     { 226, 56, "Profi" },
     { 286, 100, "Bestenliste" },
+    { 390, 80, ST_KNOPF_TEXT },          /* Ton an/aus fuer alle Spiele; eingedrueckt = an */
 };
 
 static void zahl_text(char* buf, uint32_t wert, int stellen) {
@@ -436,7 +444,7 @@ static void knopfreihe_zeichnen(void) {
     for (int i = 0; i < KNOPF_ANZAHL; i++) {
         int bx = KNOEPFE[i].x, bw = KNOEPFE[i].w;
         gfx_fill_rect(win_id, bx, BTN_Y, bw, BTN_H, COLOR_GREY);
-        gfx_draw_bevel(win_id, bx, BTN_Y, bw, BTN_H, 1);
+        gfx_draw_bevel(win_id, bx, BTN_Y, bw, BTN_H, (i == 5 && st_aktiv()) ? 0 : 1);
 
         int textbreite = w95_strlen(KNOEPFE[i].text) * TEXT_ZEICHEN_BREITE;
         int tx = bx + (bw - textbreite) / 2;
@@ -592,6 +600,7 @@ static void knopf_klick(int mx, int my) {
         if (!knopf_getroffen(mx, my, i)) continue;
         switch (i) {
             case 0: neu(); break;
+            case 5: st_umschalten(); break;
             case 1: schwierigkeit_waehlen(SCHW_ANFAENGER); break;
             case 2: schwierigkeit_waehlen(SCHW_FORTGESCHRITTEN); break;
             case 3: schwierigkeit_waehlen(SCHW_PROFI); break;
@@ -661,7 +670,9 @@ static void rechtsklick_verarbeiten(int mx, int my) {
     zelle_rechtsklick(gx, gy);
 }
 
-static void taste_verarbeiten(char c) {
+static void taste_verarbeiten(int taste) {
+    if (st_taste(taste)) return;
+    char c = (char)taste;
     if (!neuer_rekord_aktiv) return;
 
     if (c == '\n') {
@@ -711,7 +722,7 @@ void _start(void) {
                 break;
 
             case EVT_KEY:
-                taste_verarbeiten((char)evt.param1);
+                taste_verarbeiten(evt.param1);
                 neu_zeichnen();
                 break;
 

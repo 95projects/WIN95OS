@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -347,6 +348,20 @@ int task_create_ruhend(const char* name, void (*entry)(void), int kern) {
     return id;
 }
 
+/* Kernel-Task, die bewusst im Adressraum des KERNELS laeuft (nicht im cr3 des Aufrufers). task_create_kernel() uebernimmt
+ * das gerade geladene cr3 - aus einem Syscall heraus waere das der Adressraum des Programms: die neue Task zaehlte dann als
+ * Thread dieses Programms (sein Adressraum wird nie freigegeben, Aufraeumen beim Programmende greift nicht). Fuer
+ * Dienst-Aufgaben, die nur Kernel-Speicher anfassen (Tonmischer, Tonkanaele), ist das hier der richtige Weg. */
+int task_create_kernel_systemraum(const char* name, void (*entry)(void), int kern) {
+    int id = task_create_ruhend(name, entry, kern);
+    if (id < 0) return id;
+    kernel_lock();
+    tasks[id].cr3 = tasks[0].cr3;   /* Task laeuft noch nicht (BLOCKED): gefahrlos */
+    kernel_unlock();
+    task_freigeben(id);
+    return id;
+}
+
 void task_freigeben(int id) {
     if (id < 0 || id >= TASK_MAX) return;
     kernel_lock();
@@ -537,6 +552,13 @@ static void task_ressourcen_freigeben(int id) {
      * gerade geladen ist. Im Zweifel bleibt er liegen (Leck statt Absturz). */
     uint64_t cr3 = tasks[id].cr3;
     { extern void hv_aufraeumen_fuer_task(int); hv_aufraeumen_fuer_task(id); }   /* Hardware-Virtualisierung: Gast des Programms freigeben */
+    /* Tonkanaele (tonkanal.c) gehoeren dem ganzen Programm: erst freigeben, wenn kein anderer Thread desselben Adressraums mehr lebt */
+    if (cr3 && cr3 != tasks[0].cr3) {
+        int letzter = 1;
+        for (int i = 0; i < TASK_MAX && letzter; i++)
+            if (i != id && tasks[i].state != TASK_STATE_FREE && tasks[i].state != TASK_STATE_ZOMBIE && tasks[i].cr3 == cr3) letzter = 0;
+        if (letzter) { extern void tonkanal_prozess_ende(uint64_t); tonkanal_prozess_ende(cr3); }
+    }
     if (cr3 && cr3 != tasks[0].cr3) {
         uint64_t geladen;
         __asm__ volatile("mov %%cr3, %0" : "=r"(geladen));

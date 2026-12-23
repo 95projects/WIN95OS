@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -116,12 +117,14 @@ void W w95_OleUninitialize(void) {}
 long winrt_cocreate(const void* clsid, const void* iid, void** p);   /* winrt.c: ApplicationActivationManager */
 #endif
 long dateidlg_cocreate(const void* clsid, const void* iid, void** p);
+long ton_cocreate(const void* clsid, const void* iid, void** p);   /* ton.c: MMDeviceEnumerator, DirectSound */
 #ifdef _WIN64
 long shelllink_cocreate(const void* clsid, const void* iid, void** p);   /* shelllink.c: ShellLink, NetworkListManager */
 #endif   /* dateidlg.c: FileOpenDialog/FileSaveDialog */
 long W w95_CoCreateInstance(const void* c, void* o, DWORD x, const void* i, void** p) {
     (void)o; (void)x;
     { long r = dateidlg_cocreate(c, i, p); if (r != (long)0x80040154) return r; }
+    { long r = ton_cocreate(c, i, p); if (r != (long)0x80040154) return r; }
 #ifdef _WIN64
     { long r = shelllink_cocreate(c, i, p); if (r != (long)0x80040154) return r; }
     if (winrt_cocreate(c, i, p) == 0) return 0;

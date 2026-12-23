@@ -1,9 +1,11 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 /* snake.c — Snake fuer Win95OS. Pfeiltasten/WASD, P = Pause, Enter/R = neu. */
 #include "spiel.h"
+#include "spielton.h"
 
 #define ZB 24            /* Zellen breit */
 #define ZH 20            /* Zellen hoch */
@@ -49,6 +51,7 @@ static void schritt(void) {
     if (nx == fx && ny == fy) {
         punkte += 10;
         wachsen = 1;
+        st_spielen(ST_PUNKT);
         if (intervall > 5 && punkte % 50 == 0) intervall--;
         futter_setzen();
     }
@@ -58,7 +61,8 @@ static void zeichnen(void) {
     gfx_fill_rect(win, 0, 0, KLIENT_B, KOPF, COLOR_GREY);
     sp_beschriftet(win, 8, 8, "Punkte: ", punkte, COLOR_BLACK);
     sp_beschriftet(win, 200, 8, "Rekord: ", rekord, COLOR_BLACK);
-    gfx_draw_text(win, 380, 8, "P=Pause", COLOR_DARK_GREY);
+    gfx_draw_text(win, 310, 8, "P=Pause", COLOR_DARK_GREY);
+    st_knopf(win, KLIENT_B - ST_KNOPF_B - 4, 4);
     gfx_fill_rect(win, 0, KOPF, KLIENT_B, ZH * Z, rgb(20, 40, 20));
     gfx_fill_rect(win, fx * Z + 3, KOPF + fy * Z + 3, Z - 6, Z - 6, COLOR_RED);
     for (int i = laenge - 1; i >= 0; i--) {
@@ -88,8 +92,12 @@ void _start(void) {
         while (evt_poll(&e)) {
             if (e.type == EVT_CLOSE) laeuft = 0;
             else if (e.type == EVT_REDRAW) dirty = 1;
+            else if (e.type == EVT_CLICK) {
+                if (st_knopf_getroffen(KLIENT_B - ST_KNOPF_B - 4, 4, e.param1, e.param2)) { st_umschalten(); dirty = 1; }
+            }
             else if (e.type == EVT_KEY) {
                 int c = e.param1;
+                if (st_taste(c)) { dirty = 1; continue; }
                 if (c >= 'A' && c <= 'Z') c += 32;
                 if (vorbei) { if (c == '\n' || c == '\r' || c == 'r') { neu(); dirty = 1; } continue; }
                 if ((c == KEY_HOCH || c == 'w') && richtung != 2) neue_richtung = 0;
@@ -104,6 +112,7 @@ void _start(void) {
         if (!pause && !vorbei && jetzt >= next) {
             schritt();
             next = jetzt + intervall;
+            if (vorbei) st_spielen(ST_VERLOREN);
             if (vorbei && punkte > rekord) { rekord = punkte; sp_hi_speichern("SNAKE", rekord); }
             dirty = 1;
         }

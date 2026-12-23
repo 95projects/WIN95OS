@@ -1,9 +1,12 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 #include "richtlinien.h"
 #include "programme.h"
+#include "telefon_einbau.h"
+#include "uhr_einbau.h"
 #include "zusatzgeraete.h"
 #include "schutz.h"
 #include "sprache.h"
@@ -53,7 +56,8 @@
  * NOTEPAD
  * ═══════════════════════════════════════════ */
 
-#define NOTEPAD_BUF_SIZE 4096
+#define NOTEPAD_START (64 * 1024)          /* Puffer je Fenster, waechst mit dem Text */
+#define NOTEPAD_MAX   (8 * 1024 * 1024)    /* groessere Dateien werden nicht (auch nicht teilweise) geoeffnet */
 
 /* Bis zu NP_FENSTER_MAX Fenster: der Zustand eines Fensters liegt in struct np_z; "np" zeigt auf das Fenster, das gerade
  * bearbeitet wird (np_waehle(id) am Eingang jeder Rueckruffunktion). Die alten Namen sind Makros auf np->... */
@@ -61,7 +65,8 @@
 enum np_pend { NP_PENDING_NONE, NP_PENDING_NEU, NP_PENDING_OEFFNEN,
                NP_PENDING_OEFFNEN_PFAD, NP_PENDING_SCHLIESSEN };
 struct np_z {
-    char buffer[NOTEPAD_BUF_SIZE];
+    char* buffer;
+    int  cap;
     int  len;
     int  win_id;
     char pfad[260];            /* leer = noch nie gespeichert/geladen */
@@ -78,6 +83,17 @@ static struct np_z* np = &np_slots[0];
 static struct np_z* np_frage_z = 0;     /* fuer wen die Ungespeichert-Abfrage offen ist */
 static struct np_z* np_dialog_z = 0;    /* fuer wen der Oeffnen-/Speichern-Dialog offen ist */
 #define notepad_buffer      (np->buffer)
+/* Puffer des Fensters auf mindestens "noetig" Bytes bringen (Inhalt bleibt). 0 = kein Speicher. */
+static int np_platz(struct np_z* z, int noetig) {
+    if (z->buffer && z->cap >= noetig) return 1;
+    int neu_cap = noetig + NOTEPAD_START;
+    char* neu = (char*)kmalloc((size_t)neu_cap);
+    if (!neu) return 0;
+    memset(neu, 0, (size_t)neu_cap);
+    if (z->buffer) { memcpy(neu, z->buffer, (size_t)z->len); kfree(z->buffer); }
+    z->buffer = neu; z->cap = neu_cap;
+    return 1;
+}
 #define notepad_len         (np->len)
 #define notepad_win_id      (np->win_id)
 #define notepad_pfad        (np->pfad)
@@ -118,7 +134,7 @@ static void notepad_maus(int ctx, int art, int32_t mx, int32_t my) {
     if (my < np->ay) zeile = 0;
     zeile += np->oben;
     if (spalte < 0) spalte = 0;
-    struct te_zustand t = { notepad_buffer, &notepad_len, NOTEPAD_BUF_SIZE, &np->cur, &np->anker, np->cols, &np->wunschspalte };
+    struct te_zustand t = { notepad_buffer, &notepad_len, np->cap, &np->cur, &np->anker, np->cols, &np->wunschspalte };
     if (art == 0) te_maus(&t, zeile, spalte, keyboard_shift_gehalten());
     else if (art == 1) te_maus(&t, zeile, spalte, 1);
     wm_mark_dirty();
@@ -127,6 +143,7 @@ static void notepad_maus(int ctx, int art, int32_t mx, int32_t my) {
 static void notepad_paint(int id, uint32_t x, uint32_t y,
                           uint32_t w, uint32_t h) {
     np_waehle(id);
+    if (!notepad_buffer) return;
     wg_zeiger_bereich((int32_t)x, (int32_t)y, (int32_t)w, (int32_t)h, CURSOR_TEXT);
     uint32_t tw = w > WG_ROLLBALKEN_B + FONT_WIDTH ? w - WG_ROLLBALKEN_B : w;   /* rechts die Bildlaufleiste */
     wg_maus_flaeche((int32_t)x, (int32_t)y, (int32_t)tw, (int32_t)h, notepad_maus, id);
@@ -141,7 +158,7 @@ static void notepad_paint(int id, uint32_t x, uint32_t y,
     if (np->cur > notepad_len) np->cur = notepad_len;
     if (np->anker > notepad_len) np->anker = notepad_len;
     int sa = 0, se = 0;
-    { struct te_zustand t = { notepad_buffer, &notepad_len, NOTEPAD_BUF_SIZE, &np->cur, &np->anker, (int)max_cols, &np->wunschspalte };
+    { struct te_zustand t = { notepad_buffer, &notepad_len, np->cap, &np->cur, &np->anker, (int)max_cols, &np->wunschspalte };
       if (!te_markiert(&t, &sa, &se)) sa = se = 0; }
 
     /* Bildlauf: Zeilen insgesamt, erste sichtbare Zeile in den gueltigen Bereich bringen */
@@ -196,9 +213,11 @@ static void notepad_event(int id, int type, int p1, int p2) {
     switch (type) {
         case WM_EVENT_KEY: {
             /* Schreibmarke, Markierung, Pfeile, Entf, Strg+A/C/X/V: textedit.c (systemweite Zwischenablage) */
-            struct te_zustand t = { notepad_buffer, &notepad_len, NOTEPAD_BUF_SIZE, &np->cur, &np->anker, np->cols > 0 ? np->cols : 80, &np->wunschspalte };
+            struct te_zustand t = { notepad_buffer, &notepad_len, np->cap, &np->cur, &np->anker, np->cols > 0 ? np->cols : 80, &np->wunschspalte };
             int r = te_taste(&t, p1, keyboard_ctrl_gehalten(), keyboard_shift_gehalten());
             if (r == 1) notepad_geaendert = 1;
+            /* fuer die naechste Eingabe (auch eine grosse Zwischenablage) rechtzeitig wachsen */
+            if (notepad_len + NOTEPAD_START / 2 > np->cap && np->cap < NOTEPAD_MAX) np_platz(np, notepad_len + NOTEPAD_START);
             if (r && np->cols > 0 && np->rows > 0) {   /* Schreibmarke im sichtbaren Bereich halten */
                 int zr, sp; te_position(notepad_buffer, notepad_len, np->cols, np->cur, &zr, &sp);
                 if (zr < np->oben) np->oben = zr;
@@ -282,13 +301,23 @@ static int notepad_datei_schreiben(const char* pfad) {
     return (geschrieben == notepad_len) ? 0 : -1;
 }
 
+/* 0 = geladen, -1 = nicht lesbar, -2 = zu gross, -3 = kein Speicher. Nie nur ein Teil der Datei: sonst wuerde
+ * "Speichern" den Rest loeschen. */
 static int notepad_datei_laden(const char* pfad) {
     int fd = vfs_open(pfad);
     if (fd < 0) return -1;
-
-    int gelesen = vfs_read(fd, notepad_buffer, NOTEPAD_BUF_SIZE - 1);
+    int64_t g64 = vfs_groesse(fd);
+    if (g64 < 0 || g64 > NOTEPAD_MAX - 1) { vfs_close(fd); return g64 < 0 ? -1 : -2; }
+    int groesse = (int)g64;
+    if (!np_platz(np, groesse + 1)) { vfs_close(fd); return -3; }
+    int gelesen = 0;
+    while (gelesen < groesse) {
+        int r = vfs_read(fd, notepad_buffer + gelesen, (size_t)(groesse - gelesen));
+        if (r <= 0) break;
+        gelesen += r;
+    }
     vfs_close(fd);
-    if (gelesen < 0) return -1;
+    if (gelesen != groesse) { notepad_len = 0; notepad_buffer[0] = 0; return -1; }
 
     notepad_len = gelesen; np->cur = np->anker = 0; np->oben = 0; np->sb_zieh = 0;
     notepad_buffer[notepad_len] = 0;
@@ -299,7 +328,8 @@ static int notepad_datei_laden(const char* pfad) {
  * Explorer per Doppelklick, siehe programm_notepad_open_pfad weiter
  * unten) — einmal bauen, zweimal nutzen. */
 static void notepad_datei_oeffnen_direkt(const char* pfad) {
-    if (notepad_datei_laden(pfad) == 0) {
+    int lr = notepad_datei_laden(pfad);
+    if (lr == 0) {
         int i = 0;
         while (pfad[i] && i < (int)sizeof(notepad_pfad) - 1) { notepad_pfad[i] = pfad[i]; i++; }
         notepad_pfad[i] = 0;
@@ -307,8 +337,9 @@ static void notepad_datei_oeffnen_direkt(const char* pfad) {
         notepad_titel_aktualisieren();
         wm_redraw_all();
     } else {
-        programm_hinweis_open("Editor", "Datei konnte nicht",
-                              "geladen werden.", 0);
+        if (lr == -2) programm_hinweis_open("Editor", "Die Datei ist groesser als 8 MB.", "Sie wurde nicht geoeffnet.", 0);
+        else programm_hinweis_open("Editor", "Datei konnte nicht",
+                                   "geladen werden.", 0);
     }
 }
 
@@ -322,7 +353,7 @@ static void notepad_pending_ausfuehren(void) {
     switch (aktion) {
         case NP_PENDING_NEU:
             notepad_len = 0; np->cur = np->anker = 0; np->oben = 0; np->sb_zieh = 0;
-            memset(notepad_buffer, 0, NOTEPAD_BUF_SIZE);
+            memset(notepad_buffer, 0, (size_t)np->cap);
             notepad_pfad[0] = 0;
             notepad_geaendert = 0;
             notepad_titel_aktualisieren();
@@ -610,7 +641,9 @@ void programm_notepad_open(void) {
     }
     np = z;
     notepad_len = 0; np->cur = np->anker = 0; np->oben = 0; np->sb_zieh = 0;
-    memset(notepad_buffer, 0, NOTEPAD_BUF_SIZE);
+    if (z->buffer && z->cap > 2 * NOTEPAD_START) { kfree(z->buffer); z->buffer = 0; z->cap = 0; }
+    if (!np_platz(z, NOTEPAD_START)) { programm_hinweis_open("Editor", "Zu wenig Arbeitsspeicher.", "", 0); return; }
+    memset(notepad_buffer, 0, (size_t)np->cap);
     notepad_pfad[0] = 0;
     notepad_geaendert = 0;
     notepad_pending = NP_PENDING_NONE;
@@ -851,9 +884,9 @@ static const struct hilfe_kapitel hilfe_kap[] = {
     { "Papierkorb",
       "Loeschen verschiebt Dateien in den Papierkorb, statt sie sofort zu vernichten.\nWiederherstellen: im Papierkorb ausschneiden und im gewuenschten Ordner einfuegen.\nDen Papierkorb leeren entfernt die Dateien endgueltig." },
     { "Programme",
-      "Startmenue > Programme\nZubehoer: Editor, Rechner, Paint, Adressbuch, Kalender, WordPad, Medienwiedergabe, Videoplayer\nSystemprogramme: Geraete-Manager, Systempruefung, Update, Sicherung, Ressourcenmonitor, ScanDisk, Defragmentierung\nAusserdem: Eingabeaufforderung, Explorer, Task-Manager, Browser\n\nWeitere Programme liegen als Dateien (.ELF) auf dem Laufwerk, zum Beispiel PDF-Betrachter, E-Mail, Tabelle, MiniC, Bild und die Spiele (Snake, Tetris, Schach, Solitaire, Minesweeper, Sudoku, Fahrzeug und weitere). Ein Doppelklick im Explorer startet sie; Neue Verknuepfung legt sie auf den Desktop.\n\nVirtuelle Maschine: ein installierbares Programm (Paket VM.PKG in C:\\Pakete) mit einem Software-PC fuer DOS, Linux und UEFI-Programme; Einzelheiten im Kapitel Virtuelle Maschine.\n\nStartmenue > Programme hat ausserdem die Untermenues Installierte Programme und Portable Programme (alle .ELF aus \\Programme; darunter in der Gruppe Nur aktueller Benutzer die .ELF aus C:\\BENUTZER\\<Name>\\Programme(Be)). Die Taskleiste hat eine Schnellstartleiste (siehe Kapitel Schnellstartleiste)." },
+      "Startmenue > Programme\nZubehoer: Editor, Rechner, Paint, Adressbuch, Kalender, WordPad, Medienwiedergabe (mit Wiedergabeliste), Videoplayer, Zeichentabelle, Telefon (Anrufe, SMS und Anrufliste ueber ein Mobilfunkmodul; SMS stehen im Klartext in der Datei NACHRICHTEN.SMS im Benutzerordner), Uhr (Retro Watch ueber Bluetooth LE: Uhrzeit, Meldungen, Wecker, Stoppuhr-Stand; gekoppelt wird in Systemsteuerung > Bluetooth)\nSystemprogramme: Geraete-Manager, Systempruefung, Update, Sicherung, Ressourcenmonitor, ScanDisk, Defragmentierung\nAusserdem: Eingabeaufforderung, Terminal (serielle Schnittstellen COM1-4 und USB-Seriell-Adapter wie Arduino, FTDI, CP210x, CH340), Explorer, Task-Manager, Browser\n\nWeitere Programme liegen als Dateien (.ELF) auf dem Laufwerk, zum Beispiel PDF-Betrachter, E-Mail, Tabelle, MiniC, Bild, Archive (ZIP oeffnen und packen) und die Spiele (Snake, Tetris, Schach, Solitaire, FreeCell, Herz, Minesweeper, Sudoku, Fahrzeug und weitere). Ein Doppelklick im Explorer startet sie; Neue Verknuepfung legt sie auf den Desktop.\n\nVirtuelle Maschine: ein installierbares Programm (Paket VM.PKG in C:\\Pakete) mit einem Software-PC fuer DOS, Linux und UEFI-Programme; Einzelheiten im Kapitel Virtuelle Maschine.\n\nStartmenue > Programme hat ausserdem die Untermenues Installierte Programme und Portable Programme (alle .ELF aus \\Programme; darunter in der Gruppe Nur aktueller Benutzer die .ELF aus C:\\BENUTZER\\<Name>\\Programme(Be)). Die Taskleiste hat eine Schnellstartleiste (siehe Kapitel Schnellstartleiste)." },
     { "Installierte Programme",
-      "Neben den portablen Programmen (.ELF in \\Programme, kopieren und starten) gibt es installierte Programme: Pakete mit der Endung .PKG.\nEin Doppelklick auf eine .PKG im Explorer oeffnet den Installer. Er zeigt Name, Version, Hersteller, Dateien und die im Paket genannten Rechte und installiert nach C:\\PROGRAMME(Ix64). Installierte Programme tragen in Listen den Zusatz (Ix64). Details >> zeigt die SHA-256 des Pakets.\nProgramme, die es im Paket vorsehen, bekommen einen eigenen Datenordner: C:\\DATEN\\Programmname.\nRechte: Ein Paket nennt, was es braucht (Dateien, Netzwerk, Mikrofon, Kamera). Das System erzwingt das fuer installierte Programme: ohne das Recht Dateien kann ein Programm nur seinen eigenen Programmordner, seinen eigenen Datenordner und die beim Start uebergebene Datei oeffnen; ohne Netzwerk, Mikrofon oder Kamera werden diese Funktionen verweigert. Portable .ELF-Programme sind nicht eingeschraenkt.\nIst ein Paket schon installiert, zeigt der Installer beide Versionen und ersetzt die Programmdateien; die Daten bleiben. Auf Wunsch legt er eine Verknuepfung auf dem Desktop an.\nFuer wen: Der Installer fragt, ob das Programm fuer alle Benutzer (C:\\PROGRAMME(Ix64), Daten in C:\\DATEN) oder nur fuer den aktuellen Benutzer installiert wird (C:\\BENUTZER\\<Name>\\Programme(I_Bx64), Daten in C:\\BENUTZER\\<Name>\\Daten(Be)). Programme nur fuer den Benutzer tragen den Zusatz (I_Bx64); im Startmenue stehen sie unter Programme > Installierte Programme > Nur fuer den aktuellen Benutzer (Programme fuer alle unter ... > Fuer alle Benutzer). Ein anderer Benutzer sieht sie nicht.\nEntfernen: Systemsteuerung > Software, Programm waehlen, Entfernen. Dort wird gefragt, ob auch die Daten geloescht werden. Desktop-Verknuepfungen des Programms verschwinden mit.\nFahrzeug 3D: eigene Fahrzeuge als Textdatei NAME.FZG in den Ordner MOD (C:\\DATEN\\Fahrzeug 3D\\MOD bleibt beim Aktualisieren erhalten). Vorlage und Anleitung liegen im Programmordner unter MOD.\nSymbol: eine Zeile Symbol=DATEI.PNG im Paket (PNG, BMP, JPEG oder GIF) legt das Symbol der Programme fest, das Schnellstart und Desktop zeigen; ohne diese Zeile zeigen Windows-Programme das Symbol aus der .EXE.\n95get (Eingabeaufforderung): holt Programme aus der Update-Quelle. 95get suche zeigt, was es gibt; 95get install NAME laedt ein Paket nach C:\\Pakete und oeffnet den Installer, ein portables Programm (.ELF) kommt nach C:\\Programme; 95get entfernen NAME, 95get liste, 95get aktualisieren. Geladen wird nur, was die Quelle signiert hat (sonst mit dem Zusatz unsigniert); 95get hilfe zeigt alle Befehle.\nPakete bauen: das Werkzeug pkgbau (Quelltext im Ordner tools) erzeugt eine .PKG aus einer .INF-Beschreibung; ein Paket kann mehrere Programme und eigene Dateiendungen enthalten. Dateien werden gepackt (LZSS), wenn das Platz spart.\nGrenzen: CRC32 und SHA-256 stehen im Paket selbst. Sie erkennen Uebertragungsfehler, keine Faelschung; es gibt keine Signatur. Zur Echtheit: die unter Details gezeigte SHA-256 mit einem Wert vergleichen, den der Hersteller ausserhalb des Pakets nennt. Die Rechte begrenzen Dateien, Netzwerk, Mikrofon und Kamera - sie sind keine vollstaendige Sandbox." },
+      "Neben den portablen Programmen (.ELF in \\Programme, kopieren und starten) gibt es installierte Programme: Pakete mit der Endung .PKG.\nEin Doppelklick auf eine .PKG im Explorer oeffnet den Installer. Er zeigt Name, Version, Hersteller, Dateien und die im Paket genannten Rechte und installiert nach C:\\PROGRAMME(Ix64). Installierte Programme tragen in Listen den Zusatz (Ix64). Details >> zeigt die SHA-256 des Pakets.\nProgramme, die es im Paket vorsehen, bekommen einen eigenen Datenordner: C:\\DATEN\\Programmname.\nRechte: Ein Paket nennt, was es braucht (Dateien, Netzwerk, Mikrofon, Kamera). Das System erzwingt das fuer installierte Programme: ohne das Recht Dateien kann ein Programm nur seinen eigenen Programmordner, seinen eigenen Datenordner und die beim Start uebergebene Datei oeffnen; ohne Netzwerk, Mikrofon oder Kamera werden diese Funktionen verweigert. Portable .ELF-Programme sind nicht eingeschraenkt.\nIst ein Paket schon installiert, zeigt der Installer beide Versionen und ersetzt die Programmdateien; die Daten bleiben. Auf Wunsch legt er eine Verknuepfung auf dem Desktop an.\nFuer wen: Der Installer fragt, ob das Programm fuer alle Benutzer (C:\\PROGRAMME(Ix64), Daten in C:\\DATEN) oder nur fuer den aktuellen Benutzer installiert wird (C:\\BENUTZER\\<Name>\\Programme(I_Bx64), Daten in C:\\BENUTZER\\<Name>\\Daten(Be)). Programme nur fuer den Benutzer tragen den Zusatz (I_Bx64); im Startmenue stehen sie unter Programme > Installierte Programme > Nur fuer den aktuellen Benutzer (Programme fuer alle unter ... > Fuer alle Benutzer). Ein anderer Benutzer sieht sie nicht.\nEntfernen: Systemsteuerung > Software, Programm waehlen, Entfernen. Dort wird gefragt, ob auch die Daten geloescht werden. Desktop-Verknuepfungen des Programms verschwinden mit.\nFahrzeug 3D: eigene Fahrzeuge als Textdatei NAME.FZG in den Ordner MOD (C:\\DATEN\\Fahrzeug 3D\\MOD bleibt beim Aktualisieren erhalten). Vorlage und Anleitung liegen im Programmordner unter MOD.\nSymbol: eine Zeile Symbol=DATEI.PNG im Paket (PNG, BMP, JPEG oder GIF) legt das Symbol der Programme fest, das Schnellstart und Desktop zeigen; ohne diese Zeile zeigen Windows-Programme das Symbol aus der .EXE.\n95get (Eingabeaufforderung): holt Programme aus der Update-Quelle. 95get suche zeigt, was es gibt; 95get install NAME laedt ein Paket nach C:\\Pakete und oeffnet den Installer, ein portables Programm (.ELF) kommt nach C:\\Programme; 95get entfernen NAME, 95get liste, 95get aktualisieren. Geladen wird nur, was die Quelle signiert hat (sonst mit dem Zusatz unsigniert); 95get hilfe zeigt alle Befehle. Dasselbe mit Fenster: Systemsteuerung > Software > Paketquelle... (Quelle einstellen, installieren, entfernen, aktualisieren).\nEigene Programme bauen: der Ordner programm-sdk im Quelltext (Anleitung README.md, Vorlage, Paket per make paket). Eine eigene Paketquelle baut tools/erstelle_paketquelle.py (Anleitung PAKETQUELLE.md).\nPakete bauen: das Werkzeug pkgbau (Quelltext im Ordner tools) erzeugt eine .PKG aus einer .INF-Beschreibung; ein Paket kann mehrere Programme und eigene Dateiendungen enthalten. Dateien werden gepackt (LZSS), wenn das Platz spart.\nGrenzen: CRC32 und SHA-256 stehen im Paket selbst. Sie erkennen Uebertragungsfehler, keine Faelschung; es gibt keine Signatur. Zur Echtheit: die unter Details gezeigte SHA-256 mit einem Wert vergleichen, den der Hersteller ausserhalb des Pakets nennt. Die Rechte begrenzen Dateien, Netzwerk, Mikrofon und Kamera - sie sind keine vollstaendige Sandbox." },
     { "Schnellstartleiste",
       "Die Schnellstartleiste sitzt in der Taskleiste rechts neben dem Start-Knopf, wie bei Windows 98. Ein einfacher Klick auf ein Symbol startet das Programm.\nHinzufuegen: Rechtsklick auf die Taskleiste, Schnellstartprogramm hinzufuegen, dann ein Programm waehlen (eingebaut, .ELF/.EXE, installiert oder Desktop anzeigen). Oder im Explorer mit Rechtsklick auf eine .ELF- oder .EXE-Datei (Linux-, Windows- und Win95OS-Programme, auch ausserhalb von \\Programme): Zum Schnellstart hinzufuegen oder Verknuepfung auf dem Desktop.\nRechtsklick auf ein Symbol: Oeffnen oder Entfernen. Beim Entfernen bleibt die Programmdatei erhalten.\nRechtsklick auf die Taskleiste: Schnellstart ausblenden oder einblenden.\nDesktop anzeigen minimiert alle Fenster; ein zweiter Klick stellt sie wieder her.\nDie Leiste gehoert zum Benutzerprofil und fasst hoechstens 12 Symbole." },
     { "Browser",
@@ -889,8 +922,8 @@ static const char* const hilfe_text_en[] = {
     "Mouse\nDouble-click opens files and folders.\nRight-click shows the context menu.\nCtrl-click and Shift-click select several entries.\nThe mouse wheel scrolls lists and documents.\nSide buttons (if present): button 4 goes back in the browser and up one folder in Explorer, button 5 goes forward in the browser.\n\nKeyboard shortcuts\nCtrl+C Copy\nCtrl+X Cut\nCtrl+V Paste\nWindows key Start menu\nWindows key+R Run (program, folder, document or address; searches all drives)\nWindows key+S Screenshot\nWindows key+E Explorer\nWindows key+F Find files\nWindows key+C Command Prompt\nWindows key+D Show desktop (again: windows back)\nWindows key+M Minimize all windows, with Shift bring them back\nWindows key+Tab Next window on the taskbar\nWindows key+Pause System\nWindows key+F1 Help\nWindows key+L Log off (like Start > Shut Down > Log off)\nCtrl+Alt+Del Task Manager\nEvery shortcut also has a button or menu entry in the programs.",
     "Explorer shows drives, folders and files. Several Explorer windows can be open at once.\nFile systems: FAT32 with long file names and exFAT (files larger than 4 GB too). A double-click opens a file with the matching program, for example text files in Notepad, pictures in Image, PDF files in the PDF viewer, web pages in the browser.\nCopy, cut and paste work between windows. The clipboard holds text, pictures and files.\nNetwork folders also appear in Explorer.",
     "Deleting moves files to the Recycle Bin instead of destroying them at once.\nRestore: cut in the Recycle Bin and paste into the folder you want.\nEmptying the Recycle Bin removes the files for good.",
-    "Start menu > Programs\nAccessories: Editor, Calculator, Paint, Address Book, Calendar, WordPad, Media Player, Videoplayer\nSystem Programs: Device Manager, System Check, Update, Backup, Resource Monitor, ScanDisk, Defragmentation\nAlso: Command Prompt, Explorer, Task Manager, Browser\n\nMore programs are files (.ELF) on the drive, for example the PDF viewer, e-mail, spreadsheet, MiniC, Image and the games (Snake, Tetris, Chess, Solitaire, Minesweeper, Sudoku, Fahrzeug and more). A double-click in Explorer starts them; New shortcut puts them on the desktop.\n\nVirtual Machine: an installable program (package VM.PKG in C:\\Pakete) with a software PC for DOS, Linux and UEFI programs; details in the chapter Virtual Machine.\n\nStart menu > Programs also has the submenus Installed Programs and Portable Programs (all .ELF from \\Programme). The taskbar has a Quick Launch bar (see chapter Quick Launch Bar).",
-    "Besides portable programs (.ELF in \\Programme, copy and start) there are installed programs: packages with the extension .PKG.\nA double-click on a .PKG in Explorer opens the installer. It shows name, version, maker, files and the rights named in the package, and installs to C:\\PROGRAMME(Ix64). Installed programs carry the suffix (Ix64) in lists. Details >> shows the SHA-256 of the package.\nPrograms that the package provides for get their own data folder: C:\\DATEN\\ProgramName.\nRights: a package names what it needs (Files, Network, Microphone, Camera - written in the package as Dateien, Netzwerk, Mikrofon, Kamera). The system enforces these for installed programs: without the right Files a program can only open its own program folder, its own data folder and the file it was started with; without Network, Microphone or Camera those functions are refused. Portable .ELF programs are not restricted.\nIf a package is already installed, the installer shows both versions and replaces the program files; the data stays. On request it creates a shortcut on the desktop.\nRemove: Control Panel > Software, choose the program, Remove. You are asked whether the data should be deleted as well. Desktop shortcuts of the program disappear with it.\nVehicle 3D: your own vehicles as a text file NAME.FZG in the MOD folder (C:\\DATEN\\Fahrzeug 3D\\MOD survives updates). Template and instructions are in the program folder under MOD.\n95get (command prompt): gets programs from the update source. 95get suche lists what is there; 95get install NAME downloads a package to C:\\Pakete and opens the installer, a portable program (.ELF) goes to C:\\Programme; 95get entfernen NAME, 95get liste, 95get aktualisieren (English words search/install/uninstall/list/upgrade work too). Only what the source has signed is downloaded (otherwise add the word unsigniert); 95get hilfe shows all commands.\nBuilding packages: the tool pkgbau (source in the tools folder) creates a .PKG from an .INF description; a package can contain several programs and its own file extensions. Files are packed (LZSS) when that saves space.\nLimits: CRC32 and SHA-256 are stored inside the package. They detect transmission errors, not tampering; there is no signature. To check authenticity, compare the SHA-256 shown under Details with a value the maker gives outside the package. Rights limit files, network, microphone and camera - they are not a complete sandbox.",
+    "Start menu > Programs\nAccessories: Editor, Calculator, Paint, Address Book, Calendar, WordPad, Media Player (with playlist), Videoplayer, Character Map\nSystem Programs: Device Manager, System Check, Update, Backup, Resource Monitor, ScanDisk, Defragmentation\nAlso: Command Prompt, Terminal (serial ports COM1-4 and USB serial adapters such as Arduino, FTDI, CP210x, CH340), Explorer, Task Manager, Browser\n\nMore programs are files (.ELF) on the drive, for example the PDF viewer, e-mail, spreadsheet, MiniC, Image, Archive (open and create ZIP) and the games (Snake, Tetris, Chess, Solitaire, FreeCell, Hearts, Minesweeper, Sudoku, Fahrzeug and more). A double-click in Explorer starts them; New shortcut puts them on the desktop.\n\nVirtual Machine: an installable program (package VM.PKG in C:\\Pakete) with a software PC for DOS, Linux and UEFI programs; details in the chapter Virtual Machine.\n\nStart menu > Programs also has the submenus Installed Programs and Portable Programs (all .ELF from \\Programme). The taskbar has a Quick Launch bar (see chapter Quick Launch Bar).",
+    "Besides portable programs (.ELF in \\Programme, copy and start) there are installed programs: packages with the extension .PKG.\nA double-click on a .PKG in Explorer opens the installer. It shows name, version, maker, files and the rights named in the package, and installs to C:\\PROGRAMME(Ix64). Installed programs carry the suffix (Ix64) in lists. Details >> shows the SHA-256 of the package.\nPrograms that the package provides for get their own data folder: C:\\DATEN\\ProgramName.\nRights: a package names what it needs (Files, Network, Microphone, Camera - written in the package as Dateien, Netzwerk, Mikrofon, Kamera). The system enforces these for installed programs: without the right Files a program can only open its own program folder, its own data folder and the file it was started with; without Network, Microphone or Camera those functions are refused. Portable .ELF programs are not restricted.\nIf a package is already installed, the installer shows both versions and replaces the program files; the data stays. On request it creates a shortcut on the desktop.\nRemove: Control Panel > Software, choose the program, Remove. You are asked whether the data should be deleted as well. Desktop shortcuts of the program disappear with it.\nVehicle 3D: your own vehicles as a text file NAME.FZG in the MOD folder (C:\\DATEN\\Fahrzeug 3D\\MOD survives updates). Template and instructions are in the program folder under MOD.\n95get (command prompt): gets programs from the update source. 95get suche lists what is there; 95get install NAME downloads a package to C:\\Pakete and opens the installer, a portable program (.ELF) goes to C:\\Programme; 95get entfernen NAME, 95get liste, 95get aktualisieren (English words search/install/uninstall/list/upgrade work too). Only what the source has signed is downloaded (otherwise add the word unsigniert); 95get hilfe shows all commands. The same with a window: Control Panel > Software > Package source... (set the source, install, remove, update).\nBuilding your own programs: the folder programm-sdk in the source code (instructions README.md, template, package via make paket). tools/erstelle_paketquelle.py builds your own package source (instructions PAKETQUELLE.md).\nBuilding packages: the tool pkgbau (source in the tools folder) creates a .PKG from an .INF description; a package can contain several programs and its own file extensions. Files are packed (LZSS) when that saves space.\nLimits: CRC32 and SHA-256 are stored inside the package. They detect transmission errors, not tampering; there is no signature. To check authenticity, compare the SHA-256 shown under Details with a value the maker gives outside the package. Rights limit files, network, microphone and camera - they are not a complete sandbox.",
     "The Quick Launch bar sits in the taskbar to the right of the Start button, as in Windows 98. A single click on an icon starts the program.\nAdd: right-click the taskbar, Add quick launch program, then choose a program (built-in, .ELF, installed or Show Desktop).\nRight-click an icon: Open or Remove. Removing keeps the program file.\nRight-click the taskbar: Hide or Show Quick Launch.\nShow Desktop minimizes all windows; a second click restores them.\nThe bar belongs to the user profile and holds at most 12 icons.",
     "The browser understands HTML, CSS, forms, pictures (also SVG) and JavaScript (QuickJS). The View menu turns JavaScript on and off.\nAddresses: http://, https://, file:// and file system paths. History and favorites are available.\nWeb pages with a lot of JavaScript, for example large video portals, are supported step by step and do not run completely yet.",
     "Wired networking (Ethernet) is set up automatically through DHCP at startup, as long as no fixed address is saved. Fixed addresses are set in Control Panel under Network; \"ipconfig dhcp\" in the Command Prompt discards them.\nWLAN: Control Panel > WLAN. Search for networks, choose one and enter the password for WPA2.\nThe Command Prompt has ping, nslookup, wget, dhcp, ipconfig and wlan for this.",
@@ -1532,6 +1565,7 @@ static void shutdown_event(int id, int type, int p1, int p2) {
                     shutdown_win_id = -1;
                     wm_close_all_windows();
                     konten_anmelden("");
+                    desktop_init();   /* am Anmeldefenster nicht die Symbole der vorigen Person zeigen */
 
                     struct systemdaten sys;
                     if (konten_laden(SYSTEM_DAT_PFAD, &sys) != 0) {
@@ -1544,7 +1578,7 @@ static void shutdown_event(int id, int type, int p1, int p2) {
                          * ohne sichtbaren Unterschied. Trotzdem
                          * ehrlich das tun, was der Menuepunkt sagt,
                          * statt ihn stillschweigend zu verstecken. */
-                        konten_anmelden(sys.konten_anzahl > 0 ? sys.konten[0].name : "Standard");
+                        programm_ohne_anmeldung(sys.konten_anzahl > 0 ? sys.konten[0].name : "Standard");
                     }
                 }
                 return;
@@ -1565,10 +1599,11 @@ void programm_abmelden_jetzt(void) {
     if (wer[0]) profil_speichern(wer);
     wm_close_all_windows();
     konten_anmelden("");
+    desktop_init();
     struct systemdaten sys;
     if (konten_laden(SYSTEM_DAT_PFAD, &sys) != 0) programm_ersteinrichtung_open();
     else if (sys.anmeldung_erforderlich) programm_login_open();
-    else konten_anmelden(sys.konten_anzahl > 0 ? sys.konten[0].name : "Standard");
+    else programm_ohne_anmeldung(sys.konten_anzahl > 0 ? sys.konten[0].name : "Standard");
 }
 
 void programm_shutdown_open(void) {
@@ -1723,7 +1758,7 @@ void programm_hinweis_open(const char* titel, const char* z1,
 static int programme_win_id = -1;
 WM_ID_REG(programme_win_id)
 
-#define PROG_ANZAHL 12
+#define PROG_ANZAHL 15
 
 static const char* prog_namen[PROG_ANZAHL] = {
     "Eingabeaufforderung",
@@ -1738,6 +1773,9 @@ static const char* prog_namen[PROG_ANZAHL] = {
     "ScanDisk",
     "Defragmentierung",
     "Browser",
+    "Mobilfunk",
+    "Telefon",
+    "Uhr",
 };
 
 /* Startet Programm i aus obiger Liste — herausgezogen aus
@@ -1759,6 +1797,13 @@ static void programme_starten_index(int i) {
         case 9: programm_scandisk_open();       break;
         case 10: programm_defrag_open();        break;
         case 11: programm_browser_open();       break;
+        case 12: programm_mobilfunk_open();     break;
+        case 13: {   /* Telefon: fest in KERNEL.BIN einkompiliert */
+            int r = telefon_starten();
+            if (r < 0) programm_hinweis_open("Telefon", "Das Programm liess sich nicht starten.", elf_fehlertext(r), "");
+            break;
+        }
+        case 14: programm_uhr_open();           break;   /* Retro Watch */
     }
 }
 
@@ -6277,6 +6322,7 @@ void programm_netzwerk_open(void) {
  * ═══════════════════════════════════════════ */
 
 static int akku_win_id = -1;
+static int akku_details = 0;   /* nur fuer die RP2040-Quelle: Spannung/Strom/Quelle erst nach Klick auf "Details >>" */
 WM_ID_REG(akku_win_id)
 
 static void akku_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
@@ -6297,6 +6343,7 @@ static void akku_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
     char z[64];
     int p = text_an(z, 0, "Ladezustand: ", sizeof(z));
     if (prozent >= 0) {
+        if (akku_ist_schaetzung()) p = text_an(z, p, "~", sizeof(z));
         p = zahl_an(z, p, (uint64_t)prozent, sizeof(z));
         p = text_an(z, p, " %", sizeof(z));
     } else {
@@ -6304,6 +6351,7 @@ static void akku_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
     }
     wg_text(x, ty, z, 0);
     ty += 14 + 4;
+    if (akku_ist_schaetzung()) { wg_text(x, ty, "Schaetzung aus der Spannung, keine Messung.", 0); ty += 14 + 4; }
 
     wg_text(x, ty, akku_laedt() ? "Status: wird geladen" : "Status: entlaedt", 0);
     ty += 14 + 4;
@@ -6323,6 +6371,26 @@ static void akku_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
     ty += 14 + 10;
 
     wg_text(x, ty, akku_status_text(), 1);
+    ty += 14 + 8;
+    if (akku_ist_schaetzung()) {
+        wg_knopf(x + 140, y + h - WG_KNOPF_H - 2, 90, WG_KNOPF_H, akku_details ? "<< Details" : "Details >>", 0, 1);
+        if (akku_details) {
+            char d[80]; int q;
+            q = text_an(d, 0, tr("Quelle: "), sizeof(d)); q = text_an(d, q, akku_quelle_text(), sizeof(d)); wg_text(x, ty, d, 0); ty += 14 + 2;
+            int mv = akku_spannung_mv();
+            q = text_an(d, 0, tr("Spannung: "), sizeof(d));
+            if (mv >= 0) { q = zahl_an(d, q, (uint64_t)mv, sizeof(d)); q = text_an(d, q, " mV", sizeof(d)); } else q = text_an(d, q, tr("keine Daten"), sizeof(d));
+            wg_text(x, ty, d, 0); ty += 14 + 2;
+            int ma = akku_strom_ma();
+            q = text_an(d, 0, tr("Strom: "), sizeof(d));
+            if (mv >= 0) { if (ma < 0) { q = text_an(d, q, "-", sizeof(d)); ma = -ma; } q = zahl_an(d, q, (uint64_t)ma, sizeof(d)); q = text_an(d, q, tr(" mA (negativ = entlaedt)"), sizeof(d)); }
+            else q = text_an(d, q, tr("keine Daten"), sizeof(d));
+            wg_text(x, ty, d, 0); ty += 14 + 6;
+            wg_text(x, ty, "Win95OS steuert weder das Laden noch den", 1); ty += 14;
+            wg_text(x, ty, "Schutz der Zellen. Es gibt keine Restlaufzeit.", 1); ty += 14;
+            wg_text(x, ty, "Nach einer Schaetzung schaltet Win95OS nie selbst aus.", 1);
+        }
+    }
     wg_knopf(x, y + h - WG_KNOPF_H - 2, 130, WG_KNOPF_H, "Energieoptionen...", 0, 1);
 }
 
@@ -6336,6 +6404,7 @@ static void akku_event(int id, int type, int p1, int p2) {
         int32_t ox, oy; wm_client_offset(id, &ox, &oy);
         int32_t cx, cy; uint32_t cw, ch; wm_get_client_rect(id, &cx, &cy, &cw, &ch);
         if (wg_knopf_getroffen(0, (int32_t)ch - WG_KNOPF_H - 2, 130, WG_KNOPF_H, p1 - ox, p2 - oy)) programm_energie_open();
+        else if (akku_ist_schaetzung() && wg_knopf_getroffen(140, (int32_t)ch - WG_KNOPF_H - 2, 90, WG_KNOPF_H, p1 - ox, p2 - oy)) { akku_details = !akku_details; wm_mark_dirty(); }
     }
 }
 
@@ -6345,7 +6414,8 @@ void programm_akku_open(void) {
         return;
     }
 
-    akku_win_id = wm_create_window("Akkustand", 220, 80, 320, 180, 0);
+    akku_details = 0;
+    akku_win_id = wm_create_window("Akkustand", 220, 80, akku_ist_schaetzung() ? 440 : 320, akku_ist_schaetzung() ? 290 : 180, 0);
     if (akku_win_id >= 0) {
         wm_set_paint_callback(akku_win_id, akku_paint);
         wm_set_event_callback(akku_win_id, akku_event);
@@ -6592,7 +6662,9 @@ static void info_paint(int id, uint32_t x, uint32_t y,
     ty += line_h;
     draw_text_at(x, ty, "Ein Betriebssystem von Grund auf", grau, 0);
     ty += line_h;
-    draw_text_at(x, ty, "Version 0.5.73", grau, 0);
+    char version[32];
+    text_an(version, text_an(version, 0, "Version ", sizeof(version)), WIN95OS_VERSION, sizeof(version));
+    draw_text_at(x, ty, version, grau, 0);
     ty += line_h + 10;
 
     draw_text_at(x, ty, "Enthalten", fg, 0);
@@ -7087,7 +7159,7 @@ void programm_virenscan_pfad_pruefen(const char* pfad) {
 #define SYSTST_CELL_W       150
 #define SYSTST_CELL_H       70
 #define SYSTST_COLS         4
-#define SYSTST_ANZAHL       34
+#define SYSTST_ANZAHL       36
 
 static int systst_win_id = -1;
 WM_ID_REG(systst_win_id)
@@ -7147,6 +7219,7 @@ struct systst_eintrag {
 
 void programm_fingerabdruck_open(void);
 void programm_bildschirme_open(void);
+void programm_mobilfunk_open(void);
 static const struct systst_eintrag systst_eintraege[SYSTST_ANZAHL] = {
     { "Sicherheit",       SYM_SICHERHEIT,  programm_sicherheit_open },
     { "Benutzer",         SYM_BENUTZER,   programm_benutzer_open },
@@ -7182,6 +7255,8 @@ static const struct systst_eintrag systst_eintraege[SYSTST_ANZAHL] = {
     { "Netzlaufwerke",    SYM_NETZWERK, programm_netzlaufwerke_open },
     { "Dateifreigabe",    SYM_FREIGABE, programm_dateifreigabe_open },
     { "Bildschirme",      SYM_ANZEIGE,  programm_bildschirme_open },
+    { "Mobilfunk",        SYM_MOBILFUNK, programm_mobilfunk_open },
+    { "Uhr",              SYM_RETROWATCH, programm_uhr_open },
 };
 
 static int systst_auswahl = -1;                 /* markiertes Applet (erster Klick) */
@@ -7592,12 +7667,22 @@ static void startw_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h)
  * sonst nichts weiter (Desktop steht schon). Vorher rief jeder dieser
  * Wege unbedingt programm_ersteinrichtung_open() auf, was bei einem
  * bereits eingerichteten Live-Medium ein neues Konto angeboten haette. */
+/* "Keine Anmeldung noetig": trotzdem gehoert die Sitzung dem ersten Konto. Ohne das war nach jedem Start niemand
+ * angemeldet - das Profil (Desktop-Symbole, Farben) wurde weder geladen noch gespeichert, und Aenderungen an den Konten
+ * verlangten Administratorrechte. */
+void programm_ohne_anmeldung(const char* konto) {
+    konten_anmelden(konto && konto[0] ? konto : "Standard");
+    profil_laden(konten_aktueller_benutzer());
+}
+
 void programm_live_weiter(void) {
     struct systemdaten sys;
     if (konten_laden(SYSTEM_DAT_PFAD, &sys) != 0) {
         programm_ersteinrichtung_open();
     } else if (sys.anmeldung_erforderlich) {
         programm_login_open();
+    } else {
+        programm_ohne_anmeldung(sys.konten_anzahl > 0 ? sys.konten[0].name : "Standard");
     }
 }
 
@@ -9133,7 +9218,7 @@ static void ben_hinzufuegen_kennwort(const char* kennwort) {
          * und den Profilordner (C:\BENUTZER\<NAME>\) gab es
          * dementsprechend erst recht nicht. */
         konten_speichern(SYSTEM_DAT_PFAD, &ben_sys);
-        profil_speichern(ben_neuer_name);
+        profil_ordner_sicherstellen(ben_neuer_name);   /* nur die Ordner: der Desktop des Anlegenden gehoert nicht dazu */
         ben_meldung = "Konto hinzugefuegt.";
     }
     ben_liste_aufbauen();
@@ -9515,7 +9600,7 @@ static void ben_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
     wg_knopf(x + 106, y + 148, 90, WG_KNOPF_H, "Aendern", 0, ben_liste.ausgewaehlt >= 0);
     wg_knopf(x + 204, y + 148, 90, WG_KNOPF_H, "Loeschen", 0, ben_liste.ausgewaehlt >= 0);
 
-    wg_knopf(x + 8, y + 176, 130, WG_KNOPF_H, "Eigenes Kennwort aendern", 0, 1);
+    wg_knopf(x + 8, y + 176, 130, WG_KNOPF_H, "Mein Kennwort", 0, 1);
     wg_knopf(x + 146, y + 176, 130, WG_KNOPF_H, "Eigener Hinweis", 0, 1);
 
     if (ben_meldung[0]) wg_text(x + 8, y + h - 60, ben_meldung, 0);
@@ -9654,10 +9739,10 @@ void programm_benutzer_open(void) {
  * C:\Programme\ kopieren — kein Installer, keine Registry.
  * ═══════════════════════════════════════════ */
 
-#define SOFT_W 320
+#define SOFT_W 400   /* Dez 2026: breiter fuer den Knopf "Paketquelle..." */
 #define SOFT_H 280
 #define SOFT_MAX_ELF 16
-#define SOFT_SYSTEM_ANZAHL 12
+#define SOFT_SYSTEM_ANZAHL 13
 #define SOFT_GESAMT (SOFT_SYSTEM_ANZAHL + SOFT_MAX_ELF + 16 + PAKET_MAX)
 
 struct software_eintrag {
@@ -9682,6 +9767,7 @@ static const char* soft_meldung = "";
 static int soft_win_id = -1;
 WM_ID_REG(soft_win_id)
 
+void programm_terminal_open(void);
 static void soft_liste_aufbauen(void) {
     soft_anzahl = 0;
 
@@ -9698,6 +9784,7 @@ static void soft_liste_aufbauen(void) {
         { "Ressourcenmonitor",    programm_ressourcenmonitor_open },
         { "ScanDisk",             programm_scandisk_open },
         { "Defragmentierung",     programm_defrag_open },
+        { "Terminal",             programm_terminal_open },   /* Dez 2026: serielles Terminal (terminal.c) */
     };
 
     for (int i = 0; i < SOFT_SYSTEM_ANZAHL; i++) {
@@ -9814,6 +9901,7 @@ static void soft_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
     wg_knopf(x + 8,   y + 156, 80, WG_KNOPF_H, "Starten",   0, soft_liste.ausgewaehlt >= 0);
     wg_knopf(x + 96,  y + 156, 90, WG_KNOPF_H, "Entfernen", 0, soft_liste.ausgewaehlt >= 0 && !nur_system);
     wg_knopf(x + 194, y + 156, 70, WG_KNOPF_H, "Info",      0, soft_liste.ausgewaehlt >= 0);
+    wg_knopf(x + 272, y + 156, w - 280, WG_KNOPF_H, "Paketquelle...", 0, 1);   /* 95get mit Fenster (get95.c) */
 
     if (soft_meldung[0]) wg_text(x + 8, y + 186, soft_meldung, 0);
 
@@ -9846,6 +9934,11 @@ static void soft_event(int id, int type, int p1, int p2) {
     if (wg_liste_klick(&soft_liste, 8, 20, cw - 16, 130, rx, ry) >= 0) {
         soft_meldung = "";
         wm_mark_dirty();
+        return;
+    }
+    if (wg_knopf_getroffen(272, 156, cw - 280, WG_KNOPF_H, rx, ry)) {
+        extern void get95_fenster_oeffnen(void);
+        get95_fenster_oeffnen();
         return;
     }
 

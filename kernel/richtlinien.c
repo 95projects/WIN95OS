@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
@@ -125,7 +126,7 @@ static int prog_gesperrt_intern(const char* gross) {
 
 /* Die mitgelieferten Spiele (Dateinamen ohne .ELF) */
 static int ist_spiel(const char* gross) {
-    static const char* const s[] = { "2048", "AMEISEN", "BLOCKDASH", "BREAKOUT", "FAHRZEUG", "KOMMANDANT", "MINESWEEPER", "SCHACH", "SNAKE", "SOLITAIRE", "SUDOKU", "TETRIS" };
+    static const char* const s[] = { "2048", "AMEISEN", "BLOCKDASH", "BREAKOUT", "FAHRZEUG", "FREECELL", "HERZ", "KOMMANDANT", "MINESWEEPER", "SCHACH", "SNAKE", "SOLITAIRE", "SUDOKU", "TETRIS" };
     for (unsigned i = 0; i < sizeof s / sizeof s[0]; i++) if (prog_gleich(gross, s[i])) return 1;
     return 0;
 }

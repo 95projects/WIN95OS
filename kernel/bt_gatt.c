@@ -1,8 +1,10 @@
 /* SPDX-License-Identifier: MPL-2.0
+ * Copyright (c) 2026 Quadrat
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 #include "bt_gatt.h"
+#include "bt_gc.h"
 #include "bt_l2cap.h"
 #include "timer.h"
 #include "string.h"
@@ -140,6 +142,7 @@ static void naechstes_ref(struct sitz* z) {
 int wgw_bt_att_rx(uint16_t handle, const uint8_t* d, uint16_t n);
 static void rx(uint16_t handle, const uint8_t* d, uint16_t n) {
     if (wgw_bt_att_rx(handle, d, n)) return;
+    if (bt_gc_att_rx(handle, d, n)) return;   /* allgemeiner GATT-Client (bt_gc.c), nur fuer eigene Sitzungen */
     struct sitz* z = sitz_von(handle);
     if (!z || n < 1) return;
     uint8_t op = d[0];
@@ -248,11 +251,13 @@ int bt_gatt_hid_start(uint16_t handle, struct bt_hid_dev* d) {
 void bt_gatt_weg(struct bt_verb* v) {
     struct sitz* z = sitz_von(v->handle);
     if (z) z->schritt = G_AUS;
+    bt_gc_weg(v->handle);
 }
 
 void bt_gatt_tick(void) {
     static int angemeldet;
     if (!angemeldet) { angemeldet = 1; bt_l2cap_fest_registrieren(BT_CID_ATT, rx); }
+    bt_gc_tick();
     uint64_t jetzt = timer_get_ticks();
     for (int i = 0; i < SITZ_MAX; i++) {
         struct sitz* z = &Z[i];
