@@ -45,8 +45,9 @@ python3 tools/erstelle_paketquelle.py --eingang meine-programme --ausgabe paketq
   consent (`95get install NAME unsigniert` or the tick box "Also load without a valid
   signature").
 - **Date:** building into the same output folder several times works. Unchanged files
-  keep their date, changed and new ones get the current time. Win95OS shows this as a
-  date and uses it to detect "newer version". Whatever is no longer in the input folder
+  keep their date, changed and new ones get the modification time of the input file.
+  Win95OS shows this as a date and uses it to detect "newer version", so an old file is
+  not offered as newer. Copy with `cp -p`; a plain `cp` sets the time to now. Whatever is no longer in the input folder
   is removed from the source.
 
 - Jede Datei wird vorher geprüft: Paketkopf, CRC32 und SHA-256 des Pakets bzw. ob es eine
@@ -60,8 +61,9 @@ python3 tools/erstelle_paketquelle.py --eingang meine-programme --ausgabe paketq
   zustimmt (`95get install NAME unsigniert` bzw. das Häkchen „Auch ohne gültige Signatur
   laden“).
 - **Stand:** Mehrmals in denselben Ausgangsordner bauen geht. Unveränderte Dateien behalten
-  ihren Stand, geänderte und neue bekommen die aktuelle Zeit. Win95OS zeigt das als Datum
-  und erkennt daran „neuere Fassung“. Was nicht mehr im Eingang liegt, wird aus der Quelle
+  ihren Stand, geänderte und neue bekommen die Änderungszeit der Datei im Eingang. Win95OS zeigt
+  das als Datum und erkennt daran „neuere Fassung“; eine alte Datei wird so nicht als neuer
+  angeboten. Zum Kopieren `cp -p` nehmen, ein einfaches `cp` setzt die Zeit auf jetzt. Was nicht mehr im Eingang liegt, wird aus der Quelle
   entfernt.
 
 ## Publishing / Veröffentlichen

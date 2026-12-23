@@ -72,18 +72,7 @@ static void zahl_text(uint64_t v, char* o) {
 }
 static void zahl(uint64_t v) { char o[24]; zahl_text(v, o); A(o); }
 /* Versionsnummer: erstelle_update.py nimmt die Unix-Zeit des Updates -> als Datum JJJJ-MM-TT zeigen; 1 = Stand der Installation */
-static void version_text(uint32_t v, char* o) {
-    if (v < 1000000000u) { zahl_text(v, o); return; }
-    int64_t z = (int64_t)(v / 86400u) + 719468;   /* Tage -> Kalenderdatum (Verfahren von H. Hinnant) */
-    int64_t era = z / 146097, doe = z - era * 146097;
-    int64_t yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-    int64_t y = yoe + era * 400, doy = doe - (365 * yoe + yoe / 4 - yoe / 100), mp = (5 * doy + 2) / 153;
-    int64_t d = doy - (153 * mp + 2) / 5 + 1, m = mp < 10 ? mp + 3 : mp - 9;
-    if (m <= 2) y++;
-    o[0] = (char)('0' + y / 1000 % 10); o[1] = (char)('0' + y / 100 % 10); o[2] = (char)('0' + y / 10 % 10); o[3] = (char)('0' + y % 10);
-    o[4] = '-'; o[5] = (char)('0' + m / 10); o[6] = (char)('0' + m % 10); o[7] = '-'; o[8] = (char)('0' + d / 10); o[9] = (char)('0' + d % 10); o[10] = 0;
-}
-static void version(uint32_t v) { char o[16]; version_text(v, o); A(o); }
+static void version(uint32_t v) { char o[16]; update_version_text(v, o); A(o); }
 static void groesse(uint32_t b) {
     if (b >= 1024u * 1024u) { zahl(b / (1024u * 1024u)); A(","); zahl((b % (1024u * 1024u)) * 10 / (1024u * 1024u)); A(" MB"); }
     else { zahl((b + 1023) / 1024); A(" KB"); }
@@ -109,6 +98,7 @@ struct katalog {
     struct update_quelle q;
     struct manifest* um;          /* UPDATE.DAT der Quelle */
     struct manifest* sm;          /* System-Manifest */
+    struct manifest* st;          /* STAND.DAT: Bauzeitpunkt der mitgelieferten Programme und Pakete */
     struct update_signatur* sig;
     int n;
     struct eintrag e[KAT_MAX];
@@ -294,6 +284,7 @@ static void katalog_frei(struct katalog* k) {
     if (!k) return;
     if (k->um) kfree(k->um);
     if (k->sm) kfree(k->sm);
+    if (k->st) kfree(k->st);
     if (k->sig) kfree(k->sig);
     kfree(k);
 }
@@ -333,8 +324,9 @@ static struct katalog* katalog_laden(int still, const struct quelle* qe) {
     k->um = (struct manifest*)kmalloc(sizeof(struct manifest));
     k->sm = (struct manifest*)kmalloc(sizeof(struct manifest));
     k->sig = (struct update_signatur*)kmalloc(sizeof(struct update_signatur));
+    k->st = (struct manifest*)kmalloc(sizeof(struct manifest));
     char* st = (char*)kmalloc(UPDATE_SIG_MAX_GROESSE);
-    if (!k->um || !k->sm || !k->sig || !st) { Z("Zu wenig Speicher."); if (st) kfree(st); katalog_frei(k); return 0; }
+    if (!k->um || !k->sm || !k->sig || !k->st || !st) { Z("Zu wenig Speicher."); if (st) kfree(st); katalog_frei(k); return 0; }
     if (!still) { A("Quelle "); A(qe->name); A(": "); Z(qt); }
     update_quelle_katalog();   /* KATALOG.DAT/.SIG: alle Programme der Quelle */
     k->katalog = 1;
@@ -348,6 +340,7 @@ static struct katalog* katalog_laden(int still, const struct quelle* qe) {
         if (!still) Z("(kein KATALOG.DAT in der Quelle: es zeigt nur, was das letzte Update geaendert hat)");
     }
     if (manifest_laden(k->sm) != 0) memset(k->sm, 0, sizeof(struct manifest));   /* ohne System-Manifest: alles gilt als nicht vorhanden */
+    update_stand_laden(k->st);
     int n = k->q.signatur_laden ? k->q.signatur_laden(k->q.kontext, st, UPDATE_SIG_MAX_GROESSE) : -1;
     if (qe->art == QA_FREMD) {   /* eigener Schluessel dieser Quelle */
         char pf[80]; pem_pfad(qe->name, pf);
@@ -411,13 +404,7 @@ static int zustand(const struct katalog* k, const struct eintrag* e) {
         char nm[40];
         if (!pkg_kopf(e->ziel, nm, sizeof nm, 0, 0, 0, 0) || !paket_installiert(nm)) return 0;
     } else if (!vfs_exists(e->ziel)) return 0;
-    /* Gleicher Inhalt laut System-Manifest (Groesse + CRC32) = aktuell. Sonst entscheidet die Versionsnummer: im Katalog tragen
-     * unveraenderte Dateien Version 1, geaenderte die des Updates. Eine selbst kopierte Datei (nicht im Manifest) gilt als
-     * aktuell, wenn die Groesse stimmt. */
-    const struct manifest_eintrag* s = sys_eintrag(k, e->m->pfad);
-    if (s) return (s->crc32 == e->m->crc32 && s->groesse == e->m->groesse) || s->version >= e->m->version ? 1 : 2;
-    struct vfs_dirent d;
-    return vfs_stat(e->ziel, &d) == 0 && d.size == e->m->groesse ? 1 : 2;
+    return update_datei_zustand(k->sm, k->st, e->m, e->ziel);   /* dieselbe Regel wie im Update-Programm (update.h) */
 }
 
 /* Name -> Eintrag. Erlaubt "VM", "vm.pkg", "notepad.elf". Mehrdeutig (VM.PKG und VM.ELF): -2 */
@@ -488,7 +475,7 @@ static void suche_in(struct katalog* k, const char* text) {
         if (!enthaelt_ci(e->name, text)) continue;
         spalte(e->name, 16); art_text(e);
         char t[24];
-        version_text(e->m->version, t); spalte(t, 12);
+        update_version_text(e->m->version, t); spalte(t, 12);
         uint32_t kb = (e->m->groesse + 1023) / 1024; int mb = kb >= 10240;
         zahl_text(mb ? (kb + 512) / 1024 : kb, t);
         { int l = strlen(t); memcpy(t + l, mb ? " MB" : " KB", 4); }
@@ -687,8 +674,8 @@ static void aktualisieren_in(struct katalog* k, int alle, int unsigniert) {
     Z("Neuere Fassungen:");
     for (int j = 0; j < n; j++) {
         struct eintrag* e = &k->e[idx[j]];
-        const struct manifest_eintrag* s = sys_eintrag(k, e->m->pfad);
-        A("  "); spalte(e->name, 16); art_text(e); if (s) version(s->version); else A("?"); A(" -> "); version(e->m->version); Z("");
+        uint32_t v = update_installierte_version(k->sm, k->st, e->m->pfad, e->ziel);
+        A("  "); spalte(e->name, 16); art_text(e); if (v) version(v); else A("?"); A(" -> "); version(e->m->version); Z("");
     }
     if (!alle) { Z("Laden mit: 95get aktualisieren alle   (einzeln: 95get install <name>)"); return; }
     if (!signatur_ok(k, unsigniert)) { return; }
@@ -977,7 +964,7 @@ static void pq_neu_laden(void) {
             char* o = pq_text[pq_n]; int p = 0; char t[24];
             p = pq_spalte(o, p, e->name, 16);
             p = pq_spalte(o, p, e->art == ART_PAKET ? "Paket" : "Portabel", 9);
-            version_text(e->m->version, t); p = pq_spalte(o, p, t, 12);
+            update_version_text(e->m->version, t); p = pq_spalte(o, p, t, 12);
             uint32_t kb = (e->m->groesse + 1023) / 1024; int mb = kb >= 10240;
             zahl_text(mb ? (kb + 512) / 1024 : kb, t);
             { int l = strlen(t); memcpy(t + l, mb ? " MB" : " KB", 4); }

@@ -16,7 +16,7 @@ Vergleicht kernel.bin, BOOTX64.EFI (Loader), BOOTMGR.EFI (Bootmanager), alle
 (*.PKG -> Pakete\\, z. B. LINUX.PKG, WINDOWS.PKG) zwischen --alt und --neu
 per tatsaechlichem Dateiinhalt (nicht nur Name/Datum) und nimmt NUR
 die wirklich GEAENDERTEN Dateien ins Update-Paket auf. Versions-
-nummer = aktueller Unix-Zeitstempel — garantiert groesser als jede
+nummer = Bauzeitpunkt aus build/STAND.DAT (ohne sie: aktueller Unix-Zeitstempel) — garantiert groesser als jede
 vorherige (egal ob 1 aus der Erstinstallation oder ein frueherer
 Zeitstempel aus einem aelteren Update), ohne eine eigene Versions-
 zaehlung pflegen zu muessen.
@@ -89,6 +89,45 @@ def win95os_pfad_fuer(dateiname: str):
     return None
 
 
+# Mitgelieferte Daten: liegen im Projektordner, Ziel C:\\WIN95OS\\... (siehe Makefile)
+DATEN_ORDNER = (("klaenge", "WIN95OS\\KLAENGE"), ("schriften", "WIN95OS\\SCHRIFTEN"),
+                ("lizenzen", "WIN95OS\\Lizenzen"), (os.path.join("lizenzen", "LINUX"), "WIN95OS\\Lizenzen\\LINUX"),
+                (os.path.join("opengl", "win64"), "WIN95OS\\OPENGL\\64"), (os.path.join("opengl", "win32"), "WIN95OS\\OPENGL\\32"))
+NUR_IM_RELEASE = "NUR_IM_RELEASE\\"    # kernel/update.h: UPDATE_NUR_IM_RELEASE
+
+
+def ist_linux_teil(name):
+    """LINUX.000, LINUX.001, ... (das Abbild) - nicht das Paket LINUX.PKG"""
+    return len(name) == 9 and name.startswith("LINUX.") and name[6:].isdigit()
+
+
+def daten_dateien(projekt):
+    """[(Ziel-Pfad, Quelldatei)] aller mitgelieferten Daten eines Projektordners"""
+    daten = []
+    for quell, ziel in DATEN_ORDNER:
+        ordner = os.path.join(projekt, quell)
+        if not os.path.isdir(ordner):
+            continue
+        for f in sorted(os.listdir(ordner)):
+            if os.path.isfile(os.path.join(ordner, f)):
+                daten.append((ziel + "\\" + f, os.path.join(ordner, f)))
+    return daten
+
+
+def stand_lesen(build):
+    """build/STAND.DAT -> {Pfad: Version}"""
+    pfad = os.path.join(build, "STAND.DAT")
+    if not os.path.isfile(pfad):
+        return {}
+    with open(pfad, "rb") as f:
+        d = f.read()
+    stand = {}
+    for i in range(struct.unpack_from("<I", d, 0)[0]):
+        o = 8 + i * EINTRAG_GROESSE
+        stand[d[o:o + PFAD_LAENGE].split(b"\x00", 1)[0].decode("ascii")] = struct.unpack_from("<I", d, o + PFAD_LAENGE + 8)[0]
+    return stand
+
+
 def datei_hash(pfad: str) -> str:
     with open(pfad, "rb") as f:
         return hashlib.sha256(f.read()).hexdigest()
@@ -148,8 +187,10 @@ def signatur_schreiben(pfad, dat_bytes, sig_zeilen, schluessel):
 def katalog_schreiben(ausgabe, neu, alt, kandidaten, version, schluessel):
     """KATALOG.DAT + KATALOG.SIG fuer 95get (kernel/get95.c): ALLE Programme (*.elf mit Quelle in userprog/) und alle Pakete
     (*.PKG) des neuen Stands, nicht nur die geaenderten, jeweils als Datei unter Programme/ bzw. Pakete/ im Ausgabeordner.
-    Version: geaendert gegenueber --alt = Version dieses Updates, sonst 1 (wie bei der Erstinstallation). Win95OS vergleicht
-    zuerst Groesse und CRC32 mit dem System-Manifest, die Version nur, wenn der Inhalt verschieden ist."""
+    Version: Bauzeitpunkt des neuen Stands (build/STAND.DAT), damit 95get einen aelteren Katalog nie als neuer anbietet.
+    Ohne STAND.DAT (aelterer Stand): geaendert gegenueber --alt = Version dieses Updates, sonst 1. Win95OS vergleicht
+    zuerst Groesse und CRC32, die Version nur, wenn der Inhalt verschieden ist."""
+    stand = stand_lesen(neu)
     eintraege, sig_zeilen = [], []
     for name in kandidaten:
         pfad = win95os_pfad_fuer(name)
@@ -160,7 +201,7 @@ def katalog_schreiben(ausgabe, neu, alt, kandidaten, version, schluessel):
         alt_pfad = os.path.join(alt, name) if alt else None
         geaendert = not (alt_pfad and os.path.isfile(alt_pfad) and datei_hash(alt_pfad) == hashlib.sha256(inhalt).hexdigest())
         crc = zlib.crc32(inhalt) & 0xFFFFFFFF
-        eintraege.append((pfad, len(inhalt), crc, version if geaendert else 1))
+        eintraege.append((pfad, len(inhalt), crc, stand.get(pfad) or (version if geaendert else 1)))
         sig_zeilen.append(f"D {hashlib.sha256(inhalt).hexdigest()} {len(inhalt)} {pfad}")
         ziel = os.path.join(ausgabe, pfad.replace("\\", "/"))
         os.makedirs(os.path.dirname(ziel), exist_ok=True)
@@ -193,6 +234,8 @@ def main():
                      help="Ordner mit dem Linux-Abbild (LINUX.000, LINUX.001, ...). Standard: build/, dessen Elternordner und der Projektordner")
     ap.add_argument("--schluessel", default=os.path.expanduser("~/.win95os-signatur/win95os_signing.key"),
                      help="privater Signierschluessel fuer UPDATE.SIG (Standard: ~/.win95os-signatur/win95os_signing.key)")
+    ap.add_argument("--ohne-linux", action="store_true",
+                     help="das Linux-Abbild nicht in den Update-Ordner legen; das Update-Programm meldet dann nur, dass es eine neuere Fassung im Release gibt")
     args = ap.parse_args()
 
     # Standardordner: Projekt = Elternordner von tools/, alter Stand = Geschwisterordner "<Projektname>-alt" (Gross/Klein egal)
@@ -249,40 +292,33 @@ def main():
 
     # Linux-Abbild LINUX.000, LINUX.001, ... : liegt im Projektordner, neben build/ oder in build/ (nicht als Programm gebaut)
     linux_teile = []
-    for ordner in ([args.linux] if args.linux else []) + [args.neu, os.path.dirname(os.path.abspath(args.neu)), projekt]:
+    for ordner in ([args.linux] if args.linux else []) + [args.neu, os.path.dirname(os.path.abspath(args.neu)), projekt, os.path.join(projekt, "linux")]:
         for k in range(10):
             pf = os.path.join(ordner, f"LINUX.{k:03d}")
             if os.path.isfile(pf) and pf not in [t[1] for t in linux_teile] and f"LINUX.{k:03d}" not in [t[0] for t in linux_teile]:
                 linux_teile.append((f"LINUX.{k:03d}", pf))
 
-    # Mitgelieferte Daten (Klaenge, Schriften, Lizenztexte): liegen im Projektordner, Ziel C:\\WIN95OS\\... (siehe Makefile)
-    daten = []
-    for quell, ziel in (("klaenge", "WIN95OS\\KLAENGE"), ("schriften", "WIN95OS\\SCHRIFTEN"),
-                        ("lizenzen", "WIN95OS\\Lizenzen"), (os.path.join("lizenzen", "LINUX"), "WIN95OS\\Lizenzen\\LINUX")):
-        ordner = os.path.join(projekt, quell)
-        if not os.path.isdir(ordner):
-            continue
-        for f in sorted(os.listdir(ordner)):
-            if os.path.isfile(os.path.join(ordner, f)):
-                daten.append((ziel + "\\" + f, os.path.join(ordner, f)))
+    # Mitgelieferte Daten (Klaenge, Schriften, Lizenztexte, OpenGL-DLLs)
+    daten = daten_dateien(projekt)
     # alter Stand: Projektordner neben dem alten build/ (Elternordner von --alt)
     alt_projekt = os.path.dirname(os.path.abspath(args.alt))
-    alt_daten = {}
-    for quell, ziel in (("klaenge", "WIN95OS\\KLAENGE"), ("schriften", "WIN95OS\\SCHRIFTEN"),
-                        ("lizenzen", "WIN95OS\\Lizenzen"), (os.path.join("lizenzen", "LINUX"), "WIN95OS\\Lizenzen\\LINUX")):
-        for pfad, quelle in daten:
-            if pfad.startswith(ziel + "\\") and pfad.count("\\") == ziel.count("\\") + 1:
-                alt_daten[pfad] = os.path.join(alt_projekt, quell, pfad.rsplit("\\", 1)[1])
+    alt_daten = dict(daten_dateien(alt_projekt))
+    stand = stand_lesen(args.neu)   # Version je Datei = Bauzeitpunkt, damit ein aelterer Stand nie als neuer erscheint
+    if not stand:
+        print("Hinweis: keine STAND.DAT im neuen Stand (make baut sie) - als Version gilt die jetzige Zeit.")
+    ohne_linux = []
 
     quellen = [(n, os.path.join(args.neu, n), os.path.join(args.alt, n)) for n in kandidaten]
-    quellen += [(n, pf, os.path.join(args.alt, n)) for (n, pf) in linux_teile]
+    for n, pf in linux_teile:
+        alt_orte = [os.path.join(o, n) for o in (args.alt, alt_projekt, os.path.join(alt_projekt, "linux"))]
+        quellen.append((n, pf, next((o for o in alt_orte if os.path.isfile(o)), "")))
     quellen += [(pfad, quelle, alt_daten.get(pfad, "")) for (pfad, quelle) in daten]
 
     for name, neu_pfad, alt_pfad in quellen:
         if alt_pfad and os.path.isfile(alt_pfad) and datei_hash(alt_pfad) == datei_hash(neu_pfad):
             continue   # unveraendert — nicht ins Update aufnehmen
 
-        win95os_pfad = name if (name.startswith("LINUX.") or name.startswith("WIN95OS\\")) else win95os_pfad_fuer(name)
+        win95os_pfad = name if (ist_linux_teil(name) or name.startswith("WIN95OS\\")) else win95os_pfad_fuer(name)
         if win95os_pfad is None:
             continue
 
@@ -290,8 +326,15 @@ def main():
             inhalt = f.read()
         groesse = len(inhalt)
         crc = zlib.crc32(inhalt) & 0xFFFFFFFF
-        eintraege.append((win95os_pfad, groesse, crc, version))
+        datei_version = stand.get(win95os_pfad) or (int(os.path.getmtime(neu_pfad)) if ist_linux_teil(name) else version)
+        nur_release = args.ohne_linux and ist_linux_teil(name)
+        if nur_release:
+            win95os_pfad = NUR_IM_RELEASE + win95os_pfad   # nur der Hinweis, keine Datei
+        eintraege.append((win95os_pfad, groesse, crc, datei_version))
         sig_zeilen.append(f"D {hashlib.sha256(inhalt).hexdigest()} {groesse} {win95os_pfad}")
+        if nur_release:
+            ohne_linux.append(name)
+            continue
 
         ziel = os.path.join(args.ausgabe, win95os_pfad.replace("\\", "/"))
         os.makedirs(os.path.dirname(ziel) or ".", exist_ok=True)
@@ -313,6 +356,8 @@ def main():
         if name in ("kernel.bin", "BOOTX64.EFI", "BOOTMGR.EFI"):
             start_dabei.append(name)
 
+    if ohne_linux:
+        print(f"  Linux-Abbild weggelassen ({', '.join(ohne_linux)}): im Update-Programm nur als Hinweis auf das Release")
     if not eintraege:
         print("Keine Aenderungen zwischen --alt und --neu gefunden — nichts zu aktualisieren.")
         return 0

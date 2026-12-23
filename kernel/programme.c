@@ -3262,18 +3262,14 @@ static void update_jetzt_suchen_innen(void) {
         return;
     }
 
-    if (e.quellordner[0] == 0) {
-        update_status = -1;
-        return;
-    }
-
     /* Je nach eingerichteter Quelle-Art — siehe update.h. Beide
      * liefern dasselbe struct update_quelle, der Rest dieser
      * Funktion (Manifest laden, vergleichen) bleibt fuer beide
      * unveraendert, genau wie in update_quelle.h beschrieben. */
-    int quelle_ok = (e.quelle_typ == UPDATE_QUELLE_NETZWERK)
-        ? (update_quelle_netzwerk_einrichten(&update_aktive_quelle, e.quellordner) == 0)
-        : (update_quelle_lokal_einrichten(&update_aktive_quelle, e.quellordner) == 0);
+    const char* adresse;
+    int quelle_ok = update_quelle_wirksam(&e, &adresse)
+        ? (update_quelle_netzwerk_einrichten(&update_aktive_quelle, adresse) == 0)
+        : (update_quelle_lokal_einrichten(&update_aktive_quelle, adresse) == 0);
 
     if (!quelle_ok) {
         update_status = -1;   /* Ordner existiert nicht (mehr) / URL ungueltig — genauso
@@ -3288,12 +3284,9 @@ static void update_jetzt_suchen_innen(void) {
     }
 
     int r = manifest_laden(&update_system_manifest);
-    if (r != 0) {
-        /* Kein gueltiges System-Manifest — ohne das kann nicht
-         * sinnvoll verglichen werden, WAS schon installiert ist.
-         * Leeres Manifest annehmen (alles waere dann "neu") ist
-         * bewusst NICHT die Wahl hier, das wuerde ungefragt riesige
-         * Update-Listen erzeugen — stattdessen ehrlich verweisen. */
+    if (r == -1) memset(&update_system_manifest, 0, sizeof update_system_manifest);   /* noch keines: verglichen wird mit den Dateien */
+    else if (r != 0) {
+        /* Beschaedigtes System-Manifest: nicht ueberschreiben, ehrlich abbrechen. */
         update_status = -2;
         return;
     }
@@ -3458,7 +3451,7 @@ static void update_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h)
         return;
     }
     if (update_status == -1) {
-        wg_text(x, ty, "Keine Update-Quelle eingerichtet.", 1);
+        wg_text(x, ty, "Update-Quelle nicht gefunden.", 1);
         ty += zeile * 2;
         wg_text(x, ty, "Systemsteuerung > Updates, um einen Ordner", 0);
         ty += zeile;
@@ -3466,14 +3459,25 @@ static void update_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h)
         return;
     }
     if (update_status == -2) {
-        wg_text(x, ty, "Quelle eingerichtet, aber kein gueltiges", 1);
+        wg_text(x, ty, "Kein gueltiges Update-Verzeichnis: keine", 1);
         ty += zeile;
-        wg_text(x, ty, "Update-Manifest gefunden (UPDATE.DAT fehlt,", 1);
+        wg_text(x, ty, "Verbindung zur Quelle, UPDATE.DAT fehlt dort,", 1);
         ty += zeile;
-        wg_text(x, ty, "ist beschaedigt, oder das eigene System-", 1);
+        wg_text(x, ty, "oder sie bzw. das eigene System-Manifest", 1);
         ty += zeile;
-        wg_text(x, ty, "Manifest fehlt/ist beschaedigt).", 1);
+        wg_text(x, ty, "ist beschaedigt.", 1);
         return;
+    }
+
+    /* Neuere Dateien, die nur im Release liegen: ehrlich nennen, nichts anzukreuzen */
+    if (update_nur_im_release()) {
+        wg_text(x, ty, "Neueres Linux-Abbild: nur im Release,", 1); ty += zeile;
+        wg_text(x, ty, "nicht ueber das Update:", 1); ty += zeile;
+        wg_text(x, ty, UPDATE_RELEASE_URL, 0); ty += zeile + 8;
+        if (update_ergebnis_anzahl == 0) {
+            wg_text(x, ty, "Sonst nichts Neueres in der Update-Quelle.", 0);
+            return;
+        }
     }
 
     if (update_ergebnis_anzahl == 0) {
@@ -3532,29 +3536,17 @@ static void update_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h)
         update_zeile_ergebnis_index[i] = i;
         update_zeile_y[i] = (int32_t)(ty - y);
 
-        char zv[8]; int zvi = 0;
-        {
-            uint32_t w = e->installierte_version; char rev[8]; int ri = 0;
-            if (w == 0) rev[ri++] = '0';
-            while (w > 0) { rev[ri++] = (char)('0' + w % 10); w /= 10; }
-            while (ri > 0) zv[zvi++] = rev[--ri];
-            zv[zvi] = 0;
-        }
-        char zn[8]; int zni = 0;
-        {
-            uint32_t w = e->update_version; char rev[8]; int ri = 0;
-            if (w == 0) rev[ri++] = '0';
-            while (w > 0) { rev[ri++] = (char)('0' + w % 10); w /= 10; }
-            while (ri > 0) zn[zni++] = rev[--ri];
-            zn[zni] = 0;
-        }
+        char zv[16], zn[16];
+        update_version_text(e->installierte_version, zv);
+        update_version_text(e->update_version, zn);
+        if (e->installierte_version == 0) { zv[0] = '-'; zv[1] = 0; }
 
         char z[110];
         int p = text_an(z, 0, update_angehakt[i] ? "[X] " : "[ ] ", sizeof(z));
         p = text_an(z, p, e->pfad, sizeof(z));
-        p = text_an(z, p, " (v", sizeof(z));
+        p = text_an(z, p, " (", sizeof(z));
         p = text_an(z, p, zv, sizeof(z));
-        p = text_an(z, p, " -> v", sizeof(z));
+        p = text_an(z, p, " -> ", sizeof(z));
         p = text_an(z, p, zn, sizeof(z));
         p = text_an(z, p, ")", sizeof(z));
         wg_text(x, ty, z, 1);
@@ -5519,11 +5511,14 @@ static void updatecfg_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t
     wg_text(x, ty, "Update-Quelle", 0);
     ty += zeile;
 
+    int std = !e.quellordner[0];
+    wg_punkt(x, ty, "Standard (GitHub 95projects)", std, 1);
+    ty += zeile;
     wg_punkt(x, ty, "Lokaler Ordner (Festplatte/USB-Stick)",
-             e.quelle_typ == UPDATE_QUELLE_LOKAL, 1);
+             !std && e.quelle_typ == UPDATE_QUELLE_LOKAL, 1);
     ty += zeile;
     wg_punkt(x, ty, "Netzwerk (HTTP/HTTPS-Server)",
-             e.quelle_typ == UPDATE_QUELLE_NETZWERK, 1);
+             !std && e.quelle_typ == UPDATE_QUELLE_NETZWERK, 1);
     ty += zeile + 4;
 
     if (e.quellordner[0]) {
@@ -5532,7 +5527,7 @@ static void updatecfg_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t
         p = text_an(z, p, e.quellordner, sizeof(z));
         wg_text(x, ty, z, 0);
     } else {
-        wg_text(x, ty, "  (nicht eingerichtet)", 1);
+        wg_text(x, ty, "  " UPDATE_STANDARD_URL, 0);
     }
     ty += zeile + 4;
     wg_knopf(x, ty, 160, WG_KNOPF_H,
@@ -5540,24 +5535,18 @@ static void updatecfg_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t
              0, 1);
     ty += WG_KNOPF_H + 12;
 
-    wg_haekchen(x, ty, "Automatisch nach Updates suchen", e.automatisch_pruefen, 1);
-    ty += zeile + 4;
-    wg_text(x, ty, "Betrifft nur das SUCHEN, nie das Einspielen -", 1);
-    ty += zeile;
-    wg_text(x, ty, "das bestaetigst du im Update-Programm immer", 1);
-    ty += zeile;
-    wg_text(x, ty, "selbst, egal wie dieser Schalter steht.", 1);
+    wg_text(x, ty, "Gesucht wird nur, wenn du es anstoesst.", 1);
     ty += zeile + 12;
 
     wg_knopf(x, ty, 170, WG_KNOPF_H, "Update-Programm oeffnen", 0, 1);
 }
 
 #define UPDATECFG_DEAKTIVIEREN_Y (0)
-#define UPDATECFG_TYP_LOKAL_Y    (14 + 4 + 14 + 14 + 12 + 14)
+#define UPDATECFG_TYP_STD_Y      (14 + 4 + 14 + 14 + 12 + 14)
+#define UPDATECFG_TYP_LOKAL_Y    (UPDATECFG_TYP_STD_Y + 14)
 #define UPDATECFG_TYP_NETZWERK_Y (UPDATECFG_TYP_LOKAL_Y + 14)
 #define UPDATECFG_AENDERN_Y      (UPDATECFG_TYP_NETZWERK_Y + 14 + 4 + 14 + 4)
-#define UPDATECFG_SCHALTER_Y     (UPDATECFG_AENDERN_Y + WG_KNOPF_H + 12)
-#define UPDATECFG_OEFFNEN_Y      (UPDATECFG_SCHALTER_Y + 14 + 4 + 14 * 3 + 12)
+#define UPDATECFG_OEFFNEN_Y      (UPDATECFG_AENDERN_Y + WG_KNOPF_H + 12 + 14 + 12)
 
 static void updatecfg_event(int id, int type, int p1, int p2) {
     if (type == WM_EVENT_CLOSE) {
@@ -5578,6 +5567,12 @@ static void updatecfg_event(int id, int type, int p1, int p2) {
             e.updates_deaktiviert = !e.updates_deaktiviert;
             update_einstellungen_speichern(&e);
             wm_mark_dirty();
+        } else if (wg_punkt_getroffen(0, UPDATECFG_TYP_STD_Y, "Standard (GitHub 95projects)", rx, ry)) {
+            struct update_einstellungen e;
+            update_einstellungen_laden(&e);
+            e.quellordner[0] = 0;
+            update_einstellungen_speichern(&e);
+            wm_mark_dirty();
         } else if (wg_punkt_getroffen(0, UPDATECFG_TYP_LOKAL_Y,
                                "Lokaler Ordner (Festplatte/USB-Stick)", rx, ry)) {
             struct update_einstellungen e;
@@ -5585,6 +5580,8 @@ static void updatecfg_event(int id, int type, int p1, int p2) {
             e.quelle_typ = UPDATE_QUELLE_LOKAL;
             update_einstellungen_speichern(&e);
             wm_mark_dirty();
+            if (!e.quellordner[0])   /* bisher Standard: ohne Angabe bliebe es dabei, also gleich danach fragen */
+                programm_eingabe_open("Update-Quelle", "Ordner (z.B. D:\\UPDATE):", "", updatecfg_ordner_eingegeben, 1);
         } else if (wg_punkt_getroffen(0, UPDATECFG_TYP_NETZWERK_Y,
                                       "Netzwerk (HTTP/HTTPS-Server)", rx, ry)) {
             struct update_einstellungen e;
@@ -5592,6 +5589,8 @@ static void updatecfg_event(int id, int type, int p1, int p2) {
             e.quelle_typ = UPDATE_QUELLE_NETZWERK;
             update_einstellungen_speichern(&e);
             wm_mark_dirty();
+            if (!e.quellordner[0])   /* bisher Standard: ohne Angabe bliebe es dabei, also gleich danach fragen */
+                programm_eingabe_open("Update-Quelle", "Adresse (http:// oder https://):", "", updatecfg_ordner_eingegeben, 1);
         } else if (wg_knopf_getroffen(0, UPDATECFG_AENDERN_Y, 160, WG_KNOPF_H, rx, ry)) {
             struct update_einstellungen e;
             update_einstellungen_laden(&e);
@@ -5604,13 +5603,6 @@ static void updatecfg_event(int id, int type, int p1, int p2) {
                     "Ordner (z.B. D:\\UPDATE):", e.quellordner,
                     updatecfg_ordner_eingegeben, 1);
             }
-        } else if (wg_haekchen_getroffen(0, UPDATECFG_SCHALTER_Y,
-                                         "Automatisch nach Updates suchen", rx, ry)) {
-            struct update_einstellungen e;
-            update_einstellungen_laden(&e);
-            e.automatisch_pruefen = !e.automatisch_pruefen;
-            update_einstellungen_speichern(&e);
-            wm_mark_dirty();
         } else if (wg_knopf_getroffen(0, UPDATECFG_OEFFNEN_Y, 170, WG_KNOPF_H, rx, ry)) {
             programm_update_open();
         }
@@ -5623,7 +5615,7 @@ void programm_updatecfg_open(void) {
         return;
     }
 
-    updatecfg_win_id = wm_create_window("Updates", 200, 60, 400, 350, 0);
+    updatecfg_win_id = wm_create_window("Updates", 200, 60, 560, 350, 0);
     if (updatecfg_win_id >= 0) {
         wm_set_paint_callback(updatecfg_win_id, updatecfg_paint);
         wm_set_event_callback(updatecfg_win_id, updatecfg_event);

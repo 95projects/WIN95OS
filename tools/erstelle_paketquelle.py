@@ -22,7 +22,9 @@ was die Quelle signiert hat (sonst nur mit ausdruecklicher Zustimmung), Pakete o
 vorhandenen Installer, der Nutzer entscheidet.
 
 Versionsnummer: Unix-Zeit. Liegt im Ausgangsordner schon ein KATALOG.DAT, behalten unveraenderte
-Dateien ihre Nummer; geaenderte und neue bekommen die aktuelle Zeit (Win95OS zeigt sie als Datum).
+Dateien ihre Nummer; geaenderte und neue bekommen die Aenderungszeit der Datei im Eingang (Win95OS
+zeigt sie als Datum). So gilt eine alte Datei nicht als neu. Beim Kopieren "cp -p" nehmen, ein
+einfaches "cp" setzt die Zeit auf jetzt.
 Dateien im Ausgangsordner (Pakete/, Programme/), die nicht mehr im Eingang liegen, werden entfernt.
 
 Benutzung:
@@ -150,7 +152,7 @@ def main():
 
         crc = zlib.crc32(daten) & 0xFFFFFFFF
         a = alt.get(pfad)
-        version = a[2] if a and a[0] == len(daten) and a[1] == crc else jetzt
+        version = a[2] if a and a[0] == len(daten) and a[1] == crc else min(int(os.path.getmtime(quelle)), jetzt)
         eintraege.append((pfad, len(daten), crc, version))
         sha = hashlib.sha256(daten).hexdigest()
         sig_zeilen.append(f"D {sha} {len(daten)} {pfad}")

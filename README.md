@@ -60,9 +60,11 @@ An installed Win95OS can be updated in two ways:
 - via the update function in the Control Panel (Systemsteuerung)
 - manually with the update package from the release
 
-The online update server is only online now and then, for a short
-time – most of the time the update function will not reach it. The
-update package in each release is always available – how to copy it:
+Since v0.3.1 the update function uses the repository
+[WIN95OS-Updates](https://github.com/95projects/WIN95OS-Updates) by
+default. It searches only when you start it, and nothing is installed
+without your confirmation. Older versions need the update package from
+the release once – how to copy it:
 [INSTALL.md, section 7](INSTALL.md#7-updating--aktualisieren).
 
 Updates are provided as is. There is no guarantee that an
@@ -74,9 +76,11 @@ Ein installiertes Win95OS lässt sich auf zwei Wegen aktualisieren:
 - über die Update-Funktion in der Systemsteuerung
 - manuell mit dem Update-Paket aus dem Release
 
-Der Online-Update-Server ist nur ab und zu für kurze Zeit erreichbar –
-meistens findet die Update-Funktion ihn nicht. Das Update-Paket im
-jeweiligen Release ist dagegen immer verfügbar – so wird es kopiert:
+Seit v0.3.1 nutzt die Update-Funktion standardmäßig das Repository
+[WIN95OS-Updates](https://github.com/95projects/WIN95OS-Updates).
+Gesucht wird nur, wenn du es anstößt, und ohne deine Bestätigung wird
+nichts eingespielt. Ältere Versionen brauchen einmal das Update-Paket
+aus dem Release – so wird es kopiert:
 [INSTALL.md, Abschnitt 7](INSTALL.md#7-updating--aktualisieren).
 
 Updates werden ohne Gewähr bereitgestellt. Es gibt keine

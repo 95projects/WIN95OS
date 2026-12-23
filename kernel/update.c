@@ -76,28 +76,124 @@ static void lauf_merken(const char* ziel) {
     vfs_close(fd);
 }
 
+/* FAT-Datum/-Zeit als Unix-Zeit (Zeitzone unbeachtet: auf ein paar Stunden kommt es hier nicht an) */
+static uint32_t fat_zu_unix(uint16_t datum, uint16_t zeit) {
+    int y = 1980 + (datum >> 9), m = (datum >> 5) & 15, d = datum & 31;
+    if (!m || !d) return 0;
+    y -= m <= 2;
+    int era = y / 400, yoe = y - era * 400;
+    int doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+    int doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    uint32_t tage = (uint32_t)(era * 146097 + doe - 719468);
+    return tage * 86400u + (uint32_t)(zeit >> 11) * 3600u + (uint32_t)((zeit >> 5) & 63) * 60u + (uint32_t)(zeit & 31) * 2u;
+}
+
+/* CRC32 der Datei in 1-MB-Stuecken. 0 = ok */
+static int datei_crc(const char* pfad, uint32_t* crc) {
+    int fd = vfs_open(pfad);
+    if (fd < 0) return -1;
+    uint8_t* puffer = (uint8_t*)kmalloc(1024 * 1024);
+    if (!puffer) { vfs_close(fd); return -1; }
+    uint32_t c = 0; int n;
+    while ((n = vfs_read(fd, puffer, 1024 * 1024)) > 0) c = crc32_weiter(c, puffer, (uint32_t)n);
+    vfs_close(fd);
+    kfree(puffer);
+    *crc = c;
+    return n < 0 ? -1 : 0;
+}
+
+void update_stand_laden(struct manifest* out) {
+    if (manifest_laden_von(UPDATE_STAND_PFAD, out) != 0) memset(out, 0, sizeof(*out));
+}
+
+uint32_t update_installierte_version(const struct manifest* sm, const struct manifest* stand, const char* pfad, const char* ziel) {
+    const struct manifest_eintrag* s = eintrag_finden(sm, pfad);
+    const struct manifest_eintrag* b = eintrag_finden(stand, pfad);
+    uint32_t v = s && s->version > 1 ? s->version : 0;   /* 1 = "aus der Installation", kein Datum */
+    if (b && b->version > v) v = b->version;
+    struct vfs_dirent d;
+    if (!v && vfs_stat(ziel, &d) == 0) v = fat_zu_unix(d.date, d.time);
+    return v;
+}
+
+/* Bis zu dieser Groesse wird die installierte Datei selbst geprueft. Groesser (Linux-Abbild, je 256 MB): jede Suche
+ * laese sonst Gigabytes - dort gelten die Angaben aus Manifest und STAND.DAT. */
+#define UPDATE_PRUEF_MAX (64u * 1024u * 1024u)
+
+int update_datei_zustand(const struct manifest* sm, const struct manifest* stand, const struct manifest_eintrag* u, const char* ziel) {
+    struct vfs_dirent d;
+    if (vfs_stat(ziel, &d) != 0) return UPDATE_DATEI_FEHLT;
+    if (d.size == u->groesse) {
+        if (u->groesse <= UPDATE_PRUEF_MAX) {
+            uint32_t c = 0;
+            if (datei_crc(ziel, &c) == 0 && c == u->crc32) return UPDATE_DATEI_AKTUELL;
+        } else {
+            const struct manifest_eintrag* s = eintrag_finden(sm, u->pfad);
+            const struct manifest_eintrag* b = eintrag_finden(stand, u->pfad);
+            if ((s && s->groesse == u->groesse && s->crc32 == u->crc32) ||
+                (b && b->groesse == u->groesse && b->crc32 == u->crc32)) return UPDATE_DATEI_AKTUELL;
+        }
+    }
+    /* anderer Inhalt: nur eine nachweislich juengere Fassung ist "neuer" (Version 1 im Angebot hat kein Datum) */
+    if (u->version <= 1) return UPDATE_DATEI_AKTUELL;
+    return u->version > update_installierte_version(sm, stand, u->pfad, ziel) ? UPDATE_DATEI_NEUER : UPDATE_DATEI_AKTUELL;
+}
+
+/* Version als Text: Bauzeitpunkte (Sekunden seit 1970) als JJJJ-MM-TT, kleine Zahlen unveraendert. o: >= 16 Zeichen */
+void update_version_text(uint32_t v, char* o) {
+    if (v < 1000000000u) { int n = 0; char r[12]; do { r[n++] = (char)('0' + v % 10); v /= 10; } while (v); while (n) *o++ = r[--n]; *o = 0; return; }
+    int64_t z = (int64_t)(v / 86400u) + 719468;   /* Tage -> Kalenderdatum (Verfahren von H. Hinnant) */
+    int64_t era = z / 146097, doe = z - era * 146097;
+    int64_t yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    int64_t y = yoe + era * 400, doy = doe - (365 * yoe + yoe / 4 - yoe / 100), mp = (5 * doy + 2) / 153;
+    int64_t d = doy - (153 * mp + 2) / 5 + 1, m = mp < 10 ? mp + 3 : mp - 9;
+    if (m <= 2) y++;
+    o[0] = (char)('0' + y / 1000 % 10); o[1] = (char)('0' + y / 100 % 10); o[2] = (char)('0' + y / 10 % 10); o[3] = (char)('0' + y % 10);
+    o[4] = '-'; o[5] = (char)('0' + m / 10); o[6] = (char)('0' + m % 10); o[7] = '-'; o[8] = (char)('0' + d / 10); o[9] = (char)('0' + d % 10); o[10] = 0;
+}
+
+static int g_nur_im_release;
+int update_nur_im_release(void) { return g_nur_im_release; }
+
 int update_vergleichen(const struct manifest* aktuell, const struct manifest* update,
                        struct update_eintrag* out_eintraege, int max_eintraege) {
     int gefunden = 0;
+    g_nur_im_release = 0;
+    struct manifest* stand = (struct manifest*)kmalloc(sizeof(struct manifest));
+    if (!stand) return 0;
+    update_stand_laden(stand);
 
     for (uint32_t i = 0; i < update->eintrag_anzahl; i++) {
-        const struct manifest_eintrag* u = &update->eintraege[i];
-        const struct manifest_eintrag* a = eintrag_finden(aktuell, u->pfad);
-        uint32_t installierte_version = a ? a->version : 0;
+        struct manifest_eintrag u = update->eintraege[i];
+        u.pfad[MANIFEST_PFAD_LAENGE - 1] = 0;
+        int nur_release = 0, pl = (int)strlen(u.pfad), nl = (int)strlen(UPDATE_NUR_IM_RELEASE);
+        if (pl > nl && memcmp(u.pfad, UPDATE_NUR_IM_RELEASE, (uint32_t)nl) == 0) {
+            memmove(u.pfad, u.pfad + nl, (uint32_t)(pl - nl + 1));
+            pl -= nl;
+            nur_release = 1;
+        }
+        char ziel[MANIFEST_PFAD_LAENGE + 4];
+        memcpy(ziel, "C:\\", 3); memcpy(ziel + 3, u.pfad, (uint32_t)pl + 1);
 
-        if (u->version <= installierte_version) continue;   /* nichts Neueres */
+        int z = update_datei_zustand(aktuell, stand, &u, ziel);
+        if (nur_release) {   /* nichts zum Einspielen: nur melden, und nur wenn die Datei hier ueberhaupt vorhanden ist */
+            if (z == UPDATE_DATEI_NEUER) g_nur_im_release++;
+            continue;
+        }
+        if (z == UPDATE_DATEI_AKTUELL) continue;
 
         if (gefunden < max_eintraege) {
             struct update_eintrag* e = &out_eintraege[gefunden];
             memset(e, 0, sizeof(*e));
-            memcpy(e->pfad, u->pfad, sizeof(e->pfad));
-            e->installierte_version = installierte_version;
-            e->update_version = u->version;
-            e->neue_groesse = u->groesse;
+            memcpy(e->pfad, u.pfad, sizeof(e->pfad));
+            e->installierte_version = z == UPDATE_DATEI_FEHLT ? 0 : update_installierte_version(aktuell, stand, u.pfad, ziel);
+            e->update_version = u.version;
+            e->neue_groesse = u.groesse;
         }
         gefunden++;
     }
 
+    kfree(stand);
     return gefunden;
 }
 
@@ -318,22 +414,37 @@ void update_reste_tick(void) {
                     reste_antwort);
 }
 
+int update_quelle_wirksam(const struct update_einstellungen* e, const char** adresse) {
+    if (!e->quellordner[0]) { *adresse = UPDATE_STANDARD_URL; return 1; }
+    *adresse = e->quellordner;
+    return e->quelle_typ == UPDATE_QUELLE_NETZWERK;
+}
+
+/* Aufbau bis v0.3.0 (kuerzeres Adressfeld) */
+struct update_einstellungen_alt {
+    char quellordner[UPDATE_QUELLORDNER_LAENGE_ALT];
+    enum update_quelle_typ quelle_typ;
+    int  automatisch_pruefen;
+    int  updates_deaktiviert;
+};
+
 int update_einstellungen_laden(struct update_einstellungen* out) {
     config_datei_verlegen(UPDATE_EINSTELLUNGEN_PFAD, UPDATE_EINSTELLUNGEN_PFAD_ALT);
+    memset(out, 0, sizeof(*out));
+    out->automatisch_pruefen = 1;
     int fd = vfs_open(UPDATE_EINSTELLUNGEN_PFAD);
-    if (fd < 0) {
-        /* Kein Fehler — siehe update.h: ganz normaler Zustand vor der
-         * ersten Einrichtung. */
-        memset(out, 0, sizeof(*out));
-        out->automatisch_pruefen = 1;
-        return 0;
-    }
-    int n = vfs_read(fd, out, sizeof(*out));
+    if (fd < 0) return 0;   /* Kein Fehler — siehe update.h: ganz normaler Zustand vor der ersten Einrichtung. */
+    union { struct update_einstellungen neu; struct update_einstellungen_alt alt; } u;
+    int n = vfs_read(fd, &u, sizeof(u));
     vfs_close(fd);
-    if (n != (int)sizeof(*out)) {
-        memset(out, 0, sizeof(*out));
-        out->automatisch_pruefen = 1;
+    if (n == (int)sizeof(u.neu)) *out = u.neu;
+    else if (n == (int)sizeof(u.alt)) {
+        memcpy(out->quellordner, u.alt.quellordner, sizeof(u.alt.quellordner));
+        out->quelle_typ = u.alt.quelle_typ;
+        out->automatisch_pruefen = u.alt.automatisch_pruefen;
+        out->updates_deaktiviert = u.alt.updates_deaktiviert;
     }
+    out->quellordner[UPDATE_QUELLORDNER_LAENGE - 1] = 0;
     return 0;
 }
 

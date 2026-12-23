@@ -2177,9 +2177,19 @@ static void cmd_update(const char* arg) {
     for (char* p = a; *p; p++) if (*p == ' ') { *p = 0; quelle_text = p + 1; break; }
     if (quelle_text) for (char* p = quelle_text; *p; p++) if (*p == ' ') { *p = 0; zusatz = p + 1; break; }
     int einspielen = strcmp(teil, "einspielen") == 0;
-    if ((!einspielen && strcmp(teil, "pruefen") != 0) || !quelle_text || !quelle_text[0]) {
-        shell_print_line("Syntax: update pruefen <ordner|http(s)://...> | update einspielen <ordner|http(s)://...> [unsigniert]");
+    if (!einspielen && strcmp(teil, "pruefen") != 0) {
+        shell_print_line("Syntax: update pruefen [ordner|http(s)://...] | update einspielen [ordner|http(s)://...] [unsigniert]");
         return;
+    }
+    if (quelle_text && strcmp(quelle_text, "unsigniert") == 0 && !zusatz) { zusatz = quelle_text; quelle_text = 0; }
+    static struct update_einstellungen einst;
+    if (!quelle_text || !quelle_text[0]) {   /* ohne Angabe: die eingestellte Quelle bzw. die Vorgabe */
+        const char* adresse;
+        update_einstellungen_laden(&einst);
+        if (einst.updates_deaktiviert) { shell_print_line("Updates sind deaktiviert."); return; }
+        update_quelle_wirksam(&einst, &adresse);
+        quelle_text = (char*)adresse;
+        shell_print("Quelle: "); shell_print_line(quelle_text);
     }
     static struct update_quelle q;
     int ok = ((memcmp(quelle_text, "http://", 7) == 0 || memcmp(quelle_text, "https://", 8) == 0)) ? update_quelle_netzwerk_einrichten(&q, quelle_text) == 0
@@ -2192,7 +2202,11 @@ static void cmd_update(const char* arg) {
     char* sigtext = (char*)kmalloc(UPDATE_SIG_MAX_GROESSE);
     if (!um || !sm || !sig || !erg || !sigtext) { shell_print_line("Zu wenig Speicher."); goto ende; }
     if (q.manifest_laden(q.kontext, um) != 0) { shell_print_line("Kein gueltiges UPDATE.DAT in der Quelle."); goto ende; }
-    if (manifest_laden(sm) != 0) { shell_print_line("System-Manifest fehlt oder ist beschaedigt."); goto ende; }
+    {
+        int r = manifest_laden(sm);
+        if (r == -1) memset(sm, 0, sizeof(struct manifest));   /* noch keines: verglichen wird mit den Dateien */
+        else if (r != 0) { shell_print_line("System-Manifest ist beschaedigt."); goto ende; }
+    }
     {
         int n = q.signatur_laden ? q.signatur_laden(q.kontext, sigtext, UPDATE_SIG_MAX_GROESSE) : -1;
         update_signatur_pruefen(n > 0 ? sigtext : 0, n > 0 ? (uint32_t)n : 0, um, sig);
@@ -2209,6 +2223,7 @@ static void cmd_update(const char* arg) {
         shell_print(z); shell_print_line(" neuere Komponente(n):");
     }
     for (int k = 0; k < anzahl; k++) { shell_print("  "); shell_print_line(erg[k].pfad); }
+    if (update_nur_im_release()) { shell_print("Neueres Linux-Abbild: nur im Release, nicht ueber das Update: "); shell_print_line(UPDATE_RELEASE_URL); }
     if (!einspielen || anzahl == 0) goto ende;
     if (sig->zustand != USIG_OK && !(zusatz && strcmp(zusatz, "unsigniert") == 0)) {
         shell_print_line("Nicht eingespielt: Herkunft nicht bestaetigt. Mit dem Zusatz \"unsigniert\" trotzdem einspielen.");

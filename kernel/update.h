@@ -27,9 +27,24 @@ struct update_eintrag {
     uint32_t neue_groesse;
 };
 
+/* ─── Aktuell oder neuer? Eine Regel fuer das Update-Programm und 95get ───
+ * 1. Gleiche Groesse und CRC32 wie die installierte Datei: aktuell, wird nicht angeboten.
+ * 2. Sonst nur "neuer", wenn die Version (Bauzeitpunkt) groesser ist als die der installierten Datei: aus dem System-Manifest
+ *    oder aus STAND.DAT. Version 1 im Manifest ist kein Datum. Ohne beides zaehlt die Aenderungszeit der Datei auf dem
+ *    Laufwerk: sie liegt nie vor dem Bau der Datei, eine aeltere Fassung wird so nie als neuer angeboten. */
+#define UPDATE_STAND_PFAD "C:\\WIN95OS\\STAND.DAT"   /* tools/erstelle_stand.py, gleiches Format wie das Manifest */
+#define UPDATE_NUR_IM_RELEASE "NUR_IM_RELEASE\\"       /* Eintrag ohne Datei: diese Fassung gibt es nur im Release */
+#define UPDATE_RELEASE_URL "github.com/95projects/WIN95OS/releases"
+enum { UPDATE_DATEI_FEHLT = 0, UPDATE_DATEI_AKTUELL = 1, UPDATE_DATEI_NEUER = 2 };
+void update_stand_laden(struct manifest* out);   /* ohne STAND.DAT: leer */
+uint32_t update_installierte_version(const struct manifest* sm, const struct manifest* stand, const char* pfad, const char* ziel);
+int update_datei_zustand(const struct manifest* sm, const struct manifest* stand, const struct manifest_eintrag* u, const char* ziel);
+int update_nur_im_release(void);
+void update_version_text(uint32_t version, char* aus /* >= 16 */);   /* Ergebnis des letzten update_vergleichen(): neuere Dateien, die nur im Release liegen */
+
 /* Vergleicht aktuell (System-Manifest) gegen update (von der Quelle
  * geladenes Update-Manifest) und gibt NUR die Eintraege zurueck, bei
- * denen update_version > installierte_version — siehe Plan Abschnitt
+ * denen update_datei_zustand() nicht "aktuell" ergibt — siehe Plan Abschnitt
  * 6, Schritt 2: "nur wirklich neuere Komponenten werden
  * vorgeschlagen". Gibt die Anzahl gefundener Eintraege zurueck. */
 int update_vergleichen(const struct manifest* aktuell, const struct manifest* update,
@@ -71,7 +86,10 @@ int update_anwenden(struct update_quelle* quelle, const struct manifest* update,
  * davon, wer gerade angemeldet ist. */
 #define UPDATE_EINSTELLUNGEN_PFAD "C:\\WIN95OS\\UPDATE.CFG"
 #define UPDATE_EINSTELLUNGEN_PFAD_ALT "C:\\SYSTEM\\UPDATE.CFG"   /* bis 23.10.2026 */
-#define UPDATE_QUELLORDNER_LAENGE 64
+#define UPDATE_QUELLORDNER_LAENGE 96
+#define UPDATE_QUELLORDNER_LAENGE_ALT 64   /* bis v0.3.0; alte UPDATE.CFG werden uebernommen */
+/* Vorgabe, solange der Nutzer keine eigene Quelle eingetragen hat (quellordner leer). Gesucht wird nur auf Anstoss. */
+#define UPDATE_STANDARD_URL "https://raw.githubusercontent.com/95projects/WIN95OS-Updates/main"
 
 /* Quelle-Art — vorher gab es nur den lokalen Ordner. Ein neues Feld
  * aendert die Groesse von struct update_einstellungen; das ist
@@ -122,6 +140,8 @@ struct update_einstellungen {
  * zurueckgeholt und die Reste (~UPDNEU.TMP/~UPDALT.TMP im Ordner der Datei) geloescht werden. */
 void update_reste_tick(void);
 
+/* Eingetragene Quelle oder die Vorgabe. Rueckgabe 1 = Netzwerk, 0 = lokaler Ordner. */
+int update_quelle_wirksam(const struct update_einstellungen* e, const char** adresse);
 int update_einstellungen_laden(struct update_einstellungen* out);
 int update_einstellungen_speichern(const struct update_einstellungen* e);
 

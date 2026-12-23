@@ -631,7 +631,13 @@ ESP_OFFSET  = $(shell echo $$(( $(ESP_START) * 512 )))
 ESP_IMG     = $(BUILD_DIR)/win95os.img@@$(ESP_OFFSET)
 ESP_GUID    = C12A7328-F81F-11D2-BA4B-00A0C93EC93B
 
-$(BUILD_DIR)/win95os.img: $(BUILD_DIR)/BOOTX64.EFI $(BUILD_DIR)/BOOTMGR.EFI $(BUILD_DIR)/kernel.bin $(BUILD_DIR)/kernel.sum $(BUILD_DIR)/BOOTX64.SUM $(BUILD_DIR)/BOOTMGR.SUM $(USER_ELFS) $(PAKETE) $(LINUX_TEILE) $(wildcard lizenzen/*.TXT lizenzen/LINUX/*.TXT) $(wildcard opengl/win64/*.dll opengl/win32/*.dll)
+# Bauzeitpunkt der mitgelieferten Programme und Pakete (C:\WIN95OS\STAND.DAT, kernel/get95.c): damit 95get eine aeltere
+# Datei aus einer Quelle nicht als neuer anbietet. SOURCE_DATE_EPOCH setzt den Zeitpunkt fest.
+STAND_DATEIEN = $(BUILD_DIR)/kernel.bin $(BUILD_DIR)/BOOTX64.EFI $(BUILD_DIR)/BOOTMGR.EFI $(USER_ELFS) $(PAKETE) $(LINUX_TEILE)
+$(BUILD_DIR)/STAND.DAT: $(STAND_DATEIEN) $(wildcard klaenge/*.WAV schriften/* lizenzen/*.TXT lizenzen/LINUX/*.TXT opengl/win64/*.dll opengl/win32/*.dll) tools/erstelle_stand.py tools/erstelle_update.py | $(BUILD_DIR)
+	python3 tools/erstelle_stand.py $@ $(STAND_DATEIEN)
+
+$(BUILD_DIR)/win95os.img: $(BUILD_DIR)/STAND.DAT $(wildcard klaenge/*.WAV schriften/*) $(BUILD_DIR)/BOOTX64.EFI $(BUILD_DIR)/BOOTMGR.EFI $(BUILD_DIR)/kernel.bin $(BUILD_DIR)/kernel.sum $(BUILD_DIR)/BOOTX64.SUM $(BUILD_DIR)/BOOTMGR.SUM $(USER_ELFS) $(PAKETE) $(LINUX_TEILE) $(wildcard lizenzen/*.TXT lizenzen/LINUX/*.TXT) $(wildcard opengl/win64/*.dll opengl/win32/*.dll)
 	@echo "═══ Erstelle bootbares GPT-Image mit ESP ═══"
 	# Platte anlegen (62 MB EFI-Partition, mit Linux-Teilen 2 GB Abbild) und mit GPT partitionieren
 	rm -f $@ $(BUILD_DIR)/esp.img
@@ -662,6 +668,7 @@ $(BUILD_DIR)/win95os.img: $(BUILD_DIR)/BOOTX64.EFI $(BUILD_DIR)/BOOTMGR.EFI $(BU
 	mmd -i $(ESP_IMG) ::/WIN95OS
 	touch $(BUILD_DIR)/LIVEMEDIUM.DAT
 	mcopy -i $(ESP_IMG) $(BUILD_DIR)/LIVEMEDIUM.DAT ::/WIN95OS/LIVEMEDIUM.DAT
+	mcopy -i $(ESP_IMG) $(BUILD_DIR)/STAND.DAT ::/WIN95OS/STAND.DAT
 	# Mitgelieferte Systemklaenge (selbst synthetisiert, siehe
 	# tools/klaenge_erzeugen.py) — der Installer kopiert C:\WIN95OS komplett mit.
 	mmd -i $(ESP_IMG) ::/WIN95OS/KLAENGE
@@ -725,7 +732,7 @@ UPDATE_ZIP    = $(BUILD_DIR)/win95os-update.zip
 # Windows legt dort bei seiner Installation seinen eigenen Rueckfall ab. Live-Medium (Stick/Release-Abbild): "make update-zip UPDATE_LIVE=1"
 # legt die Bootdateien nach EFI\BOOT\ (dort liegen Lader und Bootmanager nebeneinander).
 UPDATE_BOOTDIR = $(if $(UPDATE_LIVE),EFI/BOOT,EFI/WIN95OS)
-update-ordner: $(BUILD_DIR)/BOOTX64.EFI $(BUILD_DIR)/BOOTMGR.EFI $(BUILD_DIR)/kernel.bin $(BUILD_DIR)/kernel.sum $(BUILD_DIR)/BOOTX64.SUM $(BUILD_DIR)/BOOTMGR.SUM $(USER_ELFS) $(PAKETE) $(LINUX_TEILE)
+update-ordner: $(BUILD_DIR)/BOOTX64.EFI $(BUILD_DIR)/BOOTMGR.EFI $(BUILD_DIR)/kernel.bin $(BUILD_DIR)/kernel.sum $(BUILD_DIR)/BOOTX64.SUM $(BUILD_DIR)/BOOTMGR.SUM $(USER_ELFS) $(PAKETE) $(LINUX_TEILE) $(BUILD_DIR)/STAND.DAT
 	rm -rf $(UPDATE_ORDNER)
 	mkdir -p $(UPDATE_ORDNER)/$(UPDATE_BOOTDIR) $(UPDATE_ORDNER)/Programme $(UPDATE_ORDNER)/Pakete
 	cp $(BUILD_DIR)/kernel.bin $(UPDATE_ORDNER)/KERNEL.BIN
@@ -738,6 +745,11 @@ update-ordner: $(BUILD_DIR)/BOOTX64.EFI $(BUILD_DIR)/BOOTMGR.EFI $(BUILD_DIR)/ke
 	mkdir -p $(UPDATE_ORDNER)/WIN95OS/OPENGL/64 $(UPDATE_ORDNER)/WIN95OS/OPENGL/32
 	cp opengl/win64/*.dll $(UPDATE_ORDNER)/WIN95OS/OPENGL/64/
 	cp opengl/win32/*.dll $(UPDATE_ORDNER)/WIN95OS/OPENGL/32/
+	# Klaenge, Schriften (samt Lizenztexten) und STAND.DAT, wie im Image
+	mkdir -p $(UPDATE_ORDNER)/WIN95OS/KLAENGE $(UPDATE_ORDNER)/WIN95OS/SCHRIFTEN
+	cp klaenge/*.WAV $(UPDATE_ORDNER)/WIN95OS/KLAENGE/
+	cp schriften/* $(UPDATE_ORDNER)/WIN95OS/SCHRIFTEN/
+	cp $(BUILD_DIR)/STAND.DAT $(UPDATE_ORDNER)/WIN95OS/
 	cp $(BUILD_DIR)/BOOTX64.EFI $(BUILD_DIR)/BOOTX64.SUM $(BUILD_DIR)/BOOTMGR.EFI $(BUILD_DIR)/BOOTMGR.SUM $(UPDATE_ORDNER)/$(UPDATE_BOOTDIR)/
 	@for elf in $(USER_ELFS); do cp $$elf $(UPDATE_ORDNER)/Programme/$$(basename $$elf | tr 'a-z' 'A-Z'); done
 	@for pk in $(PAKETE); do cp $$pk $(UPDATE_ORDNER)/Pakete/$$(basename $$pk); done

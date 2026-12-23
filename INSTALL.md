@@ -402,10 +402,24 @@ Ein falsch gewähltes Volume in diskpart kann andere Systeme
 
 **Online update / Online-Update**
 
-The update function in the Control Panel uses a separate update
-server, which is only online now and then for a short time.
-Die Update-Funktion in der Systemsteuerung nutzt einen eigenen
-Update-Server, der nur ab und zu kurz erreichbar ist.
+Since v0.3.1: Control Panel → Updates → **Open update program** → View →
+Check for updates → tick → View → Apply ticked. The default source is
+[WIN95OS-Updates](https://github.com/95projects/WIN95OS-Updates) on
+GitHub; another address or a local folder can be set in the same place.
+Win95OS searches only when you start it. A new Linux image is not
+offered there, only in the release – the update program says so.
+Older versions do not know this source and need `win95os-update.zip`
+once (see above).
+
+Seit v0.3.1: Systemsteuerung → Updates → **Update-Programm öffnen** →
+Ansicht → Nach Updates suchen → Haken setzen → Ansicht → Angehakte
+einspielen. Standardquelle ist
+[WIN95OS-Updates](https://github.com/95projects/WIN95OS-Updates) auf
+GitHub; eine andere Adresse oder ein lokaler Ordner lässt sich an
+derselben Stelle einstellen. Win95OS sucht nur, wenn du es anstößt. Ein
+neues Linux-Abbild gibt es dort nicht, nur im Release – das
+Update-Programm sagt das dann. Ältere Versionen kennen diese Quelle
+nicht und brauchen einmal `win95os-update.zip` (siehe oben).
 
 ---
 
