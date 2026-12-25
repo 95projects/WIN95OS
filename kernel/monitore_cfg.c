@@ -15,14 +15,14 @@
 #include "desktop.h"
 #include "wm.h"
 
-#define MONITORE_PFAD "C:\\WIN95OS\\MONITORE.CFG"
+#define MONITORE_PFAD "C:\\WIN95OS\\SYSTEM\\MONITORE.CFG"
 
 int monitore_haupt_speichern(int phys) {
     if (phys < 0 || phys >= monitore_zahl()) return -1;
     struct config_datei cfg;
     config_laden(MONITORE_PFAD, &cfg);
     config_setzen_zahl(&cfg, "HAUPT", phys);
-    vfs_mkdir("C:\\WIN95OS");
+    vfs_mkdir("C:\\WIN95OS"); vfs_mkdir("C:\\WIN95OS\\SYSTEM");
     return config_speichern(MONITORE_PFAD, &cfg);
 }
 

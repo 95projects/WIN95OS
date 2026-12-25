@@ -45,3 +45,10 @@ Suche, Startprotokoll, Scandisk (fehlerfrei), Einstellungen zuruecksetzen, Siche
 erneuern (KERNEL.ALT bitgleich zum alten Kernel, neuer Kernel bitgleich zum Medium), Boot-Eintrag neu anlegen.
 **Nicht getestet:** Mausbedienung der Knoepfe (die Testlaeufe haben die Zustaende per Testcode angesteuert),
 Scandisk-Reparatur mit echten Fehlern, Echt-Hardware, Systeme auf USB/NVMe/AHCI-Platten.
+
+## Stand v0.3.2 (23.12.2026): Wiederherstellung und Reparatur zusammengelegt
+- Boot-Manager: ein Menue "Wiederherstellung" (Menue "Reparatur..." und Taste P entfallen).
+- System: ein Programm "Wiederherstellung" mit "Dieses System" und "Andere Installation"; "Win95OS Reparatur" entfaellt.
+- "EFI + exFAT": Dateien unter \EFI werden auf der EFI-Partition gelesen und geschrieben, alles andere auf exFAT.
+- Sicherung in 64-KB-Bloecken; neu: Zurueckspielen im laufenden System.
+- In QEMU geprueft; nicht auf echter Hardware.

@@ -7,8 +7,8 @@ Eine Windows-aehnliche Registrierung mit zwei Wurzeln und der Programm `REGEDIT.
 
 | Wurzel | Gilt fuer | Datei | Schreiben |
 |---|---|---|---|
-| `HKEY_LOCAL_MACHINE` (HKLM) | das ganze System | `C:\WIN95OS\REGISTRY.DAT` | nur Administratoren (ohne Anmeldung: jeder) |
-| `HKEY_CURRENT_USER` (HKCU) | das angemeldete Konto | `C:\BENUTZER\<Konto>\REGISTRY.DAT` (ohne Konto: `C:\WIN95OS\REGGAST.DAT`) | jeder fuer die eigene |
+| `HKEY_LOCAL_MACHINE` (HKLM) | das ganze System | `C:\WIN95OS\SYSTEM\REGISTRY.DAT` | nur Administratoren (ohne Anmeldung: jeder) |
+| `HKEY_CURRENT_USER` (HKCU) | das angemeldete Konto | `C:\BENUTZER\<Konto>\REGISTRY.DAT` (ohne Konto: `C:\WIN95OS\SYSTEM\REGGAST.DAT`) | jeder fuer die eigene |
 
 Namen von Schluesseln und Werten unterscheiden nicht zwischen Gross- und Kleinschreibung. Typen: REG_SZ, REG_EXPAND_SZ, REG_BINARY, REG_DWORD, REG_MULTI_SZ, REG_QWORD (REG_NONE). Grenzen: 16384 Schluessel je Wurzel, 2048 Werte je Schluessel, 64 KB je Wert, 24 Ebenen, Namen bis 255 Zeichen.
 

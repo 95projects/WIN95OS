@@ -142,9 +142,16 @@ static const char* const gui_pfeil[19] = {
 static int gui_blt_fehler = 0;
 static EFI_EVENT gui_poll_timer = NULL;   /* 20-ms-Takt: Zeiger auch dann abfragen, wenn die Firmware keine Ereignisse meldet */
 
+/* Bildschirmschoner "Sternenfeld": nach 10 Minuten ohne Taste und Zeiger im Hauptmenue. Solange er
+ * laeuft, wird die Szene nicht auf den Bildschirm gebracht; beim Aufwachen erscheint sie unveraendert. */
+#ifndef BOOTGUI_SCHONER_SEK
+#define BOOTGUI_SCHONER_SEK 600
+#endif
+static int gui_schoner = 0;
+
 /* Rechteck aus der Szene (plus Zeiger) auf den Bildschirm bringen. */
 static void g_zeigen(int x, int y, int w, int h) {
-    if (!gui_aktiv || !gui_szene || !gui_zeig) return;
+    if (!gui_aktiv || !gui_szene || !gui_zeig || gui_schoner) return;
     int x1 = x + w, y1 = y + h;
     if (x < 0) x = 0;
     if (y < 0) y = 0;
@@ -236,6 +243,51 @@ static void gui_zeiger_poll(int* klick, int* rechts, int* rad) {
     gui_zeiger_setzen_fx(fx, fy);
 }
 
+/* Sternenfeld: nur kleine Flaechen direkt fuellen (schwarz loeschen, weiss setzen) - so bleibt auch
+ * bei grossen Aufloesungen die Menge, die die Firmware bewegen muss, klein. */
+#define STERNE 96
+static struct { int x, y, vx, vy; } stern[STERNE];
+static UINT32 stern_zufall = 0x2545F491u;
+
+static UINT32 zufall(void) { stern_zufall = stern_zufall * 1664525u + 1013904223u; return stern_zufall >> 8; }
+
+static void schoner_flaeche(int x, int y, int w, int h, UINT32 c) {
+    GPix p = gp(c);
+    uefi_call_wrapper(gui_gop->Blt, 10, gui_gop, &p, EfiBltVideoFill, (UINTN)0, (UINTN)0,
+                      (UINTN)x, (UINTN)y, (UINTN)w, (UINTN)h, (UINTN)0);
+}
+
+static void stern_neu(int i) {
+    stern[i].x = (int)gui_w / 2; stern[i].y = (int)gui_h / 2;
+    do { stern[i].vx = (int)(zufall() % 17) - 8; stern[i].vy = (int)(zufall() % 17) - 8; }
+    while (!stern[i].vx && !stern[i].vy);
+}
+
+static void schoner_bild(void) {
+    for (int i = 0; i < STERNE; i++) {
+        if (stern[i].x >= 0 && stern[i].x < (int)gui_w - 1 && stern[i].y >= 0 && stern[i].y < (int)gui_h - 1)
+            schoner_flaeche(stern[i].x, stern[i].y, 2, 2, GC_SCHWARZ);
+        stern[i].x += stern[i].vx; stern[i].y += stern[i].vy;
+        if (stern[i].x < 0 || stern[i].x >= (int)gui_w - 1 || stern[i].y < 0 || stern[i].y >= (int)gui_h - 1) stern_neu(i);
+        schoner_flaeche(stern[i].x, stern[i].y, 2, 2, GC_WEISS);
+    }
+}
+
+static void schoner_an(void) {
+    gui_schoner = 1;
+    schoner_flaeche(0, 0, (int)gui_w, (int)gui_h, GC_SCHWARZ);
+    for (int i = 0; i < STERNE; i++) {
+        stern_neu(i);
+        int weit = (int)(zufall() % 60);   /* sofort ueber die Flaeche verteilt */
+        stern[i].x += stern[i].vx * weit; stern[i].y += stern[i].vy * weit;
+        if (stern[i].x < 0 || stern[i].x >= (int)gui_w - 1 || stern[i].y < 0 || stern[i].y >= (int)gui_h - 1) stern_neu(i);
+    }
+}
+
+static void schoner_aus(void) { gui_schoner = 0; g_alles_zeigen(); }
+
+static UINT32 gui_ruhe = 0;   /* 20-ms-Takte ohne Eingabe */
+
 /* Taste/Zeiger/Zusatzereignis abwarten. Rueckgabe: 0 Taste, 1 Zusatzereignis (Timer),
  * 2 Zeiger hat etwas gemeldet (klick, rechts, rad gesetzt, evtl. alles 0). */
 static int gui_warte(EFI_INPUT_KEY* k, EFI_EVENT extra, int* klick, int* rechts, int* rad) {
@@ -253,6 +305,8 @@ static int gui_warte(EFI_INPUT_KEY* k, EFI_EVENT extra, int* klick, int* rechts,
         if (EFI_ERROR(uefi_call_wrapper(BS->WaitForEvent, 3, n, ev, &idx))) continue;
         if (idx == 0) {
             if (EFI_ERROR(uefi_call_wrapper(ST->ConIn->ReadKeyStroke, 2, ST->ConIn, k))) continue;
+            gui_ruhe = 0;
+            if (gui_schoner) { schoner_aus(); continue; }   /* die Taste weckt nur */
 #ifdef BOOTGUI_TEST
             /* Nur Testaufbau (QEMU/OVMF hat keinen Maustreiber): F1..F4 Zeiger 40 px links/rechts/hoch/runter,
              * F5 Linksklick, F6 Rechtsklick, F7/F9 Mausrad hoch/runter. */
@@ -275,8 +329,22 @@ static int gui_warte(EFI_INPUT_KEY* k, EFI_EVENT extra, int* klick, int* rechts,
             return 0;
         }
         if (idx == extra_idx) return 1;
-        (void)poll_idx;
+        INT64 vorher = gui_bewegt;
         gui_zeiger_poll(klick, rechts, rad);
+        int eingabe = *klick || *rechts || *rad || gui_bewegt > vorher;
+        if (eingabe) {
+            gui_ruhe = 0;
+            if (gui_schoner) {                              /* Zeiger weckt nur: kein Klick, kein Rad */
+                *klick = *rechts = *rad = 0;
+                gui_bewegt = vorher;
+                schoner_aus();
+                continue;
+            }
+        } else if (idx == poll_idx) {
+            gui_ruhe++;
+            if (!gui_schoner && gui_ruhe >= BOOTGUI_SCHONER_SEK * 50u) schoner_an();
+            else if (gui_schoner && !(gui_ruhe & 3)) schoner_bild();
+        }
         return 2;
     }
 }
@@ -648,24 +716,27 @@ static void gui_standard_schreiben(int gui) {
 /* Hauptmenue (Fenster) ---------------------------------------------------- */
 enum {
     GA_START, GA_ERW, GA_RETT, GA_SHELL, GA_STANDARD, GA_ZEIT, GA_VERWALTEN, GA_INFO,
-    GA_SPEICHER, GA_MODUS, GA_TEXT, GA_REP, GA_SPRACHE, GA_ANZ
+    GA_SPEICHER, GA_MODUS, GA_TEXT, GA_SPRACHE, GA_ANZ
 };
 static const CHAR16* const ga_beschriftung[GA_ANZ] = {
     L"Starten (Enter)", L"Erweitert (E)", L"Wiederherst. (R)", L"Kommandozeile (C)",
     L"Als Standard (S)", L"", L"Eintraege (V)", L"Systeminfo (I)",
-    L"Speichertest (M)", L"", L"Textmodus (T)", L"Reparatur (P)", L"",
+    L"Speichertest (M)", L"", L"Textmodus (T)", L"",
 };
 
-#define GM_LISTE_Z 20          /* Zeilenhoehe der Liste */
+#define GM_LISTE_Z 22          /* Zeilenhoehe der Liste (Symbol 16x16) */
+#define GM_INFO_H 20           /* Infozeile zum markierten Eintrag */
+#define GM_BALKEN_H 18         /* Countdown-Balken */
 #define GM_KNOPF_B 150
 #define GM_KNOPF_H 26
-#define GM_ZEILEN 4            /* Knopfreihen (4 Knoepfe je Reihe) */
+#define GM_ZEILEN 3            /* Knopfreihen (4 Knoepfe je Reihe) */
 
 struct gm_geo {
     int wx, wy, ww, wh;
     int lx, ly, lw, lh;        /* Liste */
     int kx, ky;                /* erster Knopf */
     int sy;                    /* Statuszeile */
+    int iy, by;                /* Infozeile, Countdown-Balken (by = 0: kein Platz) */
     int sichtbar;
 };
 
@@ -677,12 +748,16 @@ static void gm_geo_berechnen(struct gm_geo* g) {
     g->ww = 4 * GM_KNOPF_B + 3 * 8 + 28;
     if (g->ww > (int)gui_w - 8) g->ww = (int)gui_w - 8;
     g->lh = (int)sicht * GM_LISTE_Z + 4;
-    g->wh = 24 + 10 + 20 + g->lh + 14 + GM_ZEILEN * (GM_KNOPF_H + 6) + 10 + 24 + 8;
+    g->wh = 24 + 10 + 20 + g->lh + GM_INFO_H + 14 + GM_ZEILEN * (GM_KNOPF_H + 6) + 10 + 24 + 8;
+    int balken = g->wh + GM_BALKEN_H <= (int)gui_h - 32;
+    if (balken) g->wh += GM_BALKEN_H;
     g->wx = ((int)gui_w - g->ww) / 2;
     g->wy = ((int)gui_h - 28 - g->wh) / 2;
     if (g->wy < 4) g->wy = 4;
     g->lx = g->wx + 14; g->ly = g->wy + 24 + 10 + 20; g->lw = g->ww - 28;
-    g->kx = g->wx + 14; g->ky = g->ly + g->lh + 14;
+    g->iy = g->ly + g->lh + 4;
+    g->by = balken ? g->iy + GM_INFO_H : 0;
+    g->kx = g->wx + 14; g->ky = g->ly + g->lh + GM_INFO_H + (balken ? GM_BALKEN_H : 0) + 14;
     g->sy = g->ky + GM_ZEILEN * (GM_KNOPF_H + 6) + 10;
 }
 
@@ -691,6 +766,90 @@ static void gm_knopf_rect(const struct gm_geo* g, int i, int* x, int* y) {
     *x = g->kx + (i % 4) * (GM_KNOPF_B + (sp > 0 ? sp : 8));
     *y = g->ky + (i / 4) * (GM_KNOPF_H + 6);
 }
+
+/* Eigene 16x16-Bilder. Win95OS: das Zeichen des Start-Knopfs (wm.c, start_symbol_zeichnen). */
+static void g_start_zeichen(int x, int y) {
+    static const char* const ziffern[7] = {
+        ".###..#####", "#...#.#....", "#...#.####.", ".####.....#", "....#.....#", "...#..#...#", ".##....###." };
+    g_rect(x, y, 16, 16, GC_BLAU);
+    for (int pass = 0; pass < 2; pass++)
+        for (int r = 0; r < 7; r++)
+            for (int c = 0; c < 11; c++)
+                if (ziffern[r][c] == '#') g_rect(x + 2 + c + (pass ? 0 : 1), y + 4 + r + (pass ? 0 : 1), 1, 1, pass ? GC_WEISS : GC_DGRAU);
+}
+
+static void g_bild(int x, int y, const char* const* z) {
+    for (int r = 0; r < 16; r++)
+        for (int c = 0; z[r][c] && c < 16; c++) {
+            char p = z[r][c];
+            UINT32 f = p == 'X' ? GC_SCHWARZ : p == 'w' ? GC_WEISS : p == 'g' ? GC_GRAU : p == 'd' ? GC_DGRAU :
+                       p == 'b' ? GC_BLAU : p == 'y' ? 0xFFFF00u : p == 'r' ? 0xC00000u : p == 'n' ? 0x008000u : 0xFFFFFFFFu;
+            if (f != 0xFFFFFFFFu) g_rect(x + c, y + r, 1, 1, f);
+        }
+}
+
+static const char* const bild_dreieck[16] = {   /* Zusatz unten rechts: abgesichert */
+    "", "", "", "", "", "", "", "",
+    "............X   ", "...........XyX  ", "..........XyyyX ", "..........XyXyX ",
+    ".........XyyXyyX", ".........XyyyyyX", "........XyyyXyyy", "........XXXXXXXX" };
+static const char* const bild_getrennt[16] = {  /* Zusatz unten rechts: offline */
+    "", "", "", "", "", "", "", "",
+    "........wwwwwwww", "........wrwwwwrw", "........wwrwwrww", "........wwwrrwww",
+    "........wwwrrwww", "........wwrwwrww", "........wrwwwwrw", "........wwwwwwww" };
+static const char* const bild_terminal[16] = {
+    "", "XXXXXXXXXXXXXXXX", "XggggggggggggggX", "XXXXXXXXXXXXXXXX", "XXXXXXXXXXXXXXXX", "XXwXXXXXXXXXXXXX",
+    "XXXwXXXXXXXXXXXX", "XXXXwXXXXXXXXXXX", "XXXwXXXXXXXXXXXX", "XXwXXXXXXXXXXXXX", "XXXXXXwwwwwXXXXX",
+    "XXXXXXXXXXXXXXXX", "XXXXXXXXXXXXXXXX", "XXXXXXXXXXXXXXXX", "XXXXXXXXXXXXXXXX", "" };
+static const char* const bild_rechner[16] = {   /* anderes System */
+    "", ".XXXXXXXXXXXXXX.", ".XggggggggggggX.", ".XgXXXXXXXXXXgX.", ".XgXnnnnnnnnXgX.", ".XgXnnnnnnnnXgX.",
+    ".XgXnnnnnnnnXgX.", ".XgXnnnnnnnnXgX.", ".XgXXXXXXXXXXgX.", ".XggggggggggggX.", ".XXXXXXXXXXXXXX.",
+    "......XggX......", "....XXXXXXXX....", "....XggggggX....", "....XXXXXXXX....", "" };
+static const char* const bild_liste[16] = {     /* Erweiterter Start */
+    "", "XXXXXXXXXXXXXXXX", "XwwwwwwwwwwwwwwX", "XwbbwXXXXXXXXwwX", "XwbbwwwwwwwwwwwX", "XwwwwwwwwwwwwwwX",
+    "XwbbwXXXXXXXXwwX", "XwbbwwwwwwwwwwwX", "XwwwwwwwwwwwwwwX", "XwbbwXXXXXXXXwwX", "XwbbwwwwwwwwwwwX",
+    "XwwwwwwwwwwwwwwX", "XXXXXXXXXXXXXXXX", "", "", "" };
+static const char* const bild_zurueck[16] = {   /* Wiederherstellung: Pfeil im Kreis */
+    "", ".....bbbbbb.....", "...bbbbbbbbbb...", "..bbb......bbb..", ".bbb........bbb.", "bbbbbbb......bb.",
+    ".bbbbb.......bb.", "..bbb........bb.", "...b.........bb.", ".............bb.", ".bb.........bbb.",
+    "..bbb......bbb..", "...bbbbbbbbbb...", ".....bbbbbb.....", "", "" };
+
+static const char* const bild_frage[16] = {     /* Unbekanntes System */
+    "....XXXXXXX.....", "...XyyyyyyyX....", "..XyyyyyyyyyX...", "..XyyyXXXyyyX...",
+    "..XyyyX.XyyyX...", "...XXX..XyyyX...", ".......XyyyX....", "......XyyyX.....",
+    ".....XyyyX......", ".....XyyyX......", ".....XXXXX......", "................",
+    ".....XXXXX......", ".....XyyyX......", ".....XyyyX......", ".....XXXXX......" };
+
+static int gm_gleich(const CHAR16* t, const char* w) {
+    while (*w && *t == (CHAR16)*w) { t++; w++; }
+    return !*w && !*t;
+}
+
+static int gm_enthaelt(const CHAR16* t, const char* w) {
+    for (; *t; t++) {
+        int i = 0;
+        while (w[i] && t[i] && ((t[i] | 32) == (CHAR16)(w[i] | 32))) i++;
+        if (!w[i]) return 1;
+    }
+    return 0;
+}
+
+static void gm_symbol(int x, int y, const struct bootmgr_eintrag* e) {
+    switch (e->typ) {
+    case EINTRAG_WIN95OS_NORMAL: g_start_zeichen(x, y); break;
+    case EINTRAG_WIN95OS_ABGESICHERT: g_start_zeichen(x, y); g_bild(x, y, bild_dreieck); break;
+    case EINTRAG_WIN95OS_OFFLINE: g_start_zeichen(x, y); g_bild(x, y, bild_getrennt); break;
+    case EINTRAG_ERWEITERT: g_bild(x, y, bild_liste); break;
+    case EINTRAG_RETTUNG: g_bild(x, y, bild_zurueck); break;
+    default:
+        /* nach der urspruenglichen Bezeichnung, damit Umbenennen das Bild nicht aendert */
+        if (gm_enthaelt(e->original, "linux") || gm_enthaelt(e->original, "grub") || gm_enthaelt(e->original, "ubuntu") ||
+            gm_enthaelt(e->original, "debian") || gm_enthaelt(e->original, "fedora")) g_bild(x, y, bild_terminal);
+        else if (gm_gleich(e->original, "Unbekanntes System")) g_bild(x, y, bild_frage);
+        else g_bild(x, y, bild_rechner);
+    }
+}
+
+static int gm_zeit_gesamt = 0;   /* Countdown beim Oeffnen: Laenge des vollen Balkens */
 
 static void gm_zeichnen(const struct gm_geo* g, UINTN auswahl, int timeout_rest) {
     g_fenster(g->wx, g->wy, g->ww, g->wh, T(L"Win95OS Bootmanager"));
@@ -703,11 +862,30 @@ static void gm_zeichnen(const struct gm_geo* g, UINTN auswahl, int timeout_rest)
         if (eintraege[i].versteckt) continue;
         int y = g->ly + 2 + zeile * GM_LISTE_Z;
         int gew = (i == auswahl);
-        if (gew) g_rect(g->lx + 2, y, g->lw - 4, GM_LISTE_Z, GC_BLAU);
+        if (gew) g_rect(g->lx + 28, y, g->lw - 30, GM_LISTE_Z, GC_BLAU);
+        gm_symbol(g->lx + 8, y + 3, &eintraege[i]);
         CHAR16 t[120];
         SPrint(t, sizeof(t), L"%s%s", bm_t(eintraege[i].beschriftung), (i == bootmgr_standard_index) ? T(L"   (Standard)") : L"");
-        g_text(g->lx + 8, y + 2, t, gew ? GC_WEISS : GC_SCHWARZ);
+        g_text(g->lx + 32, y + 3, t, gew ? GC_WEISS : GC_SCHWARZ);
         zeile++;
+    }
+
+    {   /* Infozeile zum markierten Eintrag */
+        CHAR16 z[160];
+        gm_info_text(auswahl, z, sizeof(z));
+        int max = g->lw / FONT_WIDTH;
+        if (max < 159) z[max] = 0;
+        g_rect(g->lx, g->iy, g->lw, GM_INFO_H, GC_GRAU);
+        g_text(g->lx + 2, g->iy + 2, z, GC_SCHWARZ);
+    }
+    if (g->by) {   /* Countdown: Bloecke, die je Sekunde weniger werden */
+        g_rect(g->lx, g->by, g->lw, GM_BALKEN_H, GC_GRAU);
+        if (timeout_rest > 0 && gm_zeit_gesamt > 0) {
+            g_bevel(g->lx, g->by + 1, g->lw, 16, 0);
+            int voll = (g->lw - 6) / 10;
+            int bloecke = (voll * timeout_rest + gm_zeit_gesamt - 1) / gm_zeit_gesamt;
+            for (int b = 0; b < bloecke && b < voll; b++) g_rect(g->lx + 3 + b * 10, g->by + 4, 8, 10, GC_BLAU);
+        }
     }
 
     for (int i = 0; i < GA_ANZ; i++) {
@@ -746,6 +924,8 @@ static int gui_menue_lauf(UINTN* auswahl, EFI_EVENT timer, int* timeout_rest) {
     struct gm_geo g;
     int neu_zeichnen = 1;
     gui_bewegt = 0;
+    gui_ruhe = 0;
+    if (*timeout_rest > gm_zeit_gesamt) gm_zeit_gesamt = *timeout_rest;
 
     int zeichnen = 1;
     for (;;) {
@@ -773,6 +953,7 @@ static int gui_menue_lauf(UINTN* auswahl, EFI_EVENT timer, int* timeout_rest) {
                 if (*timeout_rest == 0) { gui_beenden(); return 1; }
             }
             gui_taskleiste_neu();
+            if (*timeout_rest >= 0) { gm_zeichnen(&g, *auswahl, *timeout_rest); g_zeigen(g.wx, g.wy, g.ww, g.wh); }
             continue;
         }
 
@@ -788,7 +969,6 @@ static int gui_menue_lauf(UINTN* auswahl, EFI_EVENT timer, int* timeout_rest) {
                 switch (c) {
                 case L'E': aktion = GA_ERW; break;
                 case L'R': aktion = GA_RETT; break;
-                case L'P': aktion = GA_REP; break;
                 case L'C': aktion = GA_SHELL; break;
                 case L'S': aktion = GA_STANDARD; break;
                 case L'Z': aktion = GA_ZEIT; break;
@@ -836,15 +1016,13 @@ static int gui_menue_lauf(UINTN* auswahl, EFI_EVENT timer, int* timeout_rest) {
         case GA_START:
             if (eintraege[*auswahl].typ == EINTRAG_ERWEITERT) aktion = GA_ERW;
             else if (eintraege[*auswahl].typ == EINTRAG_RETTUNG) aktion = GA_RETT;
-            else if (eintraege[*auswahl].typ == EINTRAG_REPARATUR) aktion = GA_REP;
             else { gui_beenden(); return 1; }
             /* faellt in die Konsolenaktionen */
             /* fallthrough */
-        case GA_ERW: case GA_RETT: case GA_REP: case GA_SHELL: case GA_VERWALTEN: case GA_INFO: case GA_SPEICHER: {
-            const CHAR16* titel = aktion == GA_ERW ? T(L"Erweiterter Start") : aktion == GA_RETT ? T(L"Wiederherstellung") : aktion == GA_REP ? T(L"Reparatur") :
-                                  aktion == GA_SHELL ? T(L"Eingabeaufforderung") : aktion == GA_VERWALTEN ? T(L"Eintraege verwalten") :
+        case GA_ERW: case GA_RETT: case GA_SHELL: case GA_VERWALTEN: case GA_INFO: case GA_SPEICHER: {
+            const CHAR16* titel = aktion == GA_ERW ? T(L"Erweiterter Start") : aktion == GA_RETT ? T(L"Wiederherstellung") : aktion == GA_SHELL ? T(L"Eingabeaufforderung") : aktion == GA_VERWALTEN ? T(L"Eintraege verwalten") :
                                   aktion == GA_INFO ? T(L"Systeminformationen") : T(L"Speichertest");
-            int menue = (aktion == GA_ERW || aktion == GA_RETT || aktion == GA_REP || aktion == GA_VERWALTEN);
+            int menue = (aktion == GA_ERW || aktion == GA_RETT || aktion == GA_VERWALTEN);
             gui_konsole_start(titel, menue);
             int boot = 0;
             if (!gk_offen) {                                   /* kein Speicher fuer das Fenster */
@@ -852,13 +1030,14 @@ static int gui_menue_lauf(UINTN* auswahl, EFI_EVENT timer, int* timeout_rest) {
             } else {
                 if (aktion == GA_ERW) boot = erweiterter_start_menue();
                 else if (aktion == GA_RETT) boot = rettungsmenue();
-                else if (aktion == GA_REP) boot = reparaturmenue();
                 else if (aktion == GA_SHELL) bootmgr_shell();
                 else if (aktion == GA_VERWALTEN) { eintraege_verwalten(); if (eintraege[*auswahl].versteckt) *auswahl = sichtbar_weiter(*auswahl, 1); }
                 else if (aktion == GA_INFO) systeminfo();
                 else speichertest();
                 gui_konsole_ende();
+                gm_info_neu();            /* Sicherungen/Kernel koennen sich geaendert haben */
             }
+            gui_ruhe = 0;
             if (boot) { *auswahl = normal_index(); gui_beenden(); return 1; }
             neu_zeichnen = 1;
             break; }

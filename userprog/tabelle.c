@@ -14,6 +14,8 @@
  * Datei: Speichern/Oeffnen als CSV (Trennzeichen ';'), Formeln bleiben erhalten.
  */
 #include "spiel.h"
+#include "widgets.h"
+#include "framebuffer_user.h"
 #include "ausdruck.h"
 
 #define SPALTEN 26
@@ -113,10 +115,7 @@ static void zell_text(char* out, int s, int z, int* rechts, uint32_t* farbe) {
     *rechts = 1;
 }
 
-static void knopf(int x, int y, int w, const char* t) {
-    sp_stein(win, x, y, w, 22, COLOR_GREY);
-    gfx_draw_text(win, x + 8, y + 3, t, COLOR_BLACK);
-}
+static void knopf(int x, int y, int w, const char* t) { wg_fenster_setzen(win); wg_knopf(x, y, (uint32_t)w, 22, t, 0, 1); }
 
 static void zeichnen(void) {
     gfx_fill_rect(win, 0, 0, KLIENT_B, KLIENT_H, COLOR_WHITE);
@@ -444,6 +443,8 @@ static void klick(int x, int y) {
 void _start(void) {
     win = win_create("Tabellenkalkulation", 40, 20, KLIENT_B + 6, KLIENT_H + 24);
     if (win < 0) sys_exit();
+    {   static const struct menue_eintrag M[] = { { "Alles markieren", 'a', 1, MENUE_AKTIV }, { "Kopieren", 'c', 1, MENUE_AKTIV }, { "Ausschneiden", 'x', 1, MENUE_AKTIV }, { "Einfuegen", 'v', 1, MENUE_AKTIV } };
+        win_menue(win, M, 4); }
     alles_leeren();
     /* kleines Beispiel */
     zelle_setzen(0, 0, "Posten", 6); zelle_setzen(1, 0, "Betrag", 6);

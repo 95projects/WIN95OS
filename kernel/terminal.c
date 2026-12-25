@@ -375,6 +375,7 @@ void programm_terminal_open(void) {
     if (t_win < 0) return;
     wm_set_paint_callback(t_win, t_paint);
     wm_set_event_callback(t_win, t_event);
+    wm_menubar_einfach(t_win);
     meldung[0] = 0;
     /* Vorgabe: der erste USB-Anschluss, sonst der erste COM-Anschluss ab COM2 */
     if (offen < 0) {

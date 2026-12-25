@@ -557,7 +557,7 @@ static void task_ressourcen_freigeben(int id) {
         int letzter = 1;
         for (int i = 0; i < TASK_MAX && letzter; i++)
             if (i != id && tasks[i].state != TASK_STATE_FREE && tasks[i].state != TASK_STATE_ZOMBIE && tasks[i].cr3 == cr3) letzter = 0;
-        if (letzter) { extern void tonkanal_prozess_ende(uint64_t); tonkanal_prozess_ende(cr3); }
+        if (letzter) { extern void tonkanal_prozess_ende(uint64_t); tonkanal_prozess_ende(cr3); extern void uvc_prozess_ende(uint64_t); uvc_prozess_ende(cr3); }
     }
     if (cr3 && cr3 != tasks[0].cr3) {
         uint64_t geladen;

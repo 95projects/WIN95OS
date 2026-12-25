@@ -255,16 +255,16 @@ static void pdf_text_glyph_zeichnen(pdf_rend* R, pdf_font* F, pdf_gz* z, pm_t tr
     }
     if (mode >= 4) {
         pm_t mm = pm_mul(gu, g->ctm);
-        static rpath tp2; static uint8_t tpop2[6000]; static double tppt2[12000];
-        rp_init(&tp2, tpop2, 6000, tppt2, 12000);
-        pdf_rp_transform(&R->gpath, &mm, &tp2);
-        /* an die Textbeschneidung anhaengen (Zielraum) */
+        /* an die Textbeschneidung anhaengen (Zielraum): Punkte direkt umrechnen, ohne Zwischenpuffer (Speicherfenster!) */
+        const rpath* q = &R->gpath;
         int pi = 0;
-        for (int i = 0; i < tp2.nop; i++) {
-            switch (tp2.op[i]) {
-            case RP_M: rp_move(&R->tclip, tp2.pt[2 * pi], tp2.pt[2 * pi + 1]); pi++; break;
-            case RP_L: rp_line(&R->tclip, tp2.pt[2 * pi], tp2.pt[2 * pi + 1]); pi++; break;
-            case RP_C: rp_curve(&R->tclip, tp2.pt[2 * pi], tp2.pt[2 * pi + 1], tp2.pt[2 * pi + 2], tp2.pt[2 * pi + 3], tp2.pt[2 * pi + 4], tp2.pt[2 * pi + 5]); pi += 3; break;
+        for (int i = 0; i < q->nop; i++) {
+            double x, y, x2, y2, x3, y3;
+            switch (q->op[i]) {
+            case RP_M: pm_pt(&mm, q->pt[2 * pi], q->pt[2 * pi + 1], &x, &y); pi++; rp_move(&R->tclip, x, y); break;
+            case RP_L: pm_pt(&mm, q->pt[2 * pi], q->pt[2 * pi + 1], &x, &y); pi++; rp_line(&R->tclip, x, y); break;
+            case RP_C: pm_pt(&mm, q->pt[2 * pi], q->pt[2 * pi + 1], &x, &y); pm_pt(&mm, q->pt[2 * pi + 2], q->pt[2 * pi + 3], &x2, &y2);
+                       pm_pt(&mm, q->pt[2 * pi + 4], q->pt[2 * pi + 5], &x3, &y3); pi += 3; rp_curve(&R->tclip, x, y, x2, y2, x3, y3); break;
             case RP_Z: rp_close(&R->tclip); break;
             }
         }

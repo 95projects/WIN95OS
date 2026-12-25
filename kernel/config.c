@@ -3,6 +3,7 @@
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+#include "umzug.h"
 #include "config.h"
 #include "vfs.h"
 #include "string.h"
@@ -209,22 +210,7 @@ int config_speichern_verlegt(const char* neu, const char* alt, const struct conf
 /* Verlegt eine Einstellungsdatei von ihrem alten Ort an den neuen (Inhalt byteweise, danach wird die alte geloescht).
  * Tut nichts, wenn es die alte Datei nicht gibt oder die neue schon da ist. Wird vor jedem Zugriff aufgerufen. */
 void config_datei_verlegen(const char* neu, const char* alt) {
-    struct vfs_dirent info;
-    if (vfs_stat(alt, &info) != 0) return;
-    if (vfs_stat(neu, &info) == 0) { vfs_delete(alt); return; }   /* neue Datei gilt; die alte ist ueberholt */
-    int in = vfs_open(alt);
-    if (in < 0) return;
+    if (!vfs_exists(alt)) return;
     vfs_mkdir("C:\\WIN95OS");
-    if (vfs_create(neu) != 0) { vfs_close(in); return; }
-    int out = vfs_open(neu);
-    if (out < 0) { vfs_close(in); return; }
-    uint8_t puf[512]; int ok = 1;
-    for (;;) {
-        int n = vfs_read(in, puf, sizeof puf);
-        if (n < 0) { ok = 0; break; }
-        if (n == 0) break;
-        if (vfs_write(out, puf, n) != n) { ok = 0; break; }
-    }
-    vfs_close(in); vfs_close(out);
-    if (ok) vfs_delete(alt); else vfs_delete(neu);
+    umzug_eintrag(neu, alt, 0);   /* alt geht erst, wenn die Kopie zurueckgelesen und gleich ist */
 }

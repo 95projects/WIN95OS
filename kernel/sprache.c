@@ -10,7 +10,7 @@
 #include "serial.h"
 #include "vfs.h"
 
-#define SPRACHE_PFAD "C:\\WIN95OS\\SPRACHE.CFG"
+#define SPRACHE_PFAD "C:\\WIN95OS\\SYSTEM\\SPRACHE.CFG"
 #define SPRACHE_PFAD_ALT "C:\\SYSTEM\\SPRACHE.CFG"   /* bis 23.10.2026 */
 
 /* Standardsprache: English (International). Eine gespeicherte Wahl (SPRACHE.CFG) hat Vorrang, auch "DE". */

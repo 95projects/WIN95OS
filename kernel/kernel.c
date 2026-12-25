@@ -101,6 +101,7 @@ void linux_kernel_bereich(uint64_t von, uint64_t bis);
 #include "shell.h"
 #include "batch.h"
 #include "konten.h"
+#include "manifest.h"
 #include "io.h"
 #include "string.h"
 #include "netdev.h"
@@ -1537,6 +1538,9 @@ void kmain(struct boot_info* binfo) {
      * sind schon registriert (weiter oben), C: ist jetzt gemountet. Vorher
      * war die Datei beim Laden nie lesbar -> Einstellungen wurden bei jedem
      * Start auf die Vorgaben zurueckgesetzt. */
+    /* Ordner aus frueheren Versionen umziehen, VOR dem ersten Lesen einer Einstellung */
+    system_ordner_umziehen();   /* auch bei schreibgeschuetztem C:, dann gelten die alten Orte weiter */
+
     systemklaenge_laden();
     bildschirmschoner_laden();
 

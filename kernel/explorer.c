@@ -1096,7 +1096,7 @@ extern void programm_hinweis_open(const char*, const char*, const char*, const c
 extern void warnung_pruefen(int, const char*, const char*, const char*, const char*,
                             void (*)(int));
 
-#define PK_INDEX_PFAD "C:\\WIN95OS\\PAPIERKORB.DAT"
+#define PK_INDEX_PFAD "C:\\WIN95OS\\SYSTEM\\PAPIERKORB.DAT"
 #define PK_INDEX_MAX  65536
 
 static char pk_idx[PK_INDEX_MAX];
@@ -1117,7 +1117,7 @@ static void pk_index_laden(void) {
 static void pk_index_speichern(void) {
     if (vfs_exists(PK_INDEX_PFAD)) vfs_delete(PK_INDEX_PFAD);
     if (pk_idx_len <= 0) return;
-    if (!vfs_exists("C:\\WIN95OS")) vfs_mkdir("C:\\WIN95OS");
+    if (!vfs_exists("C:\\WIN95OS")) vfs_mkdir("C:\\WIN95OS"); vfs_mkdir("C:\\WIN95OS\\SYSTEM");
     if (vfs_create(PK_INDEX_PFAD) != 0) return;
     int fd = vfs_open(PK_INDEX_PFAD);
     if (fd < 0) return;
@@ -1728,7 +1728,7 @@ static enum ex_art explorer_zuordnung(const char* name) {
         explorer_endet_auf(name, ".VBS")) return EXA_TEXT;   /* reine Textformate, nur mit anderer Endung */
     if (explorer_endet_auf(name, ".REG")) return EXA_REG;
     if (medienwiedergabe_ist_audio(name) || explorer_endet_auf(name, ".M3U") || explorer_endet_auf(name, ".M3U8")) return EXA_WAV;   /* Dez 2026: Medienwiedergabe mit Liste und MP3/FLAC/OGG/M4A */
-    if (explorer_endet_auf(name, ".MP4") || explorer_endet_auf(name, ".M4V") || explorer_endet_auf(name, ".MOV") || explorer_endet_auf(name, ".WEBM") || explorer_endet_auf(name, ".MKV")) return EXA_VIDEO;
+    if (explorer_endet_auf(name, ".MP4") || explorer_endet_auf(name, ".M4V") || explorer_endet_auf(name, ".MOV") || explorer_endet_auf(name, ".WEBM") || explorer_endet_auf(name, ".MKV") || explorer_endet_auf(name, ".AVI")) return EXA_VIDEO;
     if (explorer_endet_auf(name, ".CAD")) return EXA_CAD;
     if (explorer_endet_auf(name, ".BIN")) return EXA_HEX;
     if (explorer_endet_auf(name, ".DAT")) return EXA_EINST_HEX;   /* Hex-Editor, aber Einstellungs-/Systemdatei */
@@ -2400,7 +2400,7 @@ static struct wm_menubar explorer_menu = {
     }
 };
 
-#define EXPLORER_DAT_PFAD "C:\\WIN95OS\\EXPLORER.DAT"
+#define EXPLORER_DAT_PFAD "C:\\WIN95OS\\SYSTEM\\EXPLORER.DAT"
 static int explorer_pruefen_geladen = 0;
 
 static void explorer_pruefen_speichern(void) {

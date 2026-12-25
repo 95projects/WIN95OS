@@ -135,6 +135,8 @@ void _start(void) {
         print("Rechner: Fehler\n");
         sys_exit();
     }
+    {   static const struct menue_eintrag M[] = { { "Loeschen", 'c', 0, MENUE_AKTIV } };
+        win_menue(win_id, M, 1); }
 
     redraw();
 

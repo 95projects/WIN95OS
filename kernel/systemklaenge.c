@@ -15,7 +15,7 @@
 
 /* Siehe systemklaenge.h fuer die Einordnung. */
 
-#define TOENE_DAT_PFAD "C:\\WIN95OS\\TOENE.DAT"
+#define TOENE_DAT_PFAD "C:\\WIN95OS\\SYSTEM\\TOENE.DAT"
 
 static char pfade[SYSTEMKLANG_ANZAHL][SYSTEMKLANG_PFAD_MAX];
 static int aktiviert = 1;

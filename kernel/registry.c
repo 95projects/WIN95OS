@@ -209,9 +209,9 @@ static int key_lesen(struct reg_hive* h, struct lese* l, struct reg_key* k, int 
 }
 
 static int hive_pfad(int w, char* out, int max) {
-    if (w == W_HKLM) { kopie_max(out, "C:\\WIN95OS\\REGISTRY.DAT", max); return 1; }
+    if (w == W_HKLM) { kopie_max(out, "C:\\WIN95OS\\SYSTEM\\REGISTRY.DAT", max); return 1; }
     const char* u = g_hive[W_HKCU].benutzer;
-    if (!u[0]) { kopie_max(out, "C:\\WIN95OS\\REGGAST.DAT", max); return 1; }
+    if (!u[0]) { kopie_max(out, "C:\\WIN95OS\\SYSTEM\\REGGAST.DAT", max); return 1; }
     profil_ordner_pfad(u, out, max);
     int n = (int)strlen(out);
     if (n + 13 >= max) return 0;
@@ -293,18 +293,18 @@ static int hive_aenderung(int w) {            /* nach jeder Aenderung: sofort si
 /* ───────── Gespiegelte Einstellungsdateien ───────── */
 struct reg_virt { const char* name; const char* pfad; const char* alt; };
 static const struct reg_virt g_virt_sys[] = {
-    { "Bildschirmschoner", "C:\\WIN95OS\\BSCHIRM.DAT",   0 },
-    { "Drucker",           "C:\\WIN95OS\\DRUCKER.DAT",   0 },
-    { "Energie",           "C:\\WIN95OS\\ENERGIE.DAT",   0 },
-    { "Explorer",          "C:\\WIN95OS\\EXPLORER.DAT",  0 },
-    { "Freigabe",          "C:\\WIN95OS\\FREIGABE.CFG",  0 },
-    { "Netzwerk",          "C:\\WIN95OS\\NETWORK.CFG",   "C:\\SYSTEM\\NETWORK.CFG" },
-    { "Skalierung",        "C:\\WIN95OS\\SKALIERUNG.CFG", "C:\\SYSTEM\\SKALIERUNG.CFG" },
-    { "Sprache",           "C:\\WIN95OS\\SPRACHE.CFG",   "C:\\SYSTEM\\SPRACHE.CFG" },
-    { "Tastatur",          "C:\\WIN95OS\\TASTATUR.CFG",  "C:\\SYSTEM\\TASTATUR.CFG" },
-    { "Toene",             "C:\\WIN95OS\\TOENE.DAT",     0 },
-    { "Update",            "C:\\WIN95OS\\UPDATE.CFG",    "C:\\SYSTEM\\UPDATE.CFG" },
-    { "USB",               "C:\\WIN95OS\\USBCFG.DAT",    "C:\\SYSTEM\\USBCFG.DAT" },
+    { "Bildschirmschoner", "C:\\WIN95OS\\SYSTEM\\BSCHIRM.DAT",   0 },
+    { "Drucker",           "C:\\WIN95OS\\SYSTEM\\DRUCKER.DAT",   0 },
+    { "Energie",           "C:\\WIN95OS\\SYSTEM\\ENERGIE.DAT",   0 },
+    { "Explorer",          "C:\\WIN95OS\\SYSTEM\\EXPLORER.DAT",  0 },
+    { "Freigabe",          "C:\\WIN95OS\\SYSTEM\\FREIGABE.CFG",  0 },
+    { "Netzwerk",          "C:\\WIN95OS\\SYSTEM\\NETWORK.CFG",   "C:\\SYSTEM\\NETWORK.CFG" },
+    { "Skalierung",        "C:\\WIN95OS\\SYSTEM\\SKALIERUNG.CFG", "C:\\SYSTEM\\SKALIERUNG.CFG" },
+    { "Sprache",           "C:\\WIN95OS\\SYSTEM\\SPRACHE.CFG",   "C:\\SYSTEM\\SPRACHE.CFG" },
+    { "Tastatur",          "C:\\WIN95OS\\SYSTEM\\TASTATUR.CFG",  "C:\\SYSTEM\\TASTATUR.CFG" },
+    { "Toene",             "C:\\WIN95OS\\SYSTEM\\TOENE.DAT",     0 },
+    { "Update",            "C:\\WIN95OS\\SYSTEM\\UPDATE.CFG",    "C:\\SYSTEM\\UPDATE.CFG" },
+    { "USB",               "C:\\WIN95OS\\SYSTEM\\USBCFG.DAT",    "C:\\SYSTEM\\USBCFG.DAT" },
 };
 static const struct reg_virt g_virt_user[] = {      /* pfad = Dateiname im Profilordner */
     { "Desktop",      "DESKTOP.DAT", 0 },

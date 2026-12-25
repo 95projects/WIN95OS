@@ -84,13 +84,13 @@ USB-Stick wählen (den UEFI-Eintrag).
 ## 2. Try without installing / Ausprobieren ohne Installation
 
 Win95OS starts as a live system and shows three buttons: **Install**,
-**Try the live system** and **Repair**. The live system writes on its
+**Try the live system** and **Recovery**. The live system writes on its
 own only to the USB stick (settings, accounts). Internal disks are not
 mounted automatically; they are only touched when you do so yourself,
 e.g. via Control Panel → Disks.
 
 Win95OS startet als Live-System und zeigt drei Knöpfe: **Install**,
-**Try the live system** und **Repair**. Das Live-System schreibt von
+**Try the live system** und **Recovery**. Das Live-System schreibt von
 sich aus nur auf den USB-Stick (Einstellungen, Konten). Interne Platten
 werden nicht automatisch eingehängt; sie werden nur angefasst, wenn du
 das selbst tust, etwa über Systemsteuerung → Festplatten.
@@ -423,14 +423,33 @@ nicht und brauchen einmal `win95os-update.zip` (siehe oben).
 
 ---
 
-## 8. Repair / Reparatur
+## 8. Recovery / Wiederherstellung
 
-The third button at startup, **Repair**, checks an existing
+The third button at startup, **Recovery**, checks an existing
 installation. Checks only read; every change asks first and says what
 will happen. Accounts, passwords and personal files are never changed
-by the repair.
+by the recovery.
 
-Der dritte Knopf beim Start, **Repair**, prüft eine vorhandene
+Der dritte Knopf beim Start, **Recovery**, prüft eine vorhandene
 Installation. Prüfungen lesen nur; jede Änderung fragt vorher nach
 und sagt, was passiert. Konten, Passwörter und eigene Dateien ändert
-die Reparatur nie.
+die Wiederherstellung nie.
+
+**Backup of this system:** Control Panel → Recovery creates a backup of
+kernel and bootloader and can restore it. The boot manager (entry
+**Recovery**) does the same if the system no longer starts. With
+"EFI + exFAT" the bootloader is written to the EFI partition. Up to two
+backups are kept in `C:\WIN95OS\SICHERUNG\`, each shown with date and
+version; "Check backup" compares them with their checksums. When
+updating to v0.3.2 or newer by hand, replace the boot manager and the bootloader
+on the EFI partition too: older ones do not see the new backup folders.
+
+**Sicherung dieses Systems:** Systemsteuerung → Wiederherstellung legt
+eine Sicherung von Kernel und Bootloader an und spielt sie zurück. Der
+Boot-Manager (Eintrag **Wiederherstellung**) kann das auch, wenn das
+System nicht mehr startet. Bei „EFI + exFAT“ kommt der Bootloader auf die
+EFI-Partition. Bis zu zwei Stände liegen in `C:\WIN95OS\SICHERUNG\`,
+jeder mit Datum und Version; „Sicherung prüfen“ vergleicht sie mit ihren
+Prüfsummen. Wer von Hand auf v0.3.2 oder neuer aktualisiert, ersetzt auch
+Boot-Manager und Bootloader auf der EFI-Partition: ältere sehen die neuen
+Sicherungsordner nicht.

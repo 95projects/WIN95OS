@@ -78,6 +78,7 @@
 #include <efilib.h>
 #include "pruefsumme.h"
 #include "pruefsumme_efi.h"
+#include "sicherung_efi.h"
 #define EXF_MIT_DISKPART
 #define EXF_SCHREIBEN      /* Nov 2026: exFAT-Laufwerke auch schreibend (Rettungsfunktionen bei "EFI + exFAT") */
 #include "exfat_efi.h"
@@ -601,8 +602,6 @@ static int erweiterter_start_menue(void) {
  * ═══════════════════════════════════════════ */
 
 #define PFAD_SICHERUNG_DIR    L"\\WIN95OS\\SICHERUNG"
-#define PFAD_SICHERUNG_KERNEL L"\\WIN95OS\\SICHERUNG\\KERNEL.BIN"
-#define PFAD_SICHERUNG_BOOT   L"\\WIN95OS\\SICHERUNG\\BOOTX64.EFI"
 #define PFAD_WH_CFG           L"\\EFI\\WIN95OS\\WIEDERH.CFG"
 #define PFAD_STARTZAEHLER     L"\\EFI\\WIN95OS\\STARTZAEHLER.DAT"
 #define PFAD_ERWSTART         L"\\EFI\\WIN95OS\\ERWSTART.REQ"
@@ -612,6 +611,24 @@ static int erweiterter_start_menue(void) {
 /* Welches Laufwerk gerade gemeint ist (siehe vol_setzen); NULL = eigene ESP. Die Bootmanager-Shell und - ueber "Laufwerk waehlen..." -
  * Reparatur und Wiederherstellung setzen es fuer die Dauer einer Aktion; danach steht es wieder auf der eigenen ESP. */
 static EFI_HANDLE aktives_vol = NULL;
+
+/* Installationsart "EFI + exFAT": das System (kernel.bin, \WIN95OS) liegt auf der exFAT-Partition, Loader und
+ * Startdateien (\EFI\...) auf der eigenen ESP. system_vol ist dann diese exFAT-Partition; ist sie gerade gewaehlt,
+ * gehen alle Pfade unter \EFI auf die ESP. In der Bootmanager-Shell ist das aus: dort zeigt jedes Laufwerk sich selbst. */
+static EFI_HANDLE system_vol = NULL;
+static int esp_umleiten = 1;
+
+static int sicherung_des_systems_da(void);
+static int staende_lesen(void);
+
+static int ist_efi_pfad(const CHAR16* p) {
+    if (!p) return 0;
+    if (*p == L'\\') p++;
+    return (p[0] == L'E' || p[0] == L'e') && (p[1] == L'F' || p[1] == L'f') && (p[2] == L'I' || p[2] == L'i') &&
+           (p[3] == 0 || p[3] == L'\\');
+}
+
+static EFI_FILE* wurzel_oeffnen_fuer(const CHAR16* pfad);
 
 static EFI_FILE* wurzel_oeffnen(void) {
     EFI_SIMPLE_FILE_SYSTEM_PROTOCOL* fs;
@@ -624,8 +641,19 @@ static EFI_FILE* wurzel_oeffnen(void) {
     return root;
 }
 
+/* Wurzel des Laufwerks, auf dem 'pfad' fuer das gewaehlte System wirklich liegt. */
+static EFI_FILE* wurzel_oeffnen_fuer(const CHAR16* pfad) {
+    if (esp_umleiten && system_vol && aktives_vol == system_vol && ist_efi_pfad(pfad)) {
+        aktives_vol = NULL;
+        EFI_FILE* r = wurzel_oeffnen();
+        aktives_vol = system_vol;
+        return r;
+    }
+    return wurzel_oeffnen();
+}
+
 static int datei_da(const CHAR16* pfad) {
-    EFI_FILE* root = wurzel_oeffnen();
+    EFI_FILE* root = wurzel_oeffnen_fuer(pfad);
     if (!root) return 0;
     EFI_FILE* f;
     EFI_STATUS st = uefi_call_wrapper(root->Open, 5, root, &f, (CHAR16*)pfad, EFI_FILE_MODE_READ, 0);
@@ -636,7 +664,7 @@ static int datei_da(const CHAR16* pfad) {
 
 /* Ganze Datei in einen Pool-Puffer lesen (Aufrufer: FreePool). 1 = ok. */
 static int datei_lesen_ganz(const CHAR16* pfad, void** daten, UINTN* groesse) {
-    EFI_FILE* root = wurzel_oeffnen();
+    EFI_FILE* root = wurzel_oeffnen_fuer(pfad);
     if (!root) return 0;
     EFI_FILE* f;
     if (EFI_ERROR(uefi_call_wrapper(root->Open, 5, root, &f, (CHAR16*)pfad, EFI_FILE_MODE_READ, 0))) {
@@ -663,7 +691,7 @@ static int datei_lesen_ganz(const CHAR16* pfad, void** daten, UINTN* groesse) {
 }
 
 static int datei_loeschen(const CHAR16* pfad) {
-    EFI_FILE* root = wurzel_oeffnen();
+    EFI_FILE* root = wurzel_oeffnen_fuer(pfad);
     if (!root) return 0;
     EFI_FILE* f;
     int ok = 0;
@@ -676,7 +704,7 @@ static int datei_loeschen(const CHAR16* pfad) {
 }
 
 static int ordner_anlegen(const CHAR16* pfad) {
-    EFI_FILE* root = wurzel_oeffnen();
+    EFI_FILE* root = wurzel_oeffnen_fuer(pfad);
     if (!root) return 0;
     EFI_FILE* d;
     EFI_STATUS st = uefi_call_wrapper(root->Open, 5, root, &d, (CHAR16*)pfad,
@@ -691,7 +719,7 @@ static int ordner_anlegen(const CHAR16* pfad) {
  * datei_kopieren) wird ein altes Ziel geloescht; dann neu anlegen. */
 static int datei_schreiben_ganz(const CHAR16* pfad, const void* daten, UINTN n) {
     datei_loeschen(pfad);
-    EFI_FILE* root = wurzel_oeffnen();
+    EFI_FILE* root = wurzel_oeffnen_fuer(pfad);
     if (!root) return 0;
     EFI_FILE* f;
     EFI_STATUS st = uefi_call_wrapper(root->Open, 5, root, &f, (CHAR16*)pfad,
@@ -787,7 +815,7 @@ static void shell_sum(const CHAR16* pfad, int schreiben) {
 
 /* Datei/Ordner im selben Verzeichnis umbenennen (EFI_FILE_INFO.FileName). */
 static int umbenennen(const CHAR16* pfad, const CHAR16* neuer_name) {
-    EFI_FILE* root = wurzel_oeffnen();
+    EFI_FILE* root = wurzel_oeffnen_fuer(pfad);
     if (!root) return 0;
     EFI_FILE* f;
     int ok = 0;
@@ -1262,7 +1290,7 @@ static void pfad_zusammen(const CHAR16* dir, const CHAR16* name, CHAR16* aus, UI
 static UINTN dir_sammeln(const CHAR16* pfad, dent_t* out, UINTN max, int* abg) {
     UINTN n = 0;
     if (abg) *abg = 0;
-    EFI_FILE* root = wurzel_oeffnen();
+    EFI_FILE* root = wurzel_oeffnen_fuer(pfad);
     if (!root) return 0;
     EFI_FILE* d;
     if (EFI_ERROR(uefi_call_wrapper(root->Open, 5, root, &d, (CHAR16*)pfad, EFI_FILE_MODE_READ, 0))) {
@@ -1287,7 +1315,7 @@ static UINTN dir_sammeln(const CHAR16* pfad, dent_t* out, UINTN max, int* abg) {
 }
 static int ist_ordner(const CHAR16* pfad) {                          /* auf dem aktiven Laufwerk */
     if (StrCmp((CHAR16*)pfad, L"\\") == 0) return 1;
-    EFI_FILE* root = wurzel_oeffnen(); EFI_FILE* f; int r = 0;
+    EFI_FILE* root = wurzel_oeffnen_fuer(pfad); EFI_FILE* f; int r = 0;
     if (!root) return 0;
     if (!EFI_ERROR(uefi_call_wrapper(root->Open, 5, root, &f, (CHAR16*)pfad, EFI_FILE_MODE_READ, 0))) {
         EFI_FILE_INFO* fi = LibFileInfo(f);
@@ -2391,7 +2419,7 @@ static void bootmgr_shell(void) {
     int alt_klick = gui_klick_enter;
     gui_klick_enter = 0;                         /* in der Eingabeaufforderung loest ein Klick nichts aus */
     gui_konsole_titel(T(L"Eingabeaufforderung"));
-    bootmgr_shell_innen();
+    esp_umleiten = 0; bootmgr_shell_innen(); esp_umleiten = 1;
     sb_aktiv = 0; sb_leeren();
     gui_klick_enter = alt_klick;
 }
@@ -2607,18 +2635,24 @@ static void bootmgr_shell_innen(void) {
 /* ---- Rettungsmenue ------------------------------------------------------ */
 
 static const CHAR16* rettung_namen[] = {
-    L"Letzte funktionierende Version starten (nur eigene ESP)",
+    L"Letzte funktionierende Version starten (nur dieses System)",
     L"Sicherung zurueckspielen (Kernel + Bootloader)",
+    L"Sicherung pruefen (Pruefsummen, nur lesen)",
     L"Erweiterte Sicherung zurueckspielen",
+    L"Ordner Programme aus einer erweiterten Sicherung wiederherstellen",
+    L"Systemdateien von anderem Laufwerk erneuern ...",
+    L"Systemdateien pruefen (Pruefsummen, nur lesen)",
+    L"Lesetest aller Dateien (nur lesen)",
+    L"Dateisystem pruefen (FAT32, exFAT) ...",
+    L"Boot-Eintrag neu anlegen (nur eigene ESP)",
     L"Einstellungen zuruecksetzen",
     L"Startprotokoll anzeigen (\\BOOTLOG.TXT)",
-    L"Boot-Eintrag neu anlegen (nur eigene ESP)",
     L"Eigene Treiber (\\TREIBER) aus/ein",
     L"Eingabeaufforderung (Bootmanager-Shell)",
     L"Laufwerk waehlen ...",
     L"Zurueck zum Bootmanager",
 };
-#define RETTUNG_ANZAHL 10
+#define RETTUNG_ANZAHL 16
 
 /* Merker fuer "Letzte funktionierende Version starten": der Aufrufer
  * (menu/main) nimmt ihn nach der Rueckkehr und setzt Marker 'B' + ggf.
@@ -2632,6 +2666,8 @@ static void einstellungen_zuruecksetzen(void) {
         L"\\WIN95OS\\USBCFG.DAT", L"\\WIN95OS\\NETWORK.CFG", L"\\WIN95OS\\UPDATE.CFG",
         L"\\SYSTEM\\USBCFG.DAT", L"\\SYSTEM\\NETWORK.CFG", L"\\SYSTEM\\UPDATE.CFG",
         L"\\WIN95OS\\TOENE.DAT",
+        L"\\WIN95OS\\SYSTEM\\USBCFG.DAT", L"\\WIN95OS\\SYSTEM\\NETWORK.CFG", L"\\WIN95OS\\SYSTEM\\UPDATE.CFG",
+        L"\\WIN95OS\\SYSTEM\\TOENE.DAT",
     };
     bm_cls();
     Print(T(L"Einstellungen zuruecksetzen\n\n"
@@ -2664,29 +2700,135 @@ static void summe_zurueckspielen(const CHAR16* von, const CHAR16* nach) {
     else if (datei_da(nach)) datei_loeschen(nach);
 }
 
+/* ---- Sicherungsstaende (boot/sicherung_ordner.h) ---- */
+static struct sg_efi staende[SG_EFI_MAX];
+static int staende_n;
+static int start_stand;   /* Stand fuer "Letzte funktionierende Version starten" (0 = neuester) */
+
+/* Staende auf dem gerade aktiven Laufwerk neu lesen. */
+static int staende_lesen(void) {
+    EFI_FILE* root = wurzel_oeffnen();
+    staende_n = root ? sg_efi_liste(root, staende, SG_EFI_MAX) : 0;
+    if (root) uefi_call_wrapper(root->Close, 1, root);
+    return staende_n;
+}
+
+/* Version aus der Marke im Kernel; "?" bei Kerneln bis v0.3.1 bzw. wenn die Datei fehlt. */
+static void kernel_version(const CHAR16* pfad, CHAR16* out) {
+    void* d; UINTN n;
+    struct sg_vsuche v;
+    SetMem(&v, sizeof(v), 0);
+    if (datei_lesen_ganz(pfad, &d, &n)) { sg_vsuchen(&v, d, n); FreePool(d); }
+    int i = 0;
+    if (v.fertig) { out[i++] = L'v'; while (v.v[i - 1]) { out[i] = (CHAR16)v.v[i - 1]; i++; } }
+    else out[i++] = L'?';
+    out[i] = 0;
+}
+
+/* "23.12.2026 18:15  v0.3.2" */
+static void stand_zeile(const struct sg_efi* g, CHAR16* z, UINTN max) {
+    CHAR16 pfad[96], version[20], datum[24];
+    void* d; UINTN n;
+    version[0] = L'?'; version[1] = 0;
+    sg_efi_pfad(g, L"VERSION.TXT", pfad);
+    if (datei_lesen_ganz(pfad, &d, &n)) {
+        UINTN i = 0;
+        version[0] = L'v';
+        for (; i < n && i < 16 && ((CHAR8*)d)[i] >= '.'; i++) version[i + 1] = (CHAR16)((CHAR8*)d)[i];
+        version[i + 1] = 0;
+        FreePool(d);
+    }
+    if (g->name[0] == '-') StrCpy(datum, T(L"aeltere Sicherung"));
+    else {
+        const int von[16] = { 8, 9, -1, 5, 6, -1, 0, 1, 2, 3, -2, 11, 12, -3, 14, 15 };
+        for (int i = 0; i < 16; i++)
+            datum[i] = von[i] >= 0 ? (CHAR16)g->name[10 + von[i]] : (von[i] == -1 ? L'.' : (von[i] == -2 ? L' ' : L':'));
+        datum[16] = 0;
+    }
+    UnicodeSPrint(z, max * sizeof(CHAR16), L"%s  %s", datum, version);
+}
+
+/* Stand waehlen (bei nur einem ohne Rueckfrage). -1 = abgebrochen oder keiner vorhanden. */
+static int stand_waehlen(const CHAR16* ueberschrift) {
+    if (staende_lesen() == 0) return -1;
+    if (staende_n == 1) return 0;
+    CHAR16 zeilen[SG_EFI_MAX][60], laeuft[20];
+    for (int i = 0; i < staende_n; i++) stand_zeile(&staende[i], zeilen[i], 60);
+    kernel_version(L"\\kernel.bin", laeuft);
+    int sel = 0;
+    for (;;) {
+        bm_cls();
+        Print(L"%s\n\n", ueberschrift);
+        Print(T(L"Installiert ist: %s\n\nSicherungsstand waehlen (neuester zuerst):\n\n"), laeuft);
+        for (int i = 0; i < staende_n; i++) Print(i == sel ? L"  > %s\n" : L"    %s\n", zeilen[i]);
+        Print(T(L"\nPfeiltasten: waehlen, Enter: weiter, Esc: zurueck\n"));
+        EFI_INPUT_KEY k;
+        warte_eingabe(&k, NULL, 1);
+        if (k.ScanCode == SCAN_UP) sel = sel ? sel - 1 : staende_n - 1;
+        else if (k.ScanCode == SCAN_DOWN) sel = (sel + 1) % staende_n;
+        else if (k.ScanCode == SCAN_ESC) return -1;
+        else if (k.UnicodeChar == CHAR_CARRIAGE_RETURN) return sel;
+    }
+}
+
+static void pruef_zeile(const CHAR16* datei);
+
 static void sicherung_zurueckspielen(void) {
     bm_cls();
     Print(T(L"Sicherung zurueckspielen\n\n"));
-    if (!datei_da(PFAD_SICHERUNG_KERNEL)) {
-        Print(T(L"Es gibt keine Sicherung (\\WIN95OS\\SICHERUNG\\KERNEL.BIN).\n"
+    if (staende_lesen() == 0) {
+        Print(T(L"Es gibt keine Sicherung (\\WIN95OS\\SICHERUNG).\n"
               L"Sie wird in der Systemsteuerung unter 'Wiederherstellung' angelegt.\n\n"
               L"Beliebige Taste...\n"));
         warte_taste();
         return;
     }
+    int w = stand_waehlen(T(L"Sicherung zurueckspielen"));
+    if (w < 0) return;
+    CHAR16 kernel[96], lader[96], ks[96], ls[96], zeile[60], von[20], jetzt[20];
+    sg_efi_pfad(&staende[w], L"KERNEL.BIN", kernel);
+    sg_efi_pfad(&staende[w], L"KERNEL.SUM", ks);
+    sg_efi_pfad(&staende[w], L"BOOTX64.EFI", lader);
+    sg_efi_pfad(&staende[w], L"BOOTX64.SUM", ls);
+    stand_zeile(&staende[w], zeile, 60);
+    kernel_version(kernel, von);
+    kernel_version(L"\\kernel.bin", jetzt);
+    bm_cls();
+    Print(T(L"Sicherung zurueckspielen\n\n"));
+    Print(T(L"Sicherung: %s\nKernel darin: %s, installiert: %s\n\n"), zeile, von, jetzt);
+    /* Vor der Frage sagen, was die Pruefsummen dieses Stands ergeben - entschieden wird trotzdem vom Nutzer. */
+    pruef_zeile(kernel);
+    if (datei_da(lader)) pruef_zeile(lader);
+    Print(L"\n");
     Print(T(L"Der Kernel (\\kernel.bin) und - falls gesichert - der Bootloader\n"
           L"(\\EFI\\WIN95OS\\BOOTX64.EFI) werden durch die gesicherten Versionen ersetzt.\n"));
     if (!bestaetigen(T(L"Jetzt zurueckspielen?"))) return;
-    int ok = datei_kopieren(PFAD_SICHERUNG_KERNEL, L"\\kernel.bin");
+    int ok = datei_kopieren(kernel, L"\\kernel.bin");
     Print(ok ? T(L"  Kernel zurueckgespielt.\n") : T(L"  FEHLER: Kernel konnte nicht zurueckgespielt werden!\n"));
-    summe_zurueckspielen(L"\\WIN95OS\\SICHERUNG\\KERNEL.SUM", L"\\kernel.sum");
-    if (datei_da(PFAD_SICHERUNG_BOOT)) {
-        int ok2 = datei_kopieren(PFAD_SICHERUNG_BOOT, L"\\EFI\\WIN95OS\\BOOTX64.EFI");
+    summe_zurueckspielen(ks, L"\\kernel.sum");
+    if (datei_da(lader)) {
+        int ok2 = datei_kopieren(lader, L"\\EFI\\WIN95OS\\BOOTX64.EFI");
         Print(ok2 ? T(L"  Bootloader zurueckgespielt.\n") : T(L"  FEHLER: Bootloader konnte nicht zurueckgespielt werden!\n"));
-        summe_zurueckspielen(L"\\WIN95OS\\SICHERUNG\\BOOTX64.SUM", L"\\EFI\\WIN95OS\\BOOTX64.SUM");
+        summe_zurueckspielen(ls, L"\\EFI\\WIN95OS\\BOOTX64.SUM");
     }
     Print(T(L"\nBeliebige Taste...\n"));
     warte_taste();
+}
+
+/* Gesicherten Loader nur starten, wenn er die Sicherungsordner kennt - ein aelterer faende den Kernel nicht. */
+static int loader_kennt_staende(const CHAR16* pfad) {
+    void* d; UINTN n;
+    if (!datei_lesen_ganz(pfad, &d, &n)) return 0;
+    const CHAR8* b = d;
+    static const char marke[] = "W95SICHERUNG2";
+    int da = 0;
+    for (UINTN i = 0; !da && i + 13 <= n; i++) {
+        UINTN k = 0;
+        while (k < 13 && b[i + k] == (CHAR8)marke[k]) k++;
+        da = (k == 13);
+    }
+    FreePool(d);
+    return da;
 }
 
 
@@ -2920,7 +3062,7 @@ static int boot_eintrag_neu_anbieten(void) {
 
 /* Lesetest einer Datei in Bloecken (ohne alles im Speicher zu halten). 1 = lesbar. */
 static int datei_lesetest(const CHAR16* pfad, UINT64* bytes) {
-    EFI_FILE* root = wurzel_oeffnen();
+    EFI_FILE* root = wurzel_oeffnen_fuer(pfad);
     if (!root) return 0;
     EFI_FILE* f;
     if (EFI_ERROR(uefi_call_wrapper(root->Open, 5, root, &f, (CHAR16*)pfad, EFI_FILE_MODE_READ, 0))) {
@@ -2990,6 +3132,20 @@ static void pruef_zeile(const CHAR16* datei) {
     if (hat) FreePool(t);
 }
 
+/* Jeden Stand gegen seine Pruefsummen lesen (nur lesen). */
+static void staende_pruefen(void) {
+    if (staende_lesen() == 0) { Print(T(L"\nKeine Sicherung vorhanden.\n")); return; }
+    for (int i = 0; i < staende_n; i++) {
+        CHAR16 z[60], pfad[96];
+        stand_zeile(&staende[i], z, 60);
+        Print(T(L"\nSicherung %s:\n"), z);
+        sg_efi_pfad(&staende[i], L"KERNEL.BIN", pfad);
+        pruef_zeile(pfad);
+        sg_efi_pfad(&staende[i], L"BOOTX64.EFI", pfad);
+        if (datei_da(pfad)) pruef_zeile(pfad);
+    }
+}
+
 static void reparatur_systemdateien_pruefen(void) {
     bm_cls();
     Print(T(L"Systemdateien pruefen (nur lesen)\n\n"
@@ -3000,11 +3156,7 @@ static void reparatur_systemdateien_pruefen(void) {
     pruef_zeile(L"\\EFI\\WIN95OS\\BOOTX64.EFI");
     if (datei_da(L"\\EFI\\WIN95OS\\BOOTMGR.EFI")) pruef_zeile(L"\\EFI\\WIN95OS\\BOOTMGR.EFI");
     if (datei_da(L"\\EFI\\BOOT\\BOOTMGR.EFI")) pruef_zeile(L"\\EFI\\BOOT\\BOOTMGR.EFI");
-    if (datei_da(PFAD_SICHERUNG_KERNEL)) {
-        Print(T(L"\nLetzte funktionierende Version (Sicherung):\n"));
-        pruef_zeile(PFAD_SICHERUNG_KERNEL);
-        if (datei_da(PFAD_SICHERUNG_BOOT)) pruef_zeile(PFAD_SICHERUNG_BOOT);
-    }
+    staende_pruefen();
     Print(T(L"\nBeliebige Taste...\n"));
     warte_taste();
 }
@@ -3102,11 +3254,39 @@ static void laufwerk_zeile(int v, CHAR16* z, UINTN max) {
     vol_setzen(v);
     int kern = datei_da(L"\\kernel.bin");
     int lader = datei_da(L"\\EFI\\WIN95OS\\BOOTX64.EFI");
-    int sich = datei_da(PFAD_SICHERUNG_KERNEL);
+    int sich = staende_lesen() > 0;
     vol_setzen(0);
     CHAR16 np[20]; pad_w(np, name, 16);
     UnicodeSPrint(z, max * sizeof(CHAR16), L"%d: %s %6ld MB  %s%s%s%s", v, np, (INT64)mb,
                   v == 0 ? T(L"[eigene ESP] ") : L"", kern ? L"kernel.bin " : L"", lader ? T(L"Loader ") : L"", sich ? T(L"Sicherung") : L"");
+}
+
+/* Setzt system_vol: auf der eigenen ESP liegt kein kernel.bin, auf demselben Datentraeger aber eine exFAT-Partition damit. */
+static void system_vol_suchen(void) {
+    static int fertig = 0;
+    if (fertig) return;
+    fertig = 1;
+    EFI_HANDLE vorher = aktives_vol;
+    aktives_vol = NULL;
+    int eigen_kern = datei_da(L"\\kernel.bin");
+    aktives_vol = vorher;
+    EFI_FILE* st = 0; UINT8 g[16]; UINT64 sl = 0;
+    if (eigen_kern || !eigenes_device_handle || !exf_systempartition(eigenes_device_handle, &st, g, &sl) || !st) return;
+    uefi_call_wrapper(st->Close, 1, st);
+    for (int k = 0; k < exf_anzahl; k++) {
+        HARDDRIVE_DEVICE_PATH* hd = 0; EFI_DEVICE_PATH* dp = DevicePathFromHandle(exf_handle[k]);
+        if (dp && exf_platten_praefix(dp, &hd) && hd && hd->PartitionStart == sl) { system_vol = exf_handle[k]; return; }
+    }
+}
+
+/* Liegt auf dem System (auch bei "EFI + exFAT") ein gesicherter Kernel? */
+static int sicherung_des_systems_da(void) {
+    system_vol_suchen();
+    EFI_HANDLE vorher = aktives_vol;
+    aktives_vol = system_vol;
+    int r = staende_lesen() > 0;
+    aktives_vol = vorher;
+    return r;
 }
 
 /* Sorgt dafuer, dass die Laufwerksliste aktuell ist und rep_laufwerk auf ein vorhandenes Laufwerk zeigt. */
@@ -3114,24 +3294,11 @@ static void laufwerk_pruefen(void) {
     static int erstmal = 1;
     volumes_suchen();
     if (rep_laufwerk < 0 || (UINTN)rep_laufwerk >= vol_n) rep_laufwerk = 0;
-    /* Nov 2026: Installationsart "EFI + exFAT" - auf der eigenen ESP liegt kein kernel.bin, das System liegt auf der
-     * exFAT-Partition desselben Datentraegers. Dann ist diese beim ersten Aufruf vorgewaehlt (umstellbar wie immer). */
+    /* Installationsart "EFI + exFAT": die Systempartition ist beim ersten Aufruf vorgewaehlt (umstellbar wie immer). */
     if (erstmal) {
         erstmal = 0;
-        vol_setzen(0); int eigen_kern = datei_da(L"\\kernel.bin"); vol_setzen(0);
-        if (!eigen_kern) {
-            EFI_FILE* st = 0; UINT8 g[16]; UINT64 sl = 0;
-            if (eigenes_device_handle && exf_systempartition(eigenes_device_handle, &st, g, &sl) && st) {
-                uefi_call_wrapper(st->Close, 1, st);
-                for (UINTN v = 1; v < vol_n; v++) {
-                    for (int k = 0; k < exf_anzahl; k++) {
-                        if (vol_liste[v] != exf_handle[k]) continue;
-                        HARDDRIVE_DEVICE_PATH* hd = 0; EFI_DEVICE_PATH* dp = DevicePathFromHandle(exf_handle[k]);
-                        if (dp && exf_platten_praefix(dp, &hd) && hd && hd->PartitionStart == sl) { rep_laufwerk = (int)v; return; }
-                    }
-                }
-            }
-        }
+        system_vol_suchen();
+        for (UINTN v = 1; system_vol && v < vol_n; v++) if (vol_liste[v] == system_vol) rep_laufwerk = (int)v;
     }
 }
 
@@ -3147,7 +3314,7 @@ static void laufwerk_waehlen(void) {
     for (;;) {
         bm_cls();
         Print(T(L"=== Laufwerk waehlen ===\n"
-              L"Reparatur und Wiederherstellung arbeiten auf dem gewaehlten Laufwerk. Alles, was die Firmware als Dateisystem\n"
+              L"Die Wiederherstellung arbeitet auf dem gewaehlten Laufwerk. Alles, was die Firmware als Dateisystem\n"
               L"bereitstellt, steht in der Liste (0: ist die ESP, von der der Bootmanager gestartet wurde).\n\n"));
         for (UINTN i = 0; i < vol_n; i++) {
             CHAR16 z[120];
@@ -3723,56 +3890,6 @@ static void systemdateien_erneuern(void) {
     warte_taste();
 }
 
-static const CHAR16* reparatur_namen[] = {
-    L"Startprotokoll anzeigen (nur lesen)",
-    L"Systemdateien pruefen (Pruefsummen, nur lesen)",
-    L"Lesetest aller Dateien (nur lesen)",
-    L"Systemdateien aus der letzten funktionierenden Version erneuern",
-    L"Boot-Eintrag neu anlegen (nur eigene ESP)",
-    L"Ordner Programme aus einer erweiterten Sicherung wiederherstellen",
-    L"Dateisystem pruefen (FAT32, exFAT) ...",
-    L"Systemdateien von anderem Laufwerk erneuern ...",
-    L"Laufwerk waehlen ...",
-    L"Zurueck zum Bootmanager",
-};
-#define REPARATUR_ANZAHL 10
-
-/* Rueckgabe: 1 = "Weiter starten" (Boot-Eintrag neu), 0 = zurueck. */
-static int reparaturmenue(void) {
-    UINTN sel = 0;
-    for (;;) {
-        laufwerk_pruefen();
-        bm_cls();
-        Print(T(L"=== Reparatur ===\n"
-              L"Pruefungen lesen nur. Jede Aenderung fragt vorher nach und sagt, was passiert.\n"
-              L"Konten und Passwoerter aendert die Reparatur nie.\n\n"));
-        laufwerk_kopfzeile();
-        Print(L"\n");
-        for (UINTN i = 0; i < REPARATUR_ANZAHL; i++)
-            Print(i == sel ? L"  > %s\n" : L"    %s\n", bm_t(reparatur_namen[i]));
-        Print(T(L"\nPfeiltasten: waehlen, Enter: ausfuehren, Esc: zurueck\n"));
-        EFI_INPUT_KEY k;
-        warte_eingabe(&k, NULL, 1);
-        if (k.ScanCode == SCAN_UP) sel = (sel == 0) ? REPARATUR_ANZAHL - 1 : sel - 1;
-        else if (k.ScanCode == SCAN_DOWN) sel = (sel + 1) % REPARATUR_ANZAHL;
-        else if (k.ScanCode == SCAN_ESC) return 0;
-        else if (k.UnicodeChar == CHAR_CARRIAGE_RETURN) {
-            switch (sel) {
-            case 0: vol_setzen(rep_laufwerk); startprotokoll_zeigen(); vol_setzen(0); break;
-            case 1: vol_setzen(rep_laufwerk); reparatur_systemdateien_pruefen(); vol_setzen(0); break;
-            case 2: vol_setzen(rep_laufwerk); reparatur_lesetest(); vol_setzen(0); break;
-            case 3: vol_setzen(rep_laufwerk); sicherung_zurueckspielen(); vol_setzen(0); break;
-            case 4: if (boot_eintrag_neu_anbieten()) return 1; break;
-            case 5: vol_setzen(rep_laufwerk); reparatur_programme(); vol_setzen(0); break;
-            case 6: dateisystem_pruefen(); break;
-            case 7: systemdateien_erneuern(); break;
-            case 8: laufwerk_waehlen(); break;
-            default: return 0;
-            }
-        }
-    }
-}
-
 /* Rueckgabe: 1 = "Weiter starten" (rettung_sicherung_starten / rettung_boot_eintrag_neu gesetzt), 0 = zurueck. */
 static int rettungsmenue(void) {
     UINTN sel = 0;
@@ -3780,7 +3897,7 @@ static int rettungsmenue(void) {
         laufwerk_pruefen();
         bm_cls();
         Print(T(L"=== Wiederherstellung ===\n"
-              L"Nichts davon geschieht von selbst - jede Aktion fragt vorher nach.\n\n"));
+              L"Pruefungen lesen nur. Jede Aenderung fragt vorher nach. Konten und Passwoerter bleiben unberuehrt.\n\n"));
         laufwerk_kopfzeile();
         Print(L"\n");
         for (UINTN i = 0; i < RETTUNG_ANZAHL; i++)
@@ -3795,20 +3912,34 @@ static int rettungsmenue(void) {
         else if (k.UnicodeChar == CHAR_CARRIAGE_RETURN) {
             switch (sel) {
             case 0:
-                if (!datei_da(PFAD_SICHERUNG_KERNEL)) {
+                if (!sicherung_des_systems_da()) {
                     Print(T(L"\nKeine Sicherung vorhanden. Sie wird in der Systemsteuerung unter\n"
                           L"'Wiederherstellung' angelegt (manuell oder automatisch, wenn aktiviert).\n\nBeliebige Taste...\n"));
                     warte_taste();
-                } else { rettung_sicherung_starten = 1; return 1; }
+                } else {
+                    EFI_HANDLE vorher = aktives_vol;
+                    aktives_vol = system_vol;
+                    int w = stand_waehlen(T(L"Letzte funktionierende Version starten"));
+                    aktives_vol = vorher;
+                    if (w >= 0) { start_stand = w; rettung_sicherung_starten = 1; return 1; }
+                }
                 break;
             case 1: vol_setzen(rep_laufwerk); sicherung_zurueckspielen(); vol_setzen(0); break;
-            case 2: vol_setzen(rep_laufwerk); erweiterte_sicherung_zurueckspielen(); vol_setzen(0); break;
-            case 3: vol_setzen(rep_laufwerk); einstellungen_zuruecksetzen(); vol_setzen(0); break;
-            case 4: vol_setzen(rep_laufwerk); startprotokoll_zeigen(); vol_setzen(0); break;
-            case 5: if (boot_eintrag_neu_anbieten()) return 1; break;
-            case 6: vol_setzen(rep_laufwerk); treiber_umschalten(); vol_setzen(0); break;
-            case 7: bootmgr_shell(); break;
-            case 8: laufwerk_waehlen(); break;
+            case 2:
+                vol_setzen(rep_laufwerk); bm_cls(); Print(T(L"Sicherung pruefen\n"));
+                staende_pruefen(); Print(T(L"\nBeliebige Taste...\n")); warte_taste(); vol_setzen(0); break;
+            case 3: vol_setzen(rep_laufwerk); erweiterte_sicherung_zurueckspielen(); vol_setzen(0); break;
+            case 4: vol_setzen(rep_laufwerk); reparatur_programme(); vol_setzen(0); break;
+            case 5: systemdateien_erneuern(); break;
+            case 6: vol_setzen(rep_laufwerk); reparatur_systemdateien_pruefen(); vol_setzen(0); break;
+            case 7: vol_setzen(rep_laufwerk); reparatur_lesetest(); vol_setzen(0); break;
+            case 8: dateisystem_pruefen(); break;
+            case 9: if (boot_eintrag_neu_anbieten()) return 1; break;
+            case 10: vol_setzen(rep_laufwerk); einstellungen_zuruecksetzen(); vol_setzen(0); break;
+            case 11: vol_setzen(rep_laufwerk); startprotokoll_zeigen(); vol_setzen(0); break;
+            case 12: vol_setzen(rep_laufwerk); treiber_umschalten(); vol_setzen(0); break;
+            case 13: bootmgr_shell(); break;
+            case 14: laufwerk_waehlen(); break;
             default: return 0;
             }
         }
@@ -4153,7 +4284,8 @@ static void fremde_systeme_suchen(EFI_HANDLE eigenes_handle) {
                                           &anzahl, &handles);
     if (EFI_ERROR(status)) return;
 
-    for (UINTN i = 0; i < anzahl && eintraege_anzahl < BOOTMGR_MAX_EINTRAEGE; i++) {
+    /* Die letzten beiden Plaetze bleiben fuer "Erweiterter Start..." und "Wiederherstellung...". */
+    for (UINTN i = 0; i < anzahl && eintraege_anzahl < BOOTMGR_MAX_EINTRAEGE - 2; i++) {
         /* Die eigene ESP wird NICHT mehr uebersprungen: Windows legt seinen Boot Manager bei der Installation
          * gern in eine schon vorhandene ESP (also in unsere), statt eine eigene anzulegen. Dann liegt
          * \EFI\Microsoft\Boot\bootmgfw.efi auf demselben Dateisystem wie wir. "Normal starten" (Win95OS) ist ohnehin
@@ -4162,7 +4294,8 @@ static void fremde_systeme_suchen(EFI_HANDLE eigenes_handle) {
         int eigene_esp = (handles[i] == eigenes_handle);
 
         int gefunden = 0;
-        for (UINTN j = 0; j < BEKANNTE_PFADE_ANZAHL && !gefunden; j++) {
+        /* Alle bekannten Loader eines Dateisystems: Windows und Linux teilen sich oft eine EFI-Partition. */
+        for (UINTN j = 0; j < BEKANNTE_PFADE_ANZAHL && eintraege_anzahl < BOOTMGR_MAX_EINTRAEGE - 2; j++) {
             if (datei_existiert(handles[i], bekannte_pfade[j].pfad)) {
                 EFI_DEVICE_PATH* pfad = FileDevicePath(handles[i], bekannte_pfade[j].pfad);
                 if (pfad != NULL) {
@@ -4175,7 +4308,7 @@ static void fremde_systeme_suchen(EFI_HANDLE eigenes_handle) {
                 }
             }
         }
-        if (!gefunden && !eigene_esp && eintraege_anzahl < BOOTMGR_MAX_EINTRAEGE) {
+        if (!gefunden && !eigene_esp && eintraege_anzahl < BOOTMGR_MAX_EINTRAEGE - 2) {
             if (datei_existiert(handles[i], L"\\EFI\\BOOT\\BOOTX64.EFI")) {
                 EFI_DEVICE_PATH* pfad = FileDevicePath(handles[i], L"\\EFI\\BOOT\\BOOTX64.EFI");
                 if (pfad != NULL) {
@@ -4894,9 +5027,9 @@ static void systeminfo(void) {
         else
             ip(T(L"Eintraege: %d (davon sichtbar: %d), Timeout: %d s"), (int)eintraege_anzahl, sicht, (int)bootmgr_timeout_sekunden);
         CHAR8 w = wh_cfg_lesen();
-        ip(T(L"Auto-Sicherung: %s, Auto-Reparatur: %s, Fehlstart-Zaehler: %d"),
+        ip(T(L"Auto-Sicherung: %s, Auto-Wiederherstellung: %s, Fehlstart-Zaehler: %d"),
            (w & WH_AUTO_SICHERN) ? L"an" : T(L"aus"), (w & WH_AUTO_REPARATUR) ? L"an" : T(L"aus"), startzaehler_lesen());
-        ip(T(L"Sicherung (letzte funktionierende Version): %s"), datei_da(PFAD_SICHERUNG_KERNEL) ? T(L"vorhanden") : T(L"keine"));
+        ip(T(L"Sicherung (letzte funktionierende Version): %s"), sicherung_des_systems_da() ? T(L"vorhanden") : T(L"keine"));
         {
             se_ein_t* sl = AllocatePool(sizeof(se_ein_t) * SE_MAXLISTE);
             UINTN sn = sl ? se_liste(sl, SE_MAXLISTE) : 0;
@@ -4925,6 +5058,66 @@ static void systeminfo(void) {
  * Menue
  * ═══════════════════════════════════════════ */
 
+/* ═══ Infozeile der GUI: Version und letzte Sicherung bzw. Startdatei ═══ */
+#define PFAD_VERSION_MERK L"\\EFI\\WIN95OS\\VERSION.CFG"
+static CHAR16 info_eigen[120];
+static int info_eigen_da = 0;
+static void gm_info_neu(void) { info_eigen_da = 0; }
+
+/* Die Version steht im Kernel (Marke W95VERSION:). Damit der grosse Kernel nicht bei jedem Start
+ * gelesen wird, merkt sich VERSION.CFG sie zur Pruefsummendatei KERNEL.SUM: erste Zeilen = Inhalt
+ * der KERNEL.SUM, letzte Zeile = Version. */
+static void info_version(CHAR16* out) {
+    void* sd = NULL; void* md = NULL; UINTN sn = 0, mn = 0;
+    int hat_summe = datei_lesen_ganz(L"\\KERNEL.SUM", &sd, &sn) && sn > 0 && sn < 200;
+    if (hat_summe && datei_lesen_ganz(PFAD_VERSION_MERK, &md, &mn) && mn > sn + 1 && mn < sn + 20 &&
+        CompareMem(md, sd, sn) == 0 && ((CHAR8*)md)[sn] == '\n') {
+        UINTN i = 0;
+        for (; sn + 1 + i < mn && i < 18; i++) out[i] = (CHAR16)((CHAR8*)md)[sn + 1 + i];
+        out[i] = 0;
+    } else {
+        kernel_version(L"\\kernel.bin", out);
+        if (hat_summe && out[0] == L'v') {
+            CHAR8 neu[232]; UINTN n = 0;
+            CopyMem(neu, sd, sn); n = sn; neu[n++] = '\n';
+            for (int i = 0; out[i] && n < sizeof(neu); i++) neu[n++] = (CHAR8)out[i];
+            datei_schreiben_ganz(PFAD_VERSION_MERK, neu, n);
+        }
+    }
+    if (md) FreePool(md);
+    if (sd) FreePool(sd);
+}
+
+static void gm_info_text(UINTN i, CHAR16* z, UINTN max) {
+    const struct bootmgr_eintrag* e = &eintraege[i];
+    if (e->typ == EINTRAG_WIN95OS_NORMAL || e->typ == EINTRAG_WIN95OS_ABGESICHERT || e->typ == EINTRAG_WIN95OS_OFFLINE) {
+        if (!info_eigen_da) {
+            CHAR16 version[20], stand[80];
+            info_version(version);
+            static struct sg_efi g[SG_EFI_MAX];
+            EFI_FILE* root = wurzel_oeffnen();
+            int n = root ? sg_efi_liste(root, g, SG_EFI_MAX) : 0;
+            if (root) uefi_call_wrapper(root->Close, 1, root);
+            if (n) stand_zeile(&g[0], stand, sizeof(stand));
+            else StrCpy(stand, T(L"keine"));
+            SPrint(info_eigen, sizeof(info_eigen), T(L"Version %s  |  Letzte Sicherung: %s"), version, stand);
+            info_eigen_da = 1;
+        }
+        SPrint(z, max, L"%s", info_eigen);
+    } else if (e->typ == EINTRAG_ERWEITERT) {
+        SPrint(z, max, T(L"Weitere Startarten"));
+    } else if (e->typ == EINTRAG_RETTUNG) {
+        SPrint(z, max, T(L"Sicherungen, ScanDisk, Reparatur"));
+    } else {
+        CHAR16* p = e->pfad ? DevicePathToStr(e->pfad) : NULL;
+        const CHAR16* datei = p;
+        while (datei && *datei && *datei != L'\\') datei++;
+        if (datei && *datei) SPrint(z, max, T(L"Startdatei: %s"), datei);
+        else z[0] = 0;
+        if (p) FreePool(p);
+    }
+}
+
 #include "bootgui.h"
 
 static void menu_zeichnen(UINTN ausgewaehlt, int timeout_rest) {
@@ -4936,8 +5129,7 @@ static void menu_zeichnen(UINTN ausgewaehlt, int timeout_rest) {
         Print(i == ausgewaehlt ? L"  > %s%s\n" : L"    %s%s\n",
               bm_t(eintraege[i].beschriftung), stern);
     }
-    Print(T(L"\nPfeiltasten: waehlen, Enter: starten, F8 oder E: Erweiterter Start, R: Wiederherstellung\n"
-          L"P: Reparatur\n"));
+    Print(T(L"\nPfeiltasten: waehlen, Enter: starten, F8 oder E: Erweiterter Start, R: Wiederherstellung\n"));
     Print(T(L"S: als Standard merken, T: Timeout (aktuell "));
     if (bootmgr_timeout_sekunden == 255) Print(T(L"aus")); else Print(L"%d s", (int)bootmgr_timeout_sekunden);
     Print(T(L"), V: Eintraege verwalten\n"));
@@ -5015,8 +5207,6 @@ static UINTN menu_auswahl_einholen(void) {
                 if (erweiterter_start_menue()) { ausgewaehlt = normal_index(); break; }
             } else if (taste.UnicodeChar == L'R' || taste.UnicodeChar == L'r') {
                 if (rettungsmenue()) { ausgewaehlt = normal_index(); break; }
-            } else if (taste.UnicodeChar == L'P' || taste.UnicodeChar == L'p') {
-                if (reparaturmenue()) { ausgewaehlt = normal_index(); break; }
             } else if (taste.UnicodeChar == CHAR_CARRIAGE_RETURN) {
                 if (eintraege[ausgewaehlt].typ == EINTRAG_ERWEITERT) {
                     if (erweiterter_start_menue()) { ausgewaehlt = normal_index(); break; }
@@ -5024,10 +5214,6 @@ static UINTN menu_auswahl_einholen(void) {
                 }
                 if (eintraege[ausgewaehlt].typ == EINTRAG_RETTUNG) {
                     if (rettungsmenue()) { ausgewaehlt = normal_index(); break; }
-                    continue;
-                }
-                if (eintraege[ausgewaehlt].typ == EINTRAG_REPARATUR) {
-                    if (reparaturmenue()) { ausgewaehlt = normal_index(); break; }
                     continue;
                 }
                 break;
@@ -5109,13 +5295,6 @@ efi_main(EFI_HANDLE image_handle, EFI_SYSTEM_TABLE* system_table) {
         e->pfad = eintraege[0].pfad;
         e->modus_ziffer = '0';
     }
-    if (eintraege[0].typ == EINTRAG_WIN95OS_NORMAL && eintraege_anzahl < BOOTMGR_MAX_EINTRAEGE) {
-        struct bootmgr_eintrag* e = &eintraege[eintraege_anzahl++];
-        StrCpy(e->beschriftung, L"Reparatur...");
-        e->typ = EINTRAG_REPARATUR;
-        e->pfad = eintraege[0].pfad;
-        e->modus_ziffer = '0';
-    }
 
     /* Schritt 7: gespeicherte Werte laden, erst DANACH den
      * Standardindex gegen die tatsaechliche Eintragsliste absichern —
@@ -5177,16 +5356,34 @@ efi_main(EFI_HANDLE image_handle, EFI_SYSTEM_TABLE* system_table) {
         if (gewaehlt->typ != EINTRAG_FREMD) {
             /* Pruefsumme des Loaders (und damit indirekt Hinweis auf den Kernel, den der
              * Loader selbst prueft). Falsche Summe: Dialog, der Nutzer entscheidet. */
+            /* Gewaehlter Sicherungsstand (nur bei "Letzte funktionierende Version"). Der gesicherte Bootloader wird
+             * nur von der eigenen ESP gestartet und nur, wenn er die Sicherungsordner kennt; sonst der jetzige. */
+            struct sg_efi bstand;
+            int bstand_da = 0;
+            static CHAR16 bstand_loader[96];
+            int loader_aus_sicherung = 0;
             {
                 int abbruch = 0;
                 vol_setzen(0);
+                system_vol_suchen();
                 for (;;) {
-                    const CHAR16* lp = (rettung_sicherung_starten && datei_da(PFAD_SICHERUNG_BOOT))
-                                       ? PFAD_SICHERUNG_BOOT : L"\\EFI\\WIN95OS\\BOOTX64.EFI";
-                    int sicher_ok = !rettung_sicherung_starten && datei_da(PFAD_SICHERUNG_BOOT)
-                                    && datei_da(L"\\WIN95OS\\SICHERUNG\\KERNEL.BIN");
+                    if (rettung_sicherung_starten && !bstand_da) {
+                        aktives_vol = system_vol;
+                        if (staende_lesen() > 0) {
+                            bstand = staende[start_stand < staende_n ? start_stand : 0];
+                            bstand_da = 1;
+                        }
+                        vol_setzen(0);
+                        if (bstand_da && !system_vol) {
+                            sg_efi_pfad(&bstand, L"BOOTX64.EFI", bstand_loader);
+                            loader_aus_sicherung = loader_kennt_staende(bstand_loader);
+                        }
+                    }
+                    const CHAR16* lp = loader_aus_sicherung ? bstand_loader : L"\\EFI\\WIN95OS\\BOOTX64.EFI";
+                    int sicher_ok = !rettung_sicherung_starten && sicherung_des_systems_da();
+                    vol_setzen(0);
                     int r = loader_summe_pruefen(lp, sicher_ok);
-                    if (r == PSD_SICHERUNG) { rettung_sicherung_starten = 1; continue; }
+                    if (r == PSD_SICHERUNG) { rettung_sicherung_starten = 1; start_stand = 0; continue; }
                     if (r == PSD_ABBRECHEN) abbruch = 1;
                     break;
                 }
@@ -5201,11 +5398,16 @@ efi_main(EFI_HANDLE image_handle, EFI_SYSTEM_TABLE* system_table) {
             else mk[mn++] = gewaehlt->modus_ziffer;
             if (rettung_sicherung_starten) {
                 mk[mn++] = 'B';
-                if (datei_da(PFAD_SICHERUNG_BOOT)) {   /* auch den gesicherten Bootloader nehmen */
+                if (bstand_da) {   /* dem Loader den gewaehlten Stand nennen */
+                    aktives_vol = system_vol;
+                    datei_schreiben_ganz(L"\\WIN95OS\\SICHERUNG\\WAHL.TXT", bstand.name, strlena((CHAR8*)bstand.name));
+                    vol_setzen(0);
+                }
+                if (loader_aus_sicherung) {
                     EFI_LOADED_IMAGE* li;
                     EFI_GUID lg = EFI_LOADED_IMAGE_PROTOCOL_GUID;
                     if (!EFI_ERROR(uefi_call_wrapper(BS->HandleProtocol, 3, image_handle, &lg, (void**)&li))) {
-                        EFI_DEVICE_PATH* sp = FileDevicePath(li->DeviceHandle, PFAD_SICHERUNG_BOOT);
+                        EFI_DEVICE_PATH* sp = FileDevicePath(li->DeviceHandle, bstand_loader);
                         if (sp) start_pfad = sp;
                     }
                 }

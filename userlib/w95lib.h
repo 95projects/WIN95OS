@@ -202,6 +202,15 @@ void win_set_title(int win_id, const char* title);
  * Eingabe brauchen (z.B. Minesweeper: Flagge setzen). */
 void win_capture_rightclick(int win_id);
 
+/* Menueleiste: jedes Programmfenster hat schon "Datei > Schliessen" und "? > Info". Hier kommen die eigenen Befehle
+ * dazu; ein gewaehlter Menuepunkt erscheint als EVT_KEY mit (taste, mod). Programme mit userlib/leiste.h brauchen
+ * das nicht: die Werkzeugleiste traegt sich selbst ein. */
+#define MENUE_AKTIV   1
+#define MENUE_HAKEN   2
+#define MENUE_TRENNER 4
+struct menue_eintrag { char text[32]; int32_t taste, mod, art; };
+void win_menue(int win_id, const struct menue_eintrag* e, int n);
+
 /* Fenstergroesse: Normalerweise zeichnet ein Programm in eine feste Leinwand
  * (Groesse beim ersten Zeichnen) und der Fenstermanager skaliert sie auf das
  * Fenster (Seitenverhaeltnis bleibt, Mausklicks werden zurueckgerechnet) -
@@ -377,6 +386,15 @@ int  kamera_ton_info(void);                          /* 1 = Kamera hat ein Mikro
 int  kamera_ton_oeffnen(int rate, int kanaele);      /* 16 Bit; 0 ok, -2 belegt */
 int  kamera_ton_lesen(void* buf, int max);           /* Bytes, 0 = nichts */
 void kamera_ton_schliessen(void);
+/* Zwei Kameras: rolle 0 = hinten, 1 = vorne. kamera_waehlen() gilt nur fuer dieses Programm, die Funktionen oben
+ * arbeiten danach mit dieser Kamera. kamera_ton_oeffnen_von(andere): Mikrofon der gewaehlten (0) bzw. anderen (1). */
+struct kam_info { int32_t rolle, anzahl, aktiv, standard, spiegel, hat_mikro; char name[48]; };
+int  kamera_rolle_info(int rolle, struct kam_info* i);   /* 0 ok, -1 keine Kamera in dieser Rolle */
+int  kamera_waehlen(int rolle);
+int  kamera_vertauschen(void);                           /* 0 gespeichert, 1 gilt ohne Speichern */
+int  kamera_spiegeln_merken(int rolle, int an);
+int  kamera_standard_setzen(int rolle);
+int  kamera_ton_oeffnen_von(int andere, int rate);
 /* Verschluesselte Verbindung zu einer Gegenstelle mit eigenem Zertifikat, Aufbau im Hintergrund (das System laeuft weiter).
  * netz_verbinden_start(ip, port, pin, name): ip = IPv4 (Byte 0 = erstes Oktett) oder 0 + name aufloesen; pin = 32 Byte
  * SHA-256-Fingerabdruck oder NULL (nur messen). 0 = gestartet, -4 = Netz gerade belegt, -1 = Fehler.

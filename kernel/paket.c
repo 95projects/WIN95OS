@@ -443,7 +443,7 @@ static void inst_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
         wg_text(x + 8, ty, "Das System erzwingt Rechte nur bei Dateien (ausser", 1); ty += 16;
         wg_text(x + 8, ty, "den eigenen Ordnern), Netzwerk, Mikrofon, Kamera.", 1); ty += 18;
         inst_details_y = ty - (int)y;
-        wg_text(x + 8, ty, inst_details ? "Details <<" : "Details >>", 0); ty += 18;
+        wg_knopf(x + 8, ty, 96, WG_KNOPF_H, inst_details ? "Details <<" : "Details >>", 0, 1); ty += WG_KNOPF_H + 4;
         if (inst_details) {
             char hx[65], h1[48], h2[40];
             pkg_hex(inst_info.sha256, 32, hx);
@@ -550,7 +550,7 @@ static void inst_event(int id, int type, int p1, int p2) {
         if (wg_haekchen_getroffen(8, inst_desk_y, INST_DESK_TEXT, rx, ry)) { inst_desktop = !inst_desktop; wm_mark_dirty(); return; }
         if (wg_punkt_getroffen(8, inst_bereich_y, INST_TXT_ALLE, rx, ry) && inst_bereich != PAKET_BEREICH_ALLE) { inst_bereich = PAKET_BEREICH_ALLE; inst_bereich_pruefen(); wm_mark_dirty(); return; }
         if (inst_user[0] && wg_punkt_getroffen(8, inst_bereich_y + 18, INST_TXT_BEN, rx, ry) && inst_bereich != PAKET_BEREICH_BENUTZER) { inst_bereich = PAKET_BEREICH_BENUTZER; inst_bereich_pruefen(); wm_mark_dirty(); return; }
-        if (rx >= 8 && rx < 8 + 11 * 8 && ry >= inst_details_y && ry < inst_details_y + 16) { inst_details = !inst_details; wm_mark_dirty(); return; }
+        if (wg_knopf_getroffen(8, inst_details_y, 96, WG_KNOPF_H, rx, ry)) { inst_details = !inst_details; wm_mark_dirty(); return; }
         if (wg_knopf_getroffen(16, by, 120, WG_KNOPF_H, rx, ry) && !inst_platz_knapp) {
             wm_warten_beginn(); int inst_r = inst_schreiben(); wm_warten_ende();
             if (inst_r == 0) {

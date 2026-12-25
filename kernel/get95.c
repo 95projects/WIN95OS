@@ -53,7 +53,7 @@ static void (*aus_z)(const char*) = shell_ausgabe_zeile;
  * Adressen wie https://raw.githubusercontent.com/<konto>/<projekt>/main passen; Grenze der Netz-Quelle: 96. */
 #define GET95_QUELLE_MAX 96
 
-#define CFG_PFAD "C:\\WIN95OS\\95GET.CFG"
+#define CFG_PFAD "C:\\WIN95OS\\SYSTEM\\95GET.CFG"
 
 /* ─── kleine Hilfen ─── */
 static char gross(char c) { return (c >= 'a' && c <= 'z') ? (char)(c - 32) : c; }
@@ -119,8 +119,8 @@ struct katalog {
  * Das Hinzufuegen entscheidet allein der Nutzer; der Fingerabdruck wird angezeigt, damit er ihn mit dem des Herausgebers vergleichen kann. */
 #define QU_MAX 10
 #define QU_NAME_MAX 20
-#define QUELLEN_CFG "C:\\WIN95OS\\QUELLEN.CFG"
-#define QUELLEN_ORDNER "C:\\WIN95OS\\QUELLEN"
+#define QUELLEN_CFG "C:\\WIN95OS\\SYSTEM\\QUELLEN.CFG"
+#define QUELLEN_ORDNER "C:\\WIN95OS\\SYSTEM\\QUELLEN"
 #define STANDARD_NAME "95projects"
 #define STANDARD_URL "https://raw.githubusercontent.com/95Projects/WIN95OS-Pakete/main"
 enum { QA_STANDARD = 0, QA_EIGENE = 1, QA_FREMD = 2 };
@@ -236,7 +236,7 @@ static int cfg_aendern(const char* name, int quelle_weg, int aus_weg, const char
     }
     int nl = neu ? strlen(neu) : 0;
     if (nl && p + nl + 1 < (int)sizeof aus) { memcpy(aus + p, neu, (uint32_t)nl); p += nl; aus[p++] = '\n'; }
-    if (!vfs_exists("C:\\WIN95OS")) vfs_mkdir("C:\\WIN95OS");
+    if (!vfs_exists("C:\\WIN95OS")) vfs_mkdir("C:\\WIN95OS"); vfs_mkdir("C:\\WIN95OS\\SYSTEM");
     return datei_schreiben(QUELLEN_CFG, aus, p);
 }
 
@@ -729,7 +729,7 @@ static int quelle_hinzufuegen(const char* name, const char* adresse, const char*
     zl[p++] = '|';
     for (const char* c = adresse; *c; c++) zl[p++] = *c;
     zl[p] = 0;
-    if (cfg_aendern(name, 1, 1, zl) != 0) { Z("Konnte C:\\WIN95OS\\QUELLEN.CFG nicht schreiben."); vfs_delete(pf); return 0; }
+    if (cfg_aendern(name, 1, 1, zl) != 0) { Z("Konnte C:\\WIN95OS\\SYSTEM\\QUELLEN.CFG nicht schreiben."); vfs_delete(pf); return 0; }
     A("Quelle hinzugefuegt: "); A(name); A("  "); Z(adresse);
     A("Fingerabdruck des Schluessels: "); Z(fp);
     Z("Bei dieser Quelle gilt nur als bestaetigt, was mit genau diesem Schluessel signiert ist.");
@@ -765,7 +765,7 @@ static void cmd_quelle(const char* arg) {
         int i = quelle_index(q, n, a1);
         if (!a1[0] || i < 0) { A("Unbekannte Quelle: "); Z(a1); return; }
         char zl[40]; int zp = 0; for (const char* c = "aus|"; *c; c++) zl[zp++] = *c; for (const char* c = q[i].name; *c; c++) zl[zp++] = *c; zl[zp] = 0;
-        if (cfg_aendern(q[i].name, 0, 1, an ? 0 : zl) != 0) { Z("Konnte C:\\WIN95OS\\QUELLEN.CFG nicht schreiben."); return; }
+        if (cfg_aendern(q[i].name, 0, 1, an ? 0 : zl) != 0) { Z("Konnte C:\\WIN95OS\\SYSTEM\\QUELLEN.CFG nicht schreiben."); return; }
         A("Quelle "); A(q[i].name); Z(an ? " ist eingeschaltet." : " ist ausgeschaltet (95get fragt sie nicht mehr; QUELLE:name geht weiterhin).");
         return;
     }
@@ -792,7 +792,7 @@ static void cmd_quelle(const char* arg) {
     int netz = beginnt_ci(arg, "http://") || beginnt_ci(arg, "https://");
     if (!netz && !vfs_exists(arg)) { A("Ordner nicht gefunden: "); Z(arg); return; }
     if (strlen(arg) >= GET95_QUELLE_MAX) { Z("Zu lang (hoechstens 95 Zeichen)."); return; }
-    if (datei_schreiben(CFG_PFAD, arg, strlen(arg)) != 0) { Z("Konnte C:\\WIN95OS\\95GET.CFG nicht schreiben."); return; }
+    if (datei_schreiben(CFG_PFAD, arg, strlen(arg)) != 0) { Z("Konnte C:\\WIN95OS\\SYSTEM\\95GET.CFG nicht schreiben."); return; }
     A("Eigene Quelle gesetzt: "); Z(arg);
     Z("Sie wird mit dem im System eingebauten Zertifikat geprueft. Fuer eine Quelle mit eigenem Schluessel: 95get quelle hinzufuegen");
 }

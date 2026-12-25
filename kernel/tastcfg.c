@@ -9,7 +9,7 @@
 #include "vfs.h"
 #include "osk.h"
 
-#define TASTCFG_PFAD "C:\\WIN95OS\\TASTATUR.CFG"
+#define TASTCFG_PFAD "C:\\WIN95OS\\SYSTEM\\TASTATUR.CFG"
 #define TASTCFG_PFAD_ALT "C:\\SYSTEM\\TASTATUR.CFG"   /* bis 23.10.2026 */
 
 void tastcfg_laden(void) {
@@ -31,7 +31,7 @@ int tastcfg_speichern(int layout_index) {
     const char* k = keyboard_layout_kurz(layout_index);
     if (!k) return -1;
     config_setzen(&cfg, "LAYOUT", k);
-    vfs_mkdir("C:\\WIN95OS");
+    vfs_mkdir("C:\\WIN95OS"); vfs_mkdir("C:\\WIN95OS\\SYSTEM");
     return config_speichern(TASTCFG_PFAD, &cfg);
 }
 
@@ -40,6 +40,6 @@ int tastcfg_osk_speichern(int deaktiviert) {
     config_datei_verlegen(TASTCFG_PFAD, TASTCFG_PFAD_ALT);
     config_laden(TASTCFG_PFAD, &cfg);
     config_setzen(&cfg, "BILDSCHIRMTASTATUR", deaktiviert ? "AUS" : "AUTO");
-    vfs_mkdir("C:\\WIN95OS");
+    vfs_mkdir("C:\\WIN95OS"); vfs_mkdir("C:\\WIN95OS\\SYSTEM");
     return config_speichern(TASTCFG_PFAD, &cfg);
 }

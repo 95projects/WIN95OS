@@ -88,6 +88,19 @@ Garantie, dass ein Update auf jedem System installiert wird
 oder danach läuft. Eine Sicherung wichtiger Dateien vor dem
 Update verhindert Datenverlust, falls etwas schiefgeht.
 
+## Konferenz
+
+The program *Konferenz* carries picture, sound and messages between
+participants of a room. It needs a server of your own: a separate program for
+a computer with Python 3 (OpenSSL creates the certificate). There is no public
+server. The server and its guide are in the folder [konferenz](konferenz/).
+
+Das Programm *Konferenz* überträgt Bild, Ton und Meldungen zwischen den
+Teilnehmern eines Raums. Dafür braucht es einen eigenen Server: ein eigenes
+Programm für einen Rechner mit Python 3 (das Zertifikat erzeugt OpenSSL).
+Einen öffentlichen Server gibt es nicht. Server und Anleitung liegen im Ordner
+[konferenz](konferenz/).
+
 ## Hardware
 
 > **Note on the `*_STATUS.md` / `*_REAL_HARDWARE.md` files:** these are development

@@ -129,6 +129,11 @@ KERN_CFLAGS = -ffreestanding -fno-stack-protector -fno-exceptions \
               -Ikernel/thirdparty/mbedtls/include -Ikernel/thirdparty/mbedtls/src \
               -mno-sse -mno-sse2 -mno-avx
 
+# Baupfad (/home/<Name>/...) nicht in die Programme schreiben (Debug-Angaben und __FILE__)
+PFADFREI = -ffile-prefix-map=$(CURDIR)=.
+KERN_CFLAGS += $(PFADFREI)
+EFI_CFLAGS += $(PFADFREI)
+
 KERN_ASFLAGS = -f elf64
 
 KERN_LDFLAGS = -nostdlib -T linker.ld
@@ -140,10 +145,10 @@ QJS_C_SRC = kernel/qjs_glue.c kernel/thirdparty/quickjs/quickjs.c kernel/thirdpa
             kernel/wasm.c kernel/wasm_run.c kernel/qjs_wasm.c kernel/qjs_cache.c kernel/glsl.c kernel/webgl.c kernel/wgsl.c kernel/wgpu.c kernel/mpa.c
 QJS_C_OBJ = $(QJS_C_SRC:.c=.o)
 QJS_GCC_INC = $(shell $(CC) -print-file-name=include)
-QJS_CFLAGS = -ffreestanding -fno-stack-protector -fno-exceptions -mno-red-zone -mcmodel=kernel -fno-pic -fno-pie \
+QJS_CFLAGS = $(PFADFREI) -ffreestanding -fno-stack-protector -fno-exceptions -mno-red-zone -mcmodel=kernel -fno-pic -fno-pie \
              -msse2 -mstackrealign -fno-math-errno -O2 -w -D__STDC_NO_ATOMICS__=1 -DNDEBUG -DCONFIG_VERSION=\"ng\" \
              -nostdinc -isystem $(QJS_GCC_INC) -Ikernel/qjs_libc -Ikernel/thirdparty/quickjs
-QJS_GLUE_CFLAGS = -ffreestanding -fno-stack-protector -fno-exceptions -mno-red-zone -mcmodel=kernel -fno-pic -fno-pie \
+QJS_GLUE_CFLAGS = $(PFADFREI) -ffreestanding -fno-stack-protector -fno-exceptions -mno-red-zone -mcmodel=kernel -fno-pic -fno-pie \
              -msse2 -mstackrealign -fno-math-errno -fno-builtin -O2 -Wall -Wno-unused-parameter -Ikernel/ -Iinclude/
 
 KERN_C_SRC   = $(filter-out kernel/qjs_glue.c kernel/qjs_test.c kernel/qjs_dom.c kernel/wasm.c kernel/wasm_run.c kernel/qjs_wasm.c kernel/qjs_cache.c kernel/glsl.c kernel/webgl.c kernel/wgsl.c kernel/wgpu.c kernel/mpa.c,$(wildcard kernel/*.c))
@@ -162,7 +167,7 @@ OPUS_C_OBJ = $(OPUS_C_SRC:.c=.o)
 OPUS_U_OBJ = $(OPUS_C_SRC:.c=.uo)
 OPUS_INC = -DHAVE_CONFIG_H -DW95_KERNEL -include $(OPUS_DIR)/config.h -I$(OPUS_DIR) -I$(OPUS_DIR)/include -I$(OPUS_DIR)/celt -I$(OPUS_DIR)/silk -I$(OPUS_DIR)/src
 OPUS_GCC_INC = $(shell $(CC) -print-file-name=include)
-OPUS_FLAGS = -ffreestanding -fno-stack-protector -fno-exceptions -mno-red-zone -O2 -w -nostdinc -isystem $(OPUS_GCC_INC) -Ikernel/qjs_libc -Ikernel/ $(OPUS_INC)
+OPUS_FLAGS = $(PFADFREI) -ffreestanding -fno-stack-protector -fno-exceptions -mno-red-zone -O2 -w -nostdinc -isystem $(OPUS_GCC_INC) -Ikernel/qjs_libc -Ikernel/ $(OPUS_INC)
 
 KERN_C_OBJ   = $(KERN_C_SRC:.c=.o)
 KERN_ASM_OBJ = $(KERN_ASM_SRC:.asm=.o)
@@ -181,7 +186,7 @@ all: $(BUILD_DIR)/win95os.img
 
 # ─── UEFI Bootloader ───
 
-$(BUILD_DIR)/bootx64.so: boot/bootx64.c boot/pruefsumme.h boot/pruefsumme_efi.h boot/exfat_efi.h kernel/exfat.c kernel/exfat.h | $(BUILD_DIR)
+$(BUILD_DIR)/bootx64.so: boot/bootx64.c boot/sicherung_ordner.h boot/sicherung_efi.h boot/pruefsumme.h boot/pruefsumme_efi.h boot/exfat_efi.h kernel/exfat.c kernel/exfat.h | $(BUILD_DIR)
 	$(CC) $(EFI_CFLAGS) -c boot/bootx64.c -o $(BUILD_DIR)/bootx64.o
 	$(CC) $(EFI_CFLAGS) -Ikernel -DEXFAT_EXTERN -c kernel/exfat.c -o $(BUILD_DIR)/bx_exfat.o
 	$(LD) $(EFI_LDFLAGS) $(EFI_CRT) $(BUILD_DIR)/bootx64.o $(BUILD_DIR)/bx_exfat.o \
@@ -223,7 +228,7 @@ endif
 BM_DP_SRC = kernel/gpt.c kernel/mkfs_fat32.c kernel/crc32.c kernel/diskpart.c
 
 # Dateisystem-Pruefung (Reparatur > Dateisystem pruefen): derselbe FAT32-Treiber und ScanDisk wie im Kernel, ohne rohes Port-Schreiben
-$(BUILD_DIR)/bootmgr.so: boot/bootmgr.c boot/bootgui.h boot/pruefsumme.h boot/pruefsumme_efi.h boot/exfat_efi.h kernel/exfat.c kernel/exfat.h kernel/exfat_werkzeuge.inc kernel/font.c boot/diskpart_efi.c $(BM_DP_SRC) kernel/fat32.c kernel/fat32.h kernel/scandisk.c kernel/scandisk.h | $(BUILD_DIR)
+$(BUILD_DIR)/bootmgr.so: boot/bootmgr.c boot/sicherung_ordner.h boot/sicherung_efi.h boot/bootgui.h boot/pruefsumme.h boot/pruefsumme_efi.h boot/exfat_efi.h kernel/exfat.c kernel/exfat.h kernel/exfat_werkzeuge.inc kernel/font.c boot/diskpart_efi.c $(BM_DP_SRC) kernel/fat32.c kernel/fat32.h kernel/scandisk.c kernel/scandisk.h | $(BUILD_DIR)
 	$(CC) $(EFI_CFLAGS) -c boot/bootmgr.c -o $(BUILD_DIR)/bootmgr.o
 	$(CC) $(EFI_CFLAGS) -Ikernel -DEXFAT_EXTERN -DEXFAT_MIT_WERKZEUGE -c kernel/exfat.c -o $(BUILD_DIR)/bm_exfat.o
 	$(CC) $(EFI_CFLAGS) -c boot/diskpart_efi.c -o $(BUILD_DIR)/bm_diskpart_efi.o
@@ -308,7 +313,7 @@ KERN_FAST3_SRC = kernel/aac_tab.c kernel/acpi.c kernel/acpi_power.c kernel/aml.c
                  kernel/windows_proc.c kernel/windows_reg.c kernel/windows_seh.c kernel/windows_sock.c kernel/windows_thr.c \
                  kernel/wintasten.c kernel/wlan80211.c kernel/wlan_ui.c kernel/wpa2.c
 KERN_FAST2_SRC = kernel/js_dom.c kernel/browser.c kernel/wm.c kernel/widgets.c kernel/framebuffer.c kernel/desktop.c kernel/cursor.c \
-                 kernel/console.c kernel/syscall_gui.c kernel/fat32.c kernel/vfs.c kernel/watchdog.c kernel/zusatzgeraete.c kernel/rtsx.c kernel/rofs.c kernel/ext_ro.c kernel/ntfs_ro.c kernel/crc32.c kernel/manifest.c kernel/tcp.c kernel/ip.c \
+                 kernel/console.c kernel/syscall_gui.c kernel/fat32.c kernel/vfs.c kernel/watchdog.c kernel/zusatzgeraete.c kernel/rtsx.c kernel/rofs.c kernel/ext_ro.c kernel/ntfs_ro.c kernel/crc32.c kernel/manifest.c kernel/umzug.c kernel/tcp.c kernel/ip.c \
                  kernel/eth.c kernel/udp.c kernel/dns.c kernel/dhcp.c kernel/icmp.c kernel/netzwerkordner.c kernel/netz_vfs.c kernel/netstrom.c \
                  kernel/ntlm.c kernel/sae.c kernel/h264.c kernel/vp9.c kernel/aac.c kernel/mp4.c kernel/webm.c kernel/videoplayer.c \
                  kernel/explorer.c kernel/paint.c kernel/programme.c kernel/dateisuche.c kernel/update.c kernel/update_signatur.c \
@@ -472,7 +477,15 @@ $(BUILD_DIR)/BOOTMGR.SUM: $(BUILD_DIR)/BOOTMGR.EFI $(BUILD_DIR)/mksum
 
 # ─── User-Programme ───
 
-USER_CFLAGS = -ffreestanding -nostdlib -static -Iuserlib/ -Ikernel/ -mno-red-zone \
+# Programm + Daten + BSS muessen in das 2-MB-Fenster 0x400000..0x5FFFFF passen (der Lader gibt jedem Programm dort
+# eigene Seiten und lehnt alles darueber ab). Gilt fuer ALLE .elf aus userprog/. Zu grosse Dateien werden geloescht,
+# sonst haelt der naechste "make" sie fuer fertig.
+define PRUEFE_GROESSE
+@readelf -lW $@ | awk '/^ *LOAD/ { print $$3, $$6 }' | while read a b; do \
+    e=$$(( a + b )); if [ $$e -gt 6291456 ]; then echo "FEHLER: $@ ragt bis $$(printf 0x%X $$e) (Grenze 0x600000) - grosse Felder mit sys_alloc() holen"; rm -f $@; exit 1; fi; done
+endef
+
+USER_CFLAGS = $(PFADFREI) -ffreestanding -nostdlib -static -Iuserlib/ -Ikernel/ -mno-red-zone \
               -fno-stack-protector -msse2 -mfpmath=sse -fno-math-errno -Wall
 # remote.c ist NUR als Paket (REMOTE.PKG) installierbar, nicht als portable .ELF in \Programme
 # telefon.c ist fest in KERNEL.BIN einkompiliert (kernel/telefon_blob.asm), nicht als Datei in \Programme
@@ -491,6 +504,7 @@ $(BUILD_DIR)/%.elf: userprog/%.c userlib/w95lib.c userlib/w95lib.h userlib/spiel
                     kernel/widgets.c kernel/font.c kernel/font_gross.c kernel/textedit.c kernel/textedit.h | $(BUILD_DIR)
 	$(CC) $(USER_CFLAGS) -o $@ $< userlib/w95lib.c \
 	      userlib/framebuffer_user.c kernel/widgets.c kernel/font.c kernel/font_gross.c kernel/textedit.c
+	$(PRUEFE_GROESSE)
 
 # Fahrzeug (3D-Weichkoerperphysik + Software-3D): -O2, eigene Header-Abhaengigkeiten
 $(BUILD_DIR)/fahrzeug.elf: userprog/fahrzeug.c userlib/fz3kern.h userlib/fz3bild.h userlib/spiel.h userlib/w95lib.c userlib/w95lib.h userlib/leiste.h \
@@ -498,8 +512,7 @@ $(BUILD_DIR)/fahrzeug.elf: userprog/fahrzeug.c userlib/fz3kern.h userlib/fz3bild
                     kernel/widgets.c kernel/font.c kernel/font_gross.c | $(BUILD_DIR)
 	$(CC) $(USER_CFLAGS) -O2 -o $@ $< userlib/w95lib.c \
 	      userlib/framebuffer_user.c kernel/widgets.c kernel/font.c kernel/font_gross.c
-	@readelf -lW $@ | awk '/^ *LOAD/ { print $$3, $$6 }' | while read a b; do \
-	    e=$$(( a + b )); if [ $$e -gt 6291456 ]; then echo "FEHLER: $@ ragt bis $$(printf 0x%X $$e) (Grenze 0x600000) - statischen Speicher verkleinern"; exit 1; fi; done
+	$(PRUEFE_GROESSE)
 
 # Virtuelle Maschine (x86-Interpreter): -O2, nur als Paket
 $(BUILD_DIR)/vm.elf: userprog/vm.c userlib/vmcpu.h userlib/vmcpu_exec.h userlib/vmcpu_pm.h userlib/vmcpu_fpu.h userlib/vmcpu_sse.h userlib/vmcpu_sse4.h userlib/vmpc_plat.h userlib/vmpc_ide.h userlib/vmpc_fdc.h userlib/vmpc_apic.h userlib/vmpc_dsdt.h userlib/vmpc_fs.h userlib/vmpc_uefi.h userlib/vmpc_sb.h userlib/vmpc_snd.h userlib/vmpc_snd_tab.h userlib/vmpc_tpm.h userlib/vmcrypto.h userlib/vmpc_uefi_typ.h userlib/vmpc.h userlib/vmpc_geraete.h userlib/vmpc_vga.h userlib/vmpc_bios.h userlib/vmpc_kern.h userlib/w95lib.c userlib/w95lib.h userlib/leiste.h userlib/dateidialog.h \
@@ -507,8 +520,7 @@ $(BUILD_DIR)/vm.elf: userprog/vm.c userlib/vmcpu.h userlib/vmcpu_exec.h userlib/
                     kernel/widgets.c kernel/font.c kernel/font_gross.c | $(BUILD_DIR)
 	$(CC) $(USER_CFLAGS) -O2 -o $@ $< userlib/w95lib.c \
 	      userlib/framebuffer_user.c kernel/widgets.c kernel/font.c kernel/font_gross.c
-	@readelf -lW $@ | awk '/^ *LOAD/ { print $$3, $$6 }' | while read a b; do \
-	    e=$$(( a + b )); if [ $$e -gt 6291456 ]; then echo "FEHLER: $@ ragt bis $$(printf 0x%X $$e) (Grenze 0x600000) - statischen Speicher verkleinern"; exit 1; fi; done
+	$(PRUEFE_GROESSE)
 
 # Remote Desktop (VNC-Client): -O2 (Bildkopieren/Skalieren), nur als Paket
 $(BUILD_DIR)/remote.elf: userprog/remote.c userlib/vncdes.h userlib/w95lib.c userlib/w95lib.h userlib/leiste.h userlib/dateidialog.h \
@@ -524,10 +536,7 @@ $(BUILD_DIR)/pdf.elf: userprog/pdf.c $(PDF_HDRS) userlib/w95lib.c userlib/w95lib
                     kernel/widgets.c kernel/font.c kernel/font_gross.c | $(BUILD_DIR)
 	$(CC) $(USER_CFLAGS) -O2 -o $@ $< userlib/w95lib.c \
 	      userlib/framebuffer_user.c kernel/widgets.c kernel/font.c kernel/font_gross.c
-	@# Programm + Daten + BSS muessen in das 2-MB-Fenster 0x400000..0x5FFFFF passen (der Lader gibt jedem Programm dort
-	@# eine eigene Seitentabelle; alles darueber landet im Kernel-Adressraum und zerstoert Speicher).
-	@readelf -lW $@ | awk '/^ *LOAD/ { print $$3, $$6 }' | while read a b; do \
-	    e=$$(( a + b )); if [ $$e -gt 6291456 ]; then echo "FEHLER: $@ ragt bis $$(printf 0x%X $$e) (Grenze 0x600000) - statischen Speicher verkleinern"; exit 1; fi; done
+	$(PRUEFE_GROESSE)
 
 # E-Mail-Programm: -O2 (Base64/MIME), eigene Header-Abhaengigkeit (maillib.h), gleiche Speichergrenze wie pdf.elf
 $(BUILD_DIR)/email.elf: userprog/email.c userlib/maillib.h userlib/w95lib.c userlib/w95lib.h userlib/leiste.h userlib/dateidialog.h \
@@ -535,8 +544,7 @@ $(BUILD_DIR)/email.elf: userprog/email.c userlib/maillib.h userlib/w95lib.c user
                     kernel/widgets.c kernel/font.c kernel/font_gross.c | $(BUILD_DIR)
 	$(CC) $(USER_CFLAGS) -O2 -o $@ $< userlib/w95lib.c \
 	      userlib/framebuffer_user.c kernel/widgets.c kernel/font.c kernel/font_gross.c
-	@readelf -lW $@ | awk '/^ *LOAD/ { print $$3, $$6 }' | while read a b; do \
-	    e=$$(( a + b )); if [ $$e -gt 6291456 ]; then echo "FEHLER: $@ ragt bis $$(printf 0x%X $$e) (Grenze 0x600000) - statischen Speicher verkleinern"; exit 1; fi; done
+	$(PRUEFE_GROESSE)
 
 # Video-Programm: Decoder-Quellen des Kernels (h264/aac/mp4) unveraendert mitkompiliert, -O2, gleiche Speichergrenze wie pdf.elf
 VIDEO_DEC = kernel/h264.c kernel/h264_tab.c kernel/h264_cavlc_tab.c kernel/aac.c kernel/aac_tab.c kernel/mp4.c kernel/webm.c kernel/vp9.c kernel/av1.c kernel/opusdec.c
@@ -545,8 +553,7 @@ $(BUILD_DIR)/video.elf: userprog/video.c $(VIDEO_DEC) $(OPUS_U_OBJ) kernel/opusd
                     kernel/widgets.c kernel/font.c kernel/font_gross.c | $(BUILD_DIR)
 	$(CC) $(USER_CFLAGS) -DW95_KERNEL -O2 -o $@ $< $(VIDEO_DEC) $(OPUS_U_OBJ) userlib/w95lib.c \
 	      userlib/framebuffer_user.c kernel/widgets.c kernel/font.c kernel/font_gross.c
-	@readelf -lW $@ | awk '/^ *LOAD/ { print $$3, $$6 }' | while read a b; do \
-	    e=$$(( a + b )); if [ $$e -gt 6291456 ]; then echo "FEHLER: $@ ragt bis $$(printf 0x%X $$e) (Grenze 0x600000) - statischen Speicher verkleinern"; exit 1; fi; done
+	$(PRUEFE_GROESSE)
 
 # ─── Bootbares Disk-Image (GPT + ESP) ───
 #
@@ -666,6 +673,7 @@ $(BUILD_DIR)/win95os.img: $(BUILD_DIR)/STAND.DAT $(wildcard klaenge/*.WAV schrif
 	# Boot noch kein SYSTEM.DAT haben — siehe PHASE9_STATUS.md). Wird
 	# vom Installer bewusst NICHT mitkopiert (Plan-Abschnitt 8).
 	mmd -i $(ESP_IMG) ::/WIN95OS
+	mmd -i $(ESP_IMG) ::/WIN95OS/SYSTEM
 	touch $(BUILD_DIR)/LIVEMEDIUM.DAT
 	mcopy -i $(ESP_IMG) $(BUILD_DIR)/LIVEMEDIUM.DAT ::/WIN95OS/LIVEMEDIUM.DAT
 	mcopy -i $(ESP_IMG) $(BUILD_DIR)/STAND.DAT ::/WIN95OS/STAND.DAT

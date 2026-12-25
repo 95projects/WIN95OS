@@ -177,6 +177,13 @@ static void snd_ausgabe(void) {
 static void snd_zu(void) { if (snd_offen) { ton_aus_schliessen(); snd_offen = 0; } snd_fehler = 0; }
 static int boot_cfirst;   /* 0 = A, C, CD   1 = C, A, CD   2 = CD, C, A */
 static int g_hw, hw_aktiv;                           /* Hardware-Beschleunigung (AMD-V) gewaehlt / fuer die laufende Maschine aktiv; nicht gespeichert */
+/* Tempo des Interpreters beim DOS/BIOS-Start: 0 = 6 MIPS, 1 = 12, 2 = 25, 3 = so schnell wie moeglich. Die Gast-Uhr (PIT) wird
+ * aus der Befehlszahl abgeleitet, deshalb gehoert zu jedem Tempo die passende Umrechnung (tempo_setzen). */
+static int g_tempo, g_tempo_an;
+static uint32_t g_rate = 60000;                      /* Befehle je 10-ms-Tick, mit denen gerade gerechnet wird */
+static uint32_t g_mips;                              /* zuletzt gemessen (nur in der Tempo-Anzeige) */
+static uint64_t g_mess_t; static uint32_t g_mess_n; static int g_mess_warte;
+static void tempo_setzen(int t);
 static int g_ide, g_smp, g_tpm = 1;                  /* IDE-Steuerung statt AHCI; zwei Kerne */
 static int platte_mb;
 static int m_strg, m_alt, m_sh;
@@ -449,6 +456,7 @@ static void einstellungen_speichern(void) {
     text_an(b, sizeof b, "LXRAM="); zahl_an(b, sizeof b, (int)g_lx_mb); text_an(b, sizeof b, "\r\n");
     text_an(b, sizeof b, "SB="); text_an(b, sizeof b, pfad_sb); text_an(b, sizeof b, "\r\n");
     text_an(b, sizeof b, "IDE="); text_an(b, sizeof b, g_ide ? "1" : "0"); text_an(b, sizeof b, "\r\n");
+    text_an(b, sizeof b, "TEMPO="); zahl_an(b, sizeof b, g_tempo); text_an(b, sizeof b, "\r\n");
     text_an(b, sizeof b, "SMP="); text_an(b, sizeof b, g_smp ? "1" : "0"); text_an(b, sizeof b, "\r\n");
     text_an(b, sizeof b, "TPM="); text_an(b, sizeof b, g_tpm ? "1" : "0"); text_an(b, sizeof b, "\r\n");
     text_an(b, sizeof b, "CMD="); text_an(b, sizeof b, lx_cmd); text_an(b, sizeof b, "\r\n");
@@ -477,6 +485,7 @@ static void einstellungen_laden(void) {
         else if (l[0] == 'I' && l[1] == '=') kopie(pfad_initrd, l + 2, sizeof pfad_initrd);
         else if (l[0] == 'L' && l[1] == 'X' && l[2] == 'R' && l[3] == 'A' && l[4] == 'M' && l[5] == '=') { int v = 0; for (const char* p = l + 6; *p >= '0' && *p <= '9'; p++) v = v * 10 + (*p - '0'); if (v == 128 || v == 256 || v == 512 || v == 1024 || v == 2048 || v == 4096 || v == 8192) g_lx_mb = (uint32_t)v; }
         else if (l[0] == 'I' && l[1] == 'D' && l[2] == 'E' && l[3] == '=') g_ide = l[4] == '1';
+        else if (l[0] == 'T' && l[1] == 'E' && l[2] == 'M' && l[3] == 'P' && l[4] == 'O' && l[5] == '=') g_tempo = l[6] >= '0' && l[6] <= '3' ? l[6] - '0' : 0;
         else if (l[0] == 'S' && l[1] == 'M' && l[2] == 'P' && l[3] == '=') g_smp = l[4] == '1';
         else if (l[0] == 'T' && l[1] == 'P' && l[2] == 'M' && l[3] == '=') g_tpm = l[4] == '1';
         else if (l[0] == 'C' && l[1] == 'M' && l[2] == 'D' && l[3] == '=' && l[4]) kopie(lx_cmd, l + 4, sizeof lx_cmd);
@@ -507,7 +516,7 @@ static void maschine_starten(void) {
     for (int i = 0; i < 6; i++) { pc->lw[i] = l[i]; fd_lw[i] = d[i]; }
     boot_setzen();
     vm_pc_neustart(pc);
-    lx_modus = 0; uefi_lauf = 0;
+    lx_modus = 0; uefi_lauf = 0; tempo_setzen(g_tempo);
     hw_aktiv = 0;
     laeuft_vm = 1; pausiert = 0; meldung[0] = 0; video_gezeichnet = 0; t_vm = sys_get_ticks(); dirty = 1;
     if (g_hw) {
@@ -797,6 +806,57 @@ static void zeiger_ueberlagern(void) {
     }
 }
 
+/* ───────── Tempo ───────── */
+static uint32_t tempo_grenze(void) { return g_tempo == 1 ? 120000u : g_tempo == 2 ? 250000u : g_tempo == 3 ? 4000000u : 60000u; }
+static void tempo_setzen(int t) {
+    g_tempo = t;
+    g_rate = t == 3 ? 250000u : tempo_grenze();       /* "so schnell wie moeglich" misst sich von hier aus ein */
+    g_mess_t = 0; g_mips = 0;
+}
+/* Ein Schub im Interpreter. dt = seit dem letzten Schub vergangene Ticks (1..6). */
+static void tempo_laufen(uint32_t dt) {
+    pc->pit_je_befehl_16 = 781943104u / g_rate;       /* (1193182 Hz / 100) * 65536 / Befehle je Tick */
+    uint32_t vorher = (uint32_t)pc->befehle;
+    if (g_tempo == 3) {                               /* bis zum naechsten Tick rechnen */
+        uint64_t t0 = sys_get_ticks(); uint32_t lief = 0, soll = g_rate * dt;
+        do { lief += (uint32_t)vm_pc_laufen(pc, 10000u); } while (!pc->warte && !pc->aus_angefordert && !pc->cpu.shutdown && sys_get_ticks() == t0);
+        if (pc->warte && lief < soll) { vm_pc_laufen(pc, soll - lief); pc->warte = 1; }   /* Gast wartet: restliche Gastzeit verstreichen lassen */
+    } else vm_pc_laufen(pc, g_rate * dt);
+    /* Messen ueber 200 ms: was wirklich je Tick lief (inklusive Zeichnen), danach die Gast-Uhr ausrichten */
+    uint64_t jetzt = sys_get_ticks();
+    if (!g_mess_t) { g_mess_t = jetzt; g_mess_n = 0; g_mess_warte = 0; return; }
+    g_mess_n += (uint32_t)pc->befehle - vorher;
+    if (pc->warte) g_mess_warte = 1;
+    uint32_t dauer = (uint32_t)(jetzt - g_mess_t);
+    if (dauer < 20) return;
+    uint32_t je_tick = g_mess_n / dauer;
+    g_mips = je_tick / 10000u;
+    if (g_tempo == 3 && !g_mess_warte) {             /* in Wartezeiten sagt die Messung nichts ueber das Tempo */
+        uint32_t r = (g_rate + je_tick) / 2u;
+        g_rate = r < 10000u ? 10000u : r > tempo_grenze() ? tempo_grenze() : r;
+    }
+    g_mess_t = jetzt; g_mess_n = 0; g_mess_warte = 0;
+}
+static const char* const TEMPO_TEXT[4] = { "6 MIPS (wie bisher)", "12 MIPS", "25 MIPS", "So schnell wie moeglich" };
+#define TEMPO_X 16
+#define TEMPO_Y(i) (v_y + 40 + (i) * 20)
+static void tempo_zeichnen(void) {
+    wg_text(TEMPO_X, v_y + 16, "Tempo des Interpreters (DOS/BIOS-Start)", 0);
+    for (int i = 0; i < 4; i++) wg_punkt(TEMPO_X, TEMPO_Y(i), TEMPO_TEXT[i], g_tempo == i, 1);
+    wg_text(TEMPO_X, TEMPO_Y(4) + 8, "Alte DOS-Spiele koennen bei hoeherem Tempo zu schnell laufen.", 1);
+    wg_text(TEMPO_X, TEMPO_Y(4) + 24, "Mit Hardware-Beschleunigung hat die Auswahl keine Wirkung.", 1);
+    if (laeuft_vm && !hw_aktiv && g_mips) {
+        char z[12]; z[0] = 0; zahl_an(z, sizeof z, (int)g_mips);
+        wg_text(TEMPO_X + 240, TEMPO_Y(0), "Zuletzt erreicht (MIPS):", 0); gfx_fill_rect(win, TEMPO_X + 240, TEMPO_Y(1), 80, 16, COLOR_GREY); wg_text(TEMPO_X + 240, TEMPO_Y(1), z, 0);
+    }
+    wg_knopf(TEMPO_X, TEMPO_Y(6) + 8, 96, WG_KNOPF_H, "Schliessen", 0, 1);
+}
+static void tempo_klick(int x, int y) {
+    wg_fenster_setzen(win);
+    for (int i = 0; i < 4; i++) if (wg_punkt_getroffen(TEMPO_X, TEMPO_Y(i), TEMPO_TEXT[i], x, y)) { tempo_setzen(i); einstellungen_speichern(); dirty = 1; }
+    if (wg_knopf_getroffen(TEMPO_X, TEMPO_Y(6) + 8, 96, WG_KNOPF_H, x, y)) { g_tempo_an = 0; video_gezeichnet = 0; dirty = 1; }
+}
+
 /* Hardware-Virtualisierung: Abfrage und Bericht (schaltet nichts ein) */
 static struct virt_info g_vi; static int g_vi_an;
 static struct virt_test_bericht g_vt; static int g_vt_an;
@@ -843,6 +903,7 @@ static void bild_zeichnen(int voll) {
     int ah = ch - v_y - STATUS_H, aw = cw;
     if (ah < 16 || aw < 16) return;
     wg_fenster_setzen(win);
+    if (g_tempo_an) { if (voll) { gfx_fill_rect(win, 0, v_y, aw, ah, COLOR_GREY); tempo_zeichnen(); } return; }
     if (voll) gfx_fill_rect(win, 0, v_y, aw, ah, COLOR_DARK_GREY);
     int bw = 0, bh = 0;
     if (!laeuft_vm || !vm_pc_bild(pc, gbuf, GBUF_B * GBUF_H, &bw, &bh) || bw <= 0) {
@@ -906,7 +967,7 @@ static void status_zeichnen(void) {
 }
 
 /* ───────── Bedienleiste ───────── */
-enum { A_HW = 983, A_VIRTTEST2 = 984, A_VIRTTEST = 985, A_VIRT = 986, A_TPM = 987, A_SBK = 988, A_SBRESET, A_IDE = 990, A_SMP, A_START = 1001, A_PAUSE, A_AUS, A_ADISK, A_AEJECT, A_CDISK, A_CEJECT, A_NEU16, A_NEU128, A_NEU2G, A_NEU20G, A_NEU40G, A_NEU80G, A_RAM, A_BOOT, A_DCD, A_DEJECT, A_KERN, A_INITRD, A_INITRD0, A_LXRAM, A_LINUX, A_UEFI, A_SAE, A_STRG, A_ALT, A_SH, A_FIT };
+enum { A_TEMPO = 982, A_HW = 983, A_VIRTTEST2 = 984, A_VIRTTEST = 985, A_VIRT = 986, A_TPM = 987, A_SBK = 988, A_SBRESET, A_IDE = 990, A_SMP, A_START = 1001, A_PAUSE, A_AUS, A_ADISK, A_AEJECT, A_CDISK, A_CEJECT, A_NEU16, A_NEU128, A_NEU2G, A_NEU20G, A_NEU40G, A_NEU80G, A_RAM, A_BOOT, A_DCD, A_DEJECT, A_KERN, A_INITRD, A_INITRD0, A_LXRAM, A_LINUX, A_UEFI, A_SAE, A_STRG, A_ALT, A_SH, A_FIT };
 static int a_lauf(void) { return laeuft_vm; }
 static int a_an_pause(void) { return pausiert; }
 static int an_strg(void) { return m_strg; }
@@ -917,9 +978,11 @@ static int an_boot(void) { return boot_cfirst; }
 static int an_ide(void) { return g_ide; }
 static int an_smp(void) { return g_smp; }
 static int an_hw(void) { return g_hw; }
+static int an_tempo(void) { return g_tempo_an; }
 static int an_tpm(void) { return g_tpm; }
 static const lk_t K[] = {
     { "Start", A_START, 0, 0, 0 },
+    { "Tempo...", A_TEMPO, 0, an_tempo, 0 },
     { "Pause", A_PAUSE, 0, a_an_pause, a_lauf },
     { "Aus", A_AUS, 0, 0, a_lauf },
     LK_TRENNER,
@@ -979,6 +1042,8 @@ static void abbild_waehlen(int lw) {
 
 static void aktion(int c) {
     if (c != A_VIRT && c != A_VIRTTEST && c != A_VIRTTEST2) { g_vi_an = 0; g_vt_an = 0; }
+    if (c == A_TEMPO) { g_tempo_an = !g_tempo_an; video_gezeichnet = 0; dirty = 1; return; }
+    g_tempo_an = 0;
     switch (c) {
     case A_START: maschine_starten(); break;
     case A_PAUSE: if (laeuft_vm) { if (!pausiert) m33_protokoll(); pausiert = !pausiert; t_vm = sys_get_ticks(); dirty = 1; } break;
@@ -1100,10 +1165,11 @@ void _start(void) {
                 int c, m;
                 wg_fenster_setzen(win);
                 if (e.param2 < v_y && leiste_klick(K, LK_N(K), cw, e.param1, e.param2, &c, &m)) { aktion(c); dirty = dirty ? dirty : 1; }
+                else if (g_tempo_an) tempo_klick(e.param1, e.param2);
                 else { int gx, gy; if (maus_in_bild(e.param1, e.param2, &gx, &gy) && laeuft_vm && !pausiert) { ml_down = 1; last_gx = gx; last_gy = gy; maus_senden(gx, gy); } }
             }
-            else if (e.type == EVT_RKLICK && laeuft_vm && !pausiert) { int gx, gy; if (maus_in_bild(e.param1, e.param2, &gx, &gy)) { rk_bis = (int)(sys_get_ticks() + 8); last_gx = gx; last_gy = gy; maus_senden(gx, gy); } }
-            else if (e.type == EVT_MOVE && laeuft_vm && !pausiert) { int gx, gy; if (maus_in_bild(e.param1, e.param2, &gx, &gy)) { last_gx = gx; last_gy = gy; mausbew = 1; } }
+            else if (e.type == EVT_RKLICK && laeuft_vm && !pausiert && !g_tempo_an) { int gx, gy; if (maus_in_bild(e.param1, e.param2, &gx, &gy)) { rk_bis = (int)(sys_get_ticks() + 8); last_gx = gx; last_gy = gy; maus_senden(gx, gy); } }
+            else if (e.type == EVT_MOVE && laeuft_vm && !pausiert && !g_tempo_an) { int gx, gy; if (maus_in_bild(e.param1, e.param2, &gx, &gy)) { last_gx = gx; last_gy = gy; mausbew = 1; } }
         }
         uint64_t jetzt = sys_get_ticks();
         if (laeuft_vm && !pausiert) {
@@ -1117,8 +1183,8 @@ void _start(void) {
                 if (hw_aktiv) {
                     vm_hv_laufen(pc, (uint32_t)dt);
                     if (g_hv_meld[0]) { maschine_aus(); melde(g_hv_meld); g_hv_meld[0] = 0; }
-                } else
-                vm_pc_laufen(pc, (uint32_t)dt * ((lx_modus || uefi_lauf) ? 250000u : 60000u));
+                } else if (lx_modus || uefi_lauf) vm_pc_laufen(pc, (uint32_t)dt * 250000u);
+                else tempo_laufen((uint32_t)dt);
                 snd_ausgabe();
                 if (uefi_lauf && pc->uefi.nv_dirty) vm_uefi_nv_export(pc);
                 if (pc->nv_neu) { pc->nv_neu = 0; g_nv_n = pc->nv_n; nvram_speichern(); }
@@ -1126,7 +1192,7 @@ void _start(void) {
                 if (pc->cpu.shutdown) { laeuft_vm = 0; melde("Der virtuelle Prozessor ist abgestuerzt (Dreifachfehler). Neu starten mit \"Start\"."); }
             }
         } else t_vm = jetzt;
-        if (laeuft_vm && !pausiert && (pc->video_ver != video_gezeichnet || jetzt - t_gezeichnet >= 20) && jetzt - t_gezeichnet >= 3) {
+        if (laeuft_vm && !pausiert && !g_tempo_an && (pc->video_ver != video_gezeichnet || jetzt - t_gezeichnet >= 20) && jetzt - t_gezeichnet >= 3) {
             video_gezeichnet = pc->video_ver;
             wg_fenster_setzen(win);
             bild_zeichnen(0);
@@ -1134,8 +1200,11 @@ void _start(void) {
             t_gezeichnet = jetzt;
         }
         if (dirty) { int d = dirty; dirty = 0; alles_zeichnen(1); (void)d; t_gezeichnet = jetzt; t_status = jetzt; }
-        else if (jetzt - t_status >= 100) { t_status = jetzt; status_zeichnen(); gfx_flush(); }
-        sys_sleep(laeuft_vm && !pausiert ? 1 : 15);
+        else if (jetzt - t_status >= 100) { t_status = jetzt; status_zeichnen(); if (g_tempo_an) { wg_fenster_setzen(win); tempo_zeichnen(); } gfx_flush(); }
+        /* Schlafen bis zum naechsten Tick. Ist der schon da (der Schub hat den ganzen Tick gebraucht), wuerde Schlafen einen
+         * weiteren Tick verschenken: dann nur die CPU abgeben und weiterrechnen. */
+        if (laeuft_vm && !pausiert && sys_get_ticks() != t_vm) sys_yield();
+        else sys_sleep(laeuft_vm && !pausiert ? 1 : 15);
     }
     cd_teile_zu();
     for (int i = 0; i < 6; i++) if (fd_lw[i] >= 0) file_close(fd_lw[i]);

@@ -86,7 +86,7 @@ static struct wlan80211_karte* karte(void) { return wlan80211_karte_get(0); }
 /* ─── Gespeicherte Passwoerter ───
  * C:\WIN95OS\WLAN.CFG (frueher C:\SYSTEM), UNVERSCHLUESSELT (Klartext, wie jede andere .CFG). Schluessel "P"+Hash der SSID, Wert = zweistellige
  * SSID-Laenge + SSID + Passwort (die SSID wird beim Lesen verglichen, Hash-Kollisionen liefern so kein fremdes Passwort). */
-#define WU_CFG "C:\\WIN95OS\\WLAN.CFG"
+#define WU_CFG "C:\\WIN95OS\\SYSTEM\\WLAN.CFG"
 #define WU_CFG_ALT "C:\\SYSTEM\\WLAN.CFG"   /* bis 23.10.2026 */
 
 static void wu_schluessel(const char* ssid, char* k) {
@@ -367,7 +367,7 @@ static void wu_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
             z[0] = 0; app(z, tr("IP-Adresse: "), sizeof(z)); app(z, ip, sizeof(z));
             wg_text(x, ty, z, 1); ty += 14;
         } else { wg_text(x, ty, "IP-Adresse: noch keine", 1); ty += 14; }
-        wg_text(x, ty, "Gespeicherte Passwoerter liegen unverschluesselt in C:\\WIN95OS\\WLAN.CFG; bei der Eingabe wird das Passwort angezeigt.", 1);
+        wg_text(x, ty, "Gespeicherte Passwoerter liegen unverschluesselt in C:\\WIN95OS\\SYSTEM\\WLAN.CFG; bei der Eingabe wird das Passwort angezeigt.", 1);
     }
 }
 

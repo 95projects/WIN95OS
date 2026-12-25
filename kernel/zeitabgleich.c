@@ -20,7 +20,7 @@
 
 /* Siehe zeitabgleich.h. */
 
-#define ZEIT_CFG        "C:\\WIN95OS\\ZEIT.CFG"
+#define ZEIT_CFG        "C:\\WIN95OS\\SYSTEM\\ZEIT.CFG"
 #define NTP_PORT        123
 #define NTP_LOKAL       50123
 #define NTP_1900_1970   2208988800ULL

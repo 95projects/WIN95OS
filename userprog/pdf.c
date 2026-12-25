@@ -634,12 +634,15 @@ static void alles_zeichnen(void) {
 
 /* ───────── Eingabe-Dialog ───────── */
 static void eingabe_zeichnen_rahmen(const char* titel, const char* text, int cursor) {
-    int w = 520, h = 70, x = (VW - w) / 2, y = lh + VH / 2 - 40;
+    int w = 520, h = 100, x = (VW - w) / 2, y = lh + VH / 2 - 40;
     gfx_fill_rect(win, x, y, w, h, COLOR_GREY); gfx_draw_bevel(win, x, y, w, h, 1);
     gfx_draw_text(win, x + 10, y + 8, titel, COLOR_BLACK);
     gfx_fill_rect(win, x + 10, y + 30, w - 20, 22, COLOR_WHITE); gfx_draw_bevel(win, x + 10, y + 30, w - 20, 22, 0);
     gfx_draw_text(win, x + 14, y + 34, text, COLOR_BLACK);
     gfx_fill_rect(win, x + 14 + cursor * 8, y + 34, 2, 14, COLOR_BLACK);
+    wg_fenster_setzen(win);
+    wg_knopf(x + w - 210, y + 62, 90, WG_KNOPF_H, "OK", 0, 1);
+    wg_knopf(x + w - 110, y + 62, 100, WG_KNOPF_H, "Abbrechen", 0, 1);
 }
 /* 1 = Enter, 0 = Esc, -1 = Fenster geschlossen */
 static int eingabe(const char* titel, char* buf, int max, int maskiert) {
@@ -654,6 +657,11 @@ static int eingabe(const char* titel, char* buf, int max, int maskiert) {
         struct event e;
         if (!evt_wait(&e)) continue;
         if (e.type == EVT_CLOSE) { schliessen = 1; return -1; }
+        if (e.type == EVT_CLICK) {
+            int dx = (VW - 520) / 2, dy = lh + VH / 2 - 40;
+            if (wg_knopf_getroffen(dx + 310, dy + 62, 90, WG_KNOPF_H, e.param1, e.param2)) return 1;
+            if (wg_knopf_getroffen(dx + 410, dy + 62, 100, WG_KNOPF_H, e.param1, e.param2)) return 0;
+        }
         if (e.type == EVT_KEY) {
             int c = e.param1;
             if (c == 27) return 0;

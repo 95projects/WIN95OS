@@ -21,7 +21,7 @@
 #define W_RESET   0x04u
 #define W_DISABLED 0x08u
 #define W_TRIGGER 0x80u
-#define DAT_PFAD "C:\\WIN95OS\\WATCHDOG.DAT"
+#define DAT_PFAD "C:\\WIN95OS\\SYSTEM\\WATCHDOG.DAT"
 
 static volatile uint8_t* wdt_reg = 0;
 static int g_vorhanden = 0, g_laeuft = 0, g_ausgeloest = 0, g_wunsch = 1, g_geladen = 0, g_war_an = 0;

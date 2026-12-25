@@ -228,6 +228,7 @@ void mouse_init(void) {
     outb(PS2_CMD, 0x60);      /* Write Command Byte */
     mouse_wait_write();
     outb(PS2_DATA, config);
+    keyboard_controller_uebersetzt();   /* Translation ist jetzt an */
 
     /* Maus: Defaults setzen */
     mouse_write(0xF6);        /* Set Defaults */

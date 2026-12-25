@@ -193,3 +193,10 @@ Nicht zu verwechseln mit `vmpc_sb.h` (das ist Secure Boot).
 ## 2026-10-30 -- VMBIOS.LOG (Fehlersuche Windows-95-Setup: "Insert your Boot Disk or CD-ROM" waehrend des Formatierens)
 - Beim Anhalten und Ausschalten schreibt die VM neben VM33.LOG jetzt VMBIOS.LOG (Datenordner des Programms): Zahl der INT-13h-Aufrufe je Funktion (AH), Zustand der Startemulation und die ersten 64 fehlgeschlagenen INT-13h-Aufrufe (AX, CX, DX davor, Status, Laufwerk, Emulation). Nichts davon wird angezeigt.
 - Ursache der Meldung ist damit noch NICHT gefunden und NICHT behoben; ohne die Windows-95-CD laesst sich der Ablauf hier nicht nachstellen. NICHT im Gast getestet (nur Bau).
+
+## Tempo waehlbar (25.12.2026, v0.3.2)
+
+- Knopf "Tempo...": 6 MIPS (wie bisher), 12, 25 oder so schnell wie moeglich; gilt sofort fuer den Start mit DOS/BIOS im Interpreter und wird gemerkt. Die Gast-Uhr (PIT) wird an die Befehlszahl angepasst; bei "so schnell wie moeglich" wird alle 200 ms nachgemessen (Schwankungen der Gast-Uhr sind moeglich).
+- Die Hauptschleife verschenkt keinen Tick mehr: hat ein Schub den ganzen 10-ms-Takt gebraucht, gibt sie nur die CPU ab, statt bis zum uebernaechsten Takt zu schlafen (auch bei Hardware-Beschleunigung).
+- Nicht auf echter Hardware gemessen.
+

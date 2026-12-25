@@ -45,6 +45,8 @@
  */
 
 #include "w95lib.h"
+#include "widgets.h"
+#include "framebuffer_user.h"
 #include "spielton.h"
 
 /* ─── Layout ─── */
@@ -525,14 +527,7 @@ static const char* KNOPF_Z3 = "Ziehung 3";
 #define BTN_TON_X 244
 #define BTN_TON_W 80
 
-static void knopf_zeichnen(int x, int w, const char* text, int aktiv) {
-    gfx_fill_rect(win_id, x, BTN_Y, w, BTN_H, aktiv ? rgb(200, 200, 255) : COLOR_GREY);
-    gfx_draw_bevel(win_id, x, BTN_Y, w, BTN_H, 1);
-    int tb = (int)w95_strlen(text) * TEXT_ZEICHEN_BREITE;
-    int tx = x + (w - tb) / 2;
-    if (tx < x + 2) tx = x + 2;
-    gfx_draw_text(win_id, tx, BTN_Y + (BTN_H - 16) / 2, text, COLOR_BLACK);
-}
+static void knopf_zeichnen(int x, int w, const char* text, int aktiv) { wg_fenster_setzen(win_id); wg_knopf(x, BTN_Y, (uint32_t)w, BTN_H, text, aktiv, 1); }
 
 static void knopfreihe_zeichnen(void) {
     knopf_zeichnen(BTN_NEU_X, BTN_NEU_W, KNOPF_NEU, 0);

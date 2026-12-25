@@ -30,6 +30,8 @@
  */
 
 #include "w95lib.h"
+#include "widgets.h"
+#include "framebuffer_user.h"
 
 #define DD_MAX   400
 #define DD_NAME  80
@@ -142,6 +144,8 @@ static int datei_dialog(int win, int bw, int bh, int speichern, const char* tite
     dd_lesen(ordner, ext);
     int sel = -1, oben = 0, ueberschr = 0;
     uint64_t letzter_klick = 0; int letzter_idx = -2;
+    int zieh = 0;   /* Schiebergriff der Bildlaufleiste + 1 */
+    wg_fenster_setzen(win);
     const int LX = 8, LY = 52, ZH = 16;
     int LB = bw - 16;
     int zeilen = (bh - LY - 74) / ZH; if (zeilen < 3) zeilen = 3;
@@ -150,6 +154,7 @@ static int datei_dialog(int win, int bw, int bh, int speichern, const char* tite
     int BY = FY + 28;               /* Schaltflaechen */
     int ergebnis = 0, fertig = 0;
     int neu = 1;
+    int markiert = name[0] != 0;    /* vorgeschlagener Name ist markiert: Tippen ersetzt ihn (wie in Windows) */
     struct event ev;
     char meldung[64]; meldung[0] = 0;
 
@@ -187,16 +192,13 @@ static int datei_dialog(int win, int bw, int bh, int speichern, const char* tite
                     while (l) gs[p++] = t[--l];
                     for (int k = 0; einh[k]; k++) gs[p++] = einh[k];
                     gs[p] = 0;
-                    gfx_draw_text(win, LX + LB - 8 - p * 8, y, gs, fg);
+                    gfx_draw_text(win, LX + LB - 8 - (dd_anzahl > zeilen ? WG_ROLLBALKEN_B : 0) - p * 8, y, gs, fg);
                 }
             }
             /* Bildlaufleiste (Mausrad, Klick = seitenweise) */
-            if (dd_anzahl > zeilen) {
-                int th = LH - 4; int kh = th * zeilen / dd_anzahl; if (kh < 8) kh = 8;
-                int ky = LY + 2 + (th - kh) * oben / (dd_anzahl - zeilen);
-                gfx_fill_rect(win, LX + LB - 8, LY + 2, 6, th, COLOR_LIGHT_GREY);
-                gfx_fill_rect(win, LX + LB - 8, ky, 6, kh, COLOR_DARK_GREY);
-            }
+            wg_fenster_setzen(win);
+            if (dd_anzahl > zeilen)
+                wg_rollbalken_zeichnen(LX + LB - WG_ROLLBALKEN_B - 2, LY + 2, LH - 4, dd_anzahl, zeilen, oben);
             gfx_draw_text(win, 8, FY + 3, "Name:", COLOR_BLACK);
             gfx_fill_rect(win, 72, FY, bw - 80, 20, COLOR_WHITE);
             zeiger_bereich(72, FY, bw - 80, 20, ZG_TEXT);
@@ -204,11 +206,10 @@ static int datei_dialog(int win, int bw, int bh, int speichern, const char* tite
             { char z[100]; int n = dd_laenge(name); int maxz = (bw - 90) / 8; if (maxz > 90) maxz = 90;
               const char* sn = name; if (n > maxz) sn = name + (n - maxz);
               dd_kopie(z, sn, 96); int m = dd_laenge(z); z[m] = '_'; z[m + 1] = 0;
-              gfx_draw_text(win, 76, FY + 2, z, COLOR_BLACK); }
-            gfx_fill_rect(win, bw - 188, BY, 84, 24, COLOR_GREY); gfx_draw_bevel(win, bw - 188, BY, 84, 24, 1);
-            gfx_draw_text(win, bw - 188 + 42 - (speichern ? 32 : 24), BY + 4, speichern ? "Speichern" : "Oeffnen", COLOR_BLACK);
-            gfx_fill_rect(win, bw - 96, BY, 88, 24, COLOR_GREY); gfx_draw_bevel(win, bw - 96, BY, 88, 24, 1);
-            gfx_draw_text(win, bw - 96 + 44 - 36, BY + 4, "Abbrechen", COLOR_BLACK);
+              if (markiert && z[0]) { gfx_fill_rect(win, 75, FY + 2, dd_laenge(z) * 8 + 2, 16, COLOR_NAVY); gfx_draw_text(win, 76, FY + 2, z, COLOR_WHITE); }
+              else gfx_draw_text(win, 76, FY + 2, z, COLOR_BLACK); }
+            wg_knopf(bw - 188, BY, 84, 24, speichern ? "Speichern" : "Oeffnen", 0, 1);
+            wg_knopf(bw - 96, BY, 88, 24, "Abbrechen", 0, 1);
             if (meldung[0]) gfx_draw_text(win, 8, BY + 4, meldung, COLOR_RED);
             else gfx_draw_text(win, 8, BY + 4, ext && ext[0] ? ext : "*", COLOR_DARK_GREY);
             neu = 0;
@@ -229,14 +230,15 @@ static int datei_dialog(int win, int bw, int bh, int speichern, const char* tite
                 else if (c == KEY_POS1) { sel = dd_anzahl ? 0 : -1; neu = 1; }
                 else if (c == KEY_ENDE) { sel = dd_anzahl - 1; neu = 1; }
                 else if (c == '\n' || c == '\r') aktiv = 1;
-                else if (c == '\b') { int n = dd_laenge(name); if (n) name[n - 1] = 0; ueberschr = 0; neu = 1; }
+                else if (c == '\b') { int n = dd_laenge(name); if (markiert) { name[0] = 0; markiert = 0; } else if (n) name[n - 1] = 0; ueberschr = 0; neu = 1; }
                 else if (c >= 32 && c < 127 && c != '\\' && c != '/' && c != ':' && c != '*' && c != '?' && c != '"' && c != '<' && c != '>' && c != '|') {
+                    if (markiert) { name[0] = 0; markiert = 0; }
                     int n = dd_laenge(name); if (n < 90) { name[n] = (char)c; name[n + 1] = 0; } ueberschr = 0; neu = 1;
                 }
                 if (neu && sel >= 0 && (c == KEY_HOCH || c == KEY_RUNTER || c == 0x0B || c == 0x0C || c == KEY_POS1 || c == KEY_ENDE)) {
                     if (sel < oben) oben = sel;
                     if (sel >= oben + zeilen) oben = sel - zeilen + 1;
-                    if (!dd_liste[sel].ordner) dd_kopie(name, dd_liste[sel].name, 96);
+                    if (!dd_liste[sel].ordner) { dd_kopie(name, dd_liste[sel].name, 96); markiert = 1; }
                     ueberschr = 0;
                 }
             } else if (ev.type == EVT_SCROLL) {
@@ -246,15 +248,15 @@ static int datei_dialog(int win, int bw, int bh, int speichern, const char* tite
                 if (oben > mx_) oben = mx_;
                 if (oben < 0) oben = 0;
                 neu = 1;
+            } else if (ev.type == EVT_MOVE && zieh) {
+                if (!mouse_left_held()) zieh = 0;
+                else { oben = wg_rollbalken_ziehen(LY + 2, LH - 4, dd_anzahl, zeilen, zieh - 1, ev.param2); neu = 1; }
             } else if (ev.type == EVT_CLICK) {
                 int x = ev.param1, y = ev.param2;
                 meldung[0] = 0;
-                if (dd_anzahl > zeilen && x >= LX + LB - 10 && x < LX + LB && y >= LY && y < LY + LH) {
-                    /* Klick in die Bildlaufleiste: seitenweise (obere/untere Haelfte) */
-                    int mx_ = dd_anzahl - zeilen;
-                    oben += (y < LY + LH / 2) ? -zeilen : zeilen;
-                    if (oben > mx_) oben = mx_;
-                    if (oben < 0) oben = 0;
+                int pos = oben, versatz = -1;
+                if (dd_anzahl > zeilen && wg_rollbalken_klick(LX + LB - WG_ROLLBALKEN_B - 2, LY + 2, LH - 4, dd_anzahl, zeilen, 1, &pos, &versatz, x, y)) {
+                    oben = pos; zieh = versatz >= 0 ? versatz + 1 : 0;
                     neu = 1;
                 } else if (x >= LX && x < LX + LB && y >= LY + 2 && y < LY + 2 + zeilen * ZH) {
                     int idx = oben + (y - LY - 2) / ZH;
@@ -262,7 +264,7 @@ static int datei_dialog(int win, int bw, int bh, int speichern, const char* tite
                         uint64_t jetzt = sys_get_ticks();
                         if (idx == letzter_idx && jetzt - letzter_klick < 45) aktiv = 1;
                         sel = idx; letzter_idx = idx; letzter_klick = jetzt;
-                        if (!dd_liste[idx].ordner) dd_kopie(name, dd_liste[idx].name, 96);
+                        if (!dd_liste[idx].ordner) { dd_kopie(name, dd_liste[idx].name, 96); markiert = 1; }
                         ueberschr = 0; neu = 1;
                     }
                 } else if (y >= BY && y < BY + 24 && x >= bw - 188 && x < bw - 104) aktiv = 1;

@@ -35,7 +35,7 @@ static int namen_aufloesen(struct netdev* dev, const char* host, uint8_t ip[4]) 
  * Die Gegenseite hat ein eigenes Zertifikat (keine Zertifizierungsstelle). Vertraut wird ihm, wenn der Nutzer den
  * Fingerabdruck einmal bestaetigt hat (Vergleich mit Systemsteuerung > Dateifreigabe > Details >> auf dem anderen Rechner).
  * Bestaetigte Fingerabdruecke: C:\WIN95OS\TLS\BEKANNT.CFG ("IP:PORT=hex"). */
-#define NETZLW_BEKANNT "C:\\WIN95OS\\TLS\\BEKANNT.CFG"
+#define NETZLW_BEKANNT "C:\\WIN95OS\\SYSTEM\\TLS\\BEKANNT.CFG"
 
 static int https_ziel(const char* ziel, uint8_t ip[4], uint16_t* port, char* schluessel, int smax) {
     while (*ziel == ' ') ziel++;
@@ -99,7 +99,7 @@ int netzlw_https_bestaetigen(const char* ziel, const uint8_t fp[32]) {
     for (int i = 0; i < 32; i++) { hx[2 * i] = z[fp[i] >> 4]; hx[2 * i + 1] = z[fp[i] & 15]; }
     hx[64] = 0;
     config_setzen(c, sch, hx);
-    vfs_mkdir("C:\\WIN95OS"); vfs_mkdir("C:\\WIN95OS\\TLS");
+    vfs_mkdir("C:\\WIN95OS"); vfs_mkdir("C:\\WIN95OS\\SYSTEM"); vfs_mkdir("C:\\WIN95OS\\SYSTEM\\TLS");
     int r = config_speichern(NETZLW_BEKANNT, c);
     kfree(c);
     return r == 0 ? 0 : -1;

@@ -77,7 +77,7 @@ Optional, Vorgabe aus. Haekchen "Uhrzeit automatisch ueber das Internet stellen"
 der letzte Abgleich ("Abgeglichen: 2026-11-15 13:20:05 MEZ (+3 s)") und der Server. Eingeschaltet: Abgleich sofort, beim
 Start sobald eine IP-Adresse da ist, danach alle 6 Stunden (nach Fehlschlag in 5 Minuten erneut). Laeuft als kurze
 Hintergrund-Task, der Desktop bleibt bedienbar.
-- Einstellung `C:\WIN95OS\ZEIT.CFG`: `AUTOMATISCH=0/1`, `SERVER=pool.ntp.org` (auch eine IP-Adresse, z. B. der Router).
+- Einstellung `C:\WIN95OS\SYSTEM\ZEIT.CFG`: `AUTOMATISCH=0/1`, `SERVER=pool.ntp.org` (auch eine IP-Adresse, z. B. der Router).
 - Die CMOS-Uhr zeigt weiterhin Ortszeit. Umrechnung ueber `ZEITZONE` in SYSTEM.DAT: leer oder `MEZ` = Mitteleuropa mit
   Sommerzeit nach EU-Regel, sonst fest `UTC+1`, `UTC-5`, `UTC+5:30`.
 - Antwortpruefung: Server-Modus, Stratum 1-15, nicht "unsynchronisiert", unsere Kennung kommt als Originate zurueck, Jahr

@@ -108,6 +108,7 @@ static void zeichnen(void) {
     sp_beschriftet(win, 200, 36, "Rekord: ", rekord, rgb(119, 110, 101));
     gfx_draw_text(win, 200, 12, "Pfeile/WASD, N=neu", rgb(143, 122, 102));
     st_knopf(win, KLIENT_B - ST_KNOPF_B - 8, 32);
+    wg_knopf(KLIENT_B - ST_KNOPF_B - 52, 32, 40, WG_KNOPF_H, "Neu", 0, 1);
     gfx_fill_rect(win, 0, KOPF, KLIENT_B, KLIENT_H - KOPF, rgb(187, 173, 160));
     for (int y = 0; y < 4; y++)
         for (int x = 0; x < 4; x++) {
@@ -124,10 +125,10 @@ static void zeichnen(void) {
         gfx_draw_bevel(win, 60, KOPF + 150, KLIENT_B - 120, 80, 1);
         if (vorbei) {
             sp_mitte(win, KLIENT_B / 2, KOPF + 164, "Keine Zuege mehr!", COLOR_RED);
-            sp_mitte(win, KLIENT_B / 2, KOPF + 194, "N = neues Spiel", COLOR_BLACK);
+            wg_fenster_setzen(win); wg_knopf(KLIENT_B / 2 - 56, KOPF + 188, 112, 24, "Neues Spiel", 0, 1);
         } else {
             sp_mitte(win, KLIENT_B / 2, KOPF + 164, "2048 erreicht!", rgb(0, 128, 0));
-            sp_mitte(win, KLIENT_B / 2, KOPF + 194, "Enter = weiterspielen", COLOR_BLACK);
+            wg_fenster_setzen(win); wg_knopf(KLIENT_B / 2 - 64, KOPF + 188, 128, 24, "Weiterspielen", 0, 1);
         }
     }
 }
@@ -135,6 +136,8 @@ static void zeichnen(void) {
 void _start(void) {
     win = win_create("2048", 180, 50, KLIENT_B + 6, KLIENT_H + 24);
     if (win < 0) sys_exit();
+    {   static const struct menue_eintrag M[] = { { "Neu", 'n', 0, MENUE_AKTIV } };
+        win_menue(win, M, 1); }
     sp_seed();
     rekord = sp_hi_laden("2048");
     neu();
@@ -142,6 +145,13 @@ void _start(void) {
     struct event e;
     while (laeuft) {
         evt_wait(&e);
+        if (e.type == EVT_CLICK) {   /* Knopf = dieselbe Taste */
+            int t = 0, x = e.param1, y = e.param2;
+            if (wg_knopf_getroffen(KLIENT_B - ST_KNOPF_B - 52, 32, 40, WG_KNOPF_H, x, y)) t = 'n';
+            if (vorbei && wg_knopf_getroffen(KLIENT_B / 2 - 56, KOPF + 188, 112, 24, x, y)) t = 'n';
+            if (!vorbei && gewonnen && !weiter && wg_knopf_getroffen(KLIENT_B / 2 - 64, KOPF + 188, 128, 24, x, y)) t = '\n';
+            if (t) { e.type = EVT_KEY; e.param1 = t; }
+        }
         if (e.type == EVT_CLOSE) laeuft = 0;
         else if (e.type == EVT_REDRAW) dirty = 1;
         else if (e.type == EVT_CLICK) {

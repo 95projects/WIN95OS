@@ -104,7 +104,7 @@ static void ma_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
     wg_knopf((int32_t)x + 8, ky + 52, 130, WG_KNOPF_H, "APN aendern...", 0, 1);
     wg_haekchen((int32_t)x + 8, ky + 88, "Datenverbindung einschalten", s.daten_ein, 1);
     wg_haekchen((int32_t)x + 8, ky + 108, "Beim Eingeben die PIN speichern (unverschluesselt)", ma_pin_speichern, 1);
-    if (s.pin_gespeichert) wg_text(x + 8, ky + 128, "Eine PIN liegt unverschluesselt in C:\\WIN95OS\\MOBIL.CFG.", 1);
+    if (s.pin_gespeichert) wg_text(x + 8, ky + 128, "Eine PIN liegt unverschluesselt in C:\\WIN95OS\\SYSTEM\\MOBIL.CFG.", 1);
 
     /* Rueckmeldung zur PIN */
     int wo = ma_wo();

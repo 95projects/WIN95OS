@@ -3,6 +3,7 @@
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+#include "uvc.h"
 #include "richtlinien.h"
 #include "programme.h"
 #include "telefon_einbau.h"
@@ -819,6 +820,8 @@ static void about_paint(int id, uint32_t x, uint32_t y,
     ty += line_h;
     draw_text_at(x, ty, "  Eigene Treiber (Eingabe-/Blockgeraete)", fg, 0);
     ty += line_h;
+    draw_text_at(x, ty, "  Kamera, Konferenz, Videoplayer (auch AVI), Drucken", fg, 0);
+    ty += line_h;
     ty += 10;
 
     /* ─── Fuss ─── */
@@ -852,7 +855,7 @@ void programm_about_open(void) {
      * Systemwerkzeuge). */
     /* Hoehe 470 statt vorher 425 — zwei weitere Zeilen fuer Netzwerk
      * (Ethernet/WLAN/TCP-IP/HTTP) und Minimal-SMP. */
-    about_win_id = wm_create_window("About Win95OS", 100, 40, 440, 520, 0);
+    about_win_id = wm_create_window("About Win95OS", 100, 8, 440, 537, 0);
     if (about_win_id >= 0) {
         wm_set_paint_callback(about_win_id, about_paint);
         wm_set_event_callback(about_win_id, about_event);
@@ -896,13 +899,13 @@ static const struct hilfe_kapitel hilfe_kap[] = {
     { "Remote Desktop",
       "Remote Desktop zeigt den Bildschirm eines anderen Rechners in einem Fenster und gibt Maus und Tastatur dorthin weiter. Es ist ein installierbares Programm: Paket REMOTE.PKG im Ordner C:\\Pakete, Doppelklick startet den Installer (Rechte: Netzwerk und Dateien). Danach: Start > Programme > Installierte Programme > Remote Desktop.\nVerbinden: Adresse des anderen Rechners eingeben (z. B. 192.168.1.20 oder 192.168.1.20:5901; ohne Port gilt 5900), Kennwort eintragen, Eingabetaste oder Knopf Verbinden. Die zuletzt benutzte Adresse merkt sich das Programm, das Kennwort nie. Strg+S speichert die Verbindung als .VNC-Datei (eine Zeile mit der Adresse), Strg+O oeffnet eine; ein Doppelklick auf eine .VNC-Datei im Explorer startet Remote Desktop damit.\nGegenstelle: ein VNC-Server. Win95OS selbst bietet einen an (Kapitel Bildschirmfreigabe). Auf Windows braucht man dazu ein Programm wie TightVNC, UltraVNC oder RealVNC, auf Linux x11vnc oder TigerVNC, auf macOS die Bildschirmfreigabe (VNC-Zugriff einschalten). QEMU hat mit der Option -vnc einen eingebauten Server.\nBedienung: waehrend der Verbindung gehen alle Tasten an den fernen Rechner; die Knoepfe oben sind nur mit der Maus bedienbar: Trennen, Strg+Alt+Entf, Win, Alt+Tab, Anpassen (verkleinert das Bild auf das Fenster) oder 1:1 mit Verschieben. Linke und rechte Maustaste und das Mausrad werden weitergegeben.\nGrenzen: Die Verbindung ist nicht verschluesselt (VNC im Klartext, das Kennwort wird nur mit DES beantwortet und nur die ersten 8 Zeichen zaehlen). Nur im eigenen Netz oder durch einen SSH- oder VPN-Tunnel benutzen. Kein RDP (Windows-Fernwartung), keine Zwischenablage, kein Ton, keine Dateiuebertragung, keine mittlere Maustaste. Die Kodierungen ZRLE und Tight fehlen; der Server schickt dann Hextile, bei grossen Bildschirmen mehr Daten." },
     { "Bildschirmfreigabe",
-      "Die Bildschirmfreigabe macht den Bildschirm dieses Computers fuer ein VNC-Programm im Netzwerk sichtbar, zum Beispiel fuer Remote Desktop auf einem anderen Win95OS, TigerVNC, RealVNC oder die Bildschirmfreigabe von macOS. Der Betrachter sieht dasselbe wie man selbst am Bildschirm und kann Maus und Tastatur bedienen.\nEinschalten: Systemsteuerung > Bildschirmfreigabe. Port waehlen (Vorgabe 5900), Kennwort eingeben (bis 8 Zeichen; leer = jeder im Netz darf zusehen und mitbedienen) und Einschalten druecken. Das Fenster zeigt die Adresse, die der Betrachter eingeben muss, den Zustand und die gesendeten Daten. Die Einstellungen stehen in C:\\WIN95OS\\FREIGABE.CFG; das Kennwort liegt dort im Klartext.\nOptionen: Betrachter darf nur zusehen - Maus und Tastatur des Betrachters werden dann ignoriert. Beim Start von Win95OS automatisch einschalten - die Freigabe startet etwa acht Sekunden nach dem Hochfahren von selbst.\nSolange ein Betrachter verbunden ist, zeigt die Taskleiste rechts ein gruenes Bildschirm-Symbol; ein Klick darauf oeffnet das Freigabe-Fenster. Betrachter trennen wirft ihn hinaus, Ausschalten beendet die Freigabe. Es kann immer nur ein Betrachter verbunden sein; ein zweiter bekommt keine Antwort. Strg+Alt+Entf des Betrachters oeffnet den Task-Manager.\nGrenzen: Die Verbindung ist nicht verschluesselt, und das VNC-Kennwort schuetzt nur schwach (nur 8 Zeichen, DES). Deshalb nur im vertrauten Netz einschalten und nie ohne Kennwort ins Internet freigeben. Der Netzwerkordner-Server und der Server fuer die eigene TLS-Seite teilen sich mit der Freigabe den einen Lauscher des Systems: wer zuletzt gestartet wird, bekommt die Verbindungen. Es gibt nur die Kodierungen Raw und Hextile; das Bild baut sich im Netzwerk eher ruhig auf, schnelle Bewegungen (Video) ruckeln. Keine Zwischenablage, kein Ton. Ein Wechsel der Bildschirmgroesse trennt Betrachter, die das nicht verstehen." },
+      "Die Bildschirmfreigabe macht den Bildschirm dieses Computers fuer ein VNC-Programm im Netzwerk sichtbar, zum Beispiel fuer Remote Desktop auf einem anderen Win95OS, TigerVNC, RealVNC oder die Bildschirmfreigabe von macOS. Der Betrachter sieht dasselbe wie man selbst am Bildschirm und kann Maus und Tastatur bedienen.\nEinschalten: Systemsteuerung > Bildschirmfreigabe. Port waehlen (Vorgabe 5900), Kennwort eingeben (bis 8 Zeichen; leer = jeder im Netz darf zusehen und mitbedienen) und Einschalten druecken. Das Fenster zeigt die Adresse, die der Betrachter eingeben muss, den Zustand und die gesendeten Daten. Die Einstellungen stehen in C:\\WIN95OS\\SYSTEM\\FREIGABE.CFG; das Kennwort liegt dort im Klartext.\nOptionen: Betrachter darf nur zusehen - Maus und Tastatur des Betrachters werden dann ignoriert. Beim Start von Win95OS automatisch einschalten - die Freigabe startet etwa acht Sekunden nach dem Hochfahren von selbst.\nSolange ein Betrachter verbunden ist, zeigt die Taskleiste rechts ein gruenes Bildschirm-Symbol; ein Klick darauf oeffnet das Freigabe-Fenster. Betrachter trennen wirft ihn hinaus, Ausschalten beendet die Freigabe. Es kann immer nur ein Betrachter verbunden sein; ein zweiter bekommt keine Antwort. Strg+Alt+Entf des Betrachters oeffnet den Task-Manager.\nGrenzen: Die Verbindung ist nicht verschluesselt, und das VNC-Kennwort schuetzt nur schwach (nur 8 Zeichen, DES). Deshalb nur im vertrauten Netz einschalten und nie ohne Kennwort ins Internet freigeben. Der Netzwerkordner-Server und der Server fuer die eigene TLS-Seite teilen sich mit der Freigabe den einen Lauscher des Systems: wer zuletzt gestartet wird, bekommt die Verbindungen. Es gibt nur die Kodierungen Raw und Hextile; das Bild baut sich im Netzwerk eher ruhig auf, schnelle Bewegungen (Video) ruckeln. Keine Zwischenablage, kein Ton. Ein Wechsel der Bildschirmgroesse trennt Betrachter, die das nicht verstehen." },
     { "Virtuelle Maschine",
       "Die Virtuelle Maschine ist ein Software-PC: Sie fuehrt x86-Programme (80386/486/Pentium mit FPU; Real Mode, geschuetzter Modus, Paging, V86) selbst aus und zeigt deren Bildschirm im Fenster. Damit laufen DOS (MS-DOS, FreeDOS), Boot-Disketten und DOS-Programme. Es ist ein installierbares Programm: Paket VM.PKG im Ordner C:\\Pakete, Doppelklick startet den Installer (Recht: Dateien). Danach: Start > Programme > Installierte Programme > Virtuelle Maschine; ein Doppelklick auf eine .IMA-, .IMG-, .FLP- oder .VFD-Datei legt sie als Diskette A: ein und startet.\nEinrichten: A: einlegen waehlt ein Diskettenabbild (360 KB bis 2,88 MB), C: einlegen ein rohes Festplattenabbild (.HDD). Neue Platte 16/64/128 MB legt eine leere Abbild-Datei an; mit einer Start-Diskette (FDISK, FORMAT) wird sie eingerichtet. Start von C: stellt die Reihenfolge um. RAM schaltet 1 bis 64 MB durch (gilt ab dem naechsten Start). Start, Pause, Aus und Strg+Alt+Entf sind Knoepfe.\nBedienung: Waehrend die Maschine laeuft, gehen alle Tasten an den Gast (US-Belegung; Umlaute gehen als DOS-Zeichen an das BIOS). Strg, Alt und Umsch gibt es als Knoepfe, die fuer die naechste Taste gelten. Die Maus wird an den Gast uebergeben; DOS-Programme mit Mausunterstuetzung bekommen einen eingebauten Mausdienst (INT 33h), der Zeiger wird vom Programm gezeichnet. Anpassen skaliert das Bild auf das Fenster, sonst 1:1.\nLinux (64 Bit): Der Prozessor beherrscht jetzt auch den 64-Bit-Modus (Long Mode) mit SSE und SSE2. Dazu gibt es PCI, eine AHCI-Festplatte (C: erscheint im Gast als SATA-Platte), APIC, IO-APIC, ACPI-Tabellen und eine serielle Schnittstelle. Linux-Kern... waehlt einen Linux-Kern im bzImage-Format (z. B. vmlinuz), Initrd... ein Start-Dateisystem (cpio, gepackt oder nicht), Gast-RAM (64 Bit) schaltet 128/256/512 MB um, Linux starten laedt den Kern direkt, ohne BIOS und Bootloader. CD einlegen legt ein ISO-Abbild als SATA-CD-Laufwerk ein. UEFI starten startet die eingebaute UEFI-Firmware (Grafikausgabe ab 1024x768, FAT-Partitionen, ISO 9660, El Torito): sie bootet von der CD, sonst von C: (\\EFI\\BOOT\\BOOTX64.EFI, Windows-Bootmanager, Ubuntu) und startet EFI-Programme wie GRUB, einen Linux-Kern mit EFI-Stub oder ein Windows-Setup (Windows noch nicht erprobt). IDE statt AHCI bietet stattdessen einen klassischen IDE-Controller (Platte und CD, auch mit DMA); 2 Kerne bietet dem Gast zwei Prozessoren (ab dem naechsten Start). Der Gast sieht ausserdem einen Diskettencontroller mit DMA, Debug-Register und CPUID bis SSE4.2. Die Kernel-Kommandozeile steht in der Einstellungsdatei VM.TXT (Zeile CMD=). Der Start bis zur Konsole dauert mehrere Minuten, danach laeuft der Gast mit der Geschwindigkeit des Interpreters.\nSecure Boot und TPM: Die UEFI-Firmware kennt Secure Boot (PK, KEK, db, dbx, SetupMode/SecureBoot, beglaubigte Schreibzugriffe, Pruefung beim Laden von Programmen). Ohne Schluessel startet sie im Setup-Modus: Secure Boot ist aus, ein Betriebssystem kann eigene Schluessel eintragen. Secure-Boot-Schluessel... waehlt eine Schluesseldatei (Format W95SBK01, erzeugt mit tools/sbkeys.py aus Zertifikaten oder Signaturlisten); sie wird beim naechsten UEFI-Start eingetragen, solange noch kein Plattformschluessel vorhanden ist. Microsoft-Zertifikate sind nicht eingebaut und muessen in die Schluesseldatei aufgenommen werden. Secure Boot zuruecksetzen loescht Schluessel und Firmware-Variablen. Die Firmware-Variablen bleiben ueber Neustarts erhalten (Datei NVRAM.BIN im Datenordner). TPM 2.0 schaltet ein virtuelles TPM (Speicherfenster bei 0xFED40000, ACPI-Eintrag MSFT0101) ein oder aus: Der Gast sieht ein TPM 2.0 mit SHA-1/SHA-256-PCRs, Zufallszahlen und den Abfragebefehlen. Schluesselerzeugung, Signieren, NV-Speicher und ein Messprotokoll fehlen, die Werte bleiben nicht ueber das Programmende erhalten.\nHardware-Virtualisierung pruefen (bei ausgeschalteter Maschine) zeigt, ob der Prozessor Intel VT-x bzw. AMD-V mit verschachtelten Seitentabellen kann und ob das BIOS es freigibt. Es ist nur eine Abfrage: die VM nutzt die Hardware-Virtualisierung noch nicht.\nGrenzen: Windows 3.1/95/98, Windows 2000 und neuer laufen noch NICHT: es fehlen unter anderem Netzwerk, Ton, USB, HPET, Bochs-/VESA-Grafik fuer BIOS-Gaeste und mehr als zwei Prozessoren. Auf einem exFAT-Laufwerk darf eine Abbild-Datei beliebig gross sein; FAT32 erlaubt hoechstens 4 GB je Datei. Dafuer lassen sich groessere ISO-Abbilder (z. B. Windows) in Stuecke von je unter 4 GB teilen (z. B. unter Linux: split -b 4000M -d -a 3 --numeric-suffixes=1 win.iso win.iso.), die Stuecke heissen win.iso.001, win.iso.002 ... und liegen im selben Ordner; CD einlegen waehlt dann die Datei .001 (bis 16 Stuecke, nur lesend). SSE3 bis SSE4.2 sind eingebaut, AVX nicht. Windows 10/11 sind mit einem reinen Interpreter nicht brauchbar; das braucht Hardware-Virtualisierung. Die DOS-Geschwindigkeit entspricht etwa einem 386 mit 6 MHz-Takt; im Linux-Modus laeuft die Gastuhr mit 100 MHz.\nDie Abbilder bleiben Dateien; Aenderungen im Gast stehen sofort in der Abbild-Datei." },
     { "Bluetooth",
       "Systemsteuerung > Bluetooth. Dort Geraete suchen, koppeln und verbinden.\nUnterstuetzt werden Tastaturen und Mausen (HID) und Audiogeraete (A2DP).\nEin gekoppeltes Geraet wird gespeichert und kann spaeter erneut verbunden werden." },
     { "Audio und Video",
-      "Ton laeuft ueber HD-Audio, AC97, USB-Audio und HDMI-Audio. Die Lautstaerke stellt die Systemsteuerung ein.\nDer Videoplayer spielt gaengige Formate (H.264, VP9, AV1 mit AAC oder Opus, MP4 und WebM).\nSystemklaenge lassen sich in der Systemsteuerung aendern." },
+      "Ton laeuft ueber HD-Audio, AC97, USB-Audio und HDMI-Audio. Die Lautstaerke stellt die Systemsteuerung ein.\nDer Videoplayer spielt gaengige Formate (H.264, VP9, AV1 mit AAC oder Opus, MP4 und WebM) und AVI mit MJPEG-Bild und PCM-Ton, so wie das Programm Kamera es schreibt. Eine abgebrochene AVI-Datei wird soweit gespielt, wie sie vorhanden ist.\nKamera: bis zu zwei USB-Kameras (hinten und vorne). Es laeuft immer nur eine. Knopf Umschalten (u) wechselt, Vertauschen (t) tauscht die Zuordnung, Spiegeln (v) wird je Kamera gemerkt. Unterschieden wird nach dem USB-Anschluss: an einem anderen Anschluss gilt eine Kamera als neu. Tonquelle (q): Mikrofon der gezeigten Kamera, der anderen Kamera oder der Audio-Eingang; ohne Quelle wird ohne Ton aufgenommen. Umschalten waehrend einer Aufnahme beendet sie, die Datei bleibt gueltig. Die Standardkamera fuer andere Programme steht in Systemsteuerung > Kamera.\nSystemklaenge lassen sich in der Systemsteuerung aendern." },
     { "Drucken",
       "Drucken geht ueber das Netzwerk (IPP/IPPS/AirPrint, Port 9100) und ueber USB-Drucker (PCL).\nDrucker werden in der Systemsteuerung unter Drucker gesucht und verwaltet: mehrere Drucker, Standarddrucker, Status mit Tintenstand und Warteschlange.\nDer Druckdialog bietet Seitenbereich, Kopien, Farbe/Grau, Papierformat, Hoch-/Querformat, Duplex und eine Vorschau.\nDrucken steht in Editor, WordPad, Paint, Browser, Bildbetrachter und PDF-Betrachter (Strg+P) sowie im Explorer (Rechtsklick auf Text-, Bild- oder PDF-Datei)." },
     { "Datentraeger",
@@ -910,7 +913,7 @@ static const struct hilfe_kapitel hilfe_kap[] = {
     { "Sicherheit und Update",
       "Benutzerkonten (Systemsteuerung > Benutzer): Anlegen, Umbenennen, Kennwort setzen, optionaler Kennworthinweis (erscheint nach einem falschen Kennwort), Loeschen mit der Frage, ob der Profilordner unter C:\\BENUTZER bleibt. Kontoarten: Administrator darf alles. Benutzer braucht fuer Systemdateien, Kernel und Startprogramme zuerst ein Administrator-Kennwort. Gast schreibt ausserhalb des eigenen Profilordners nur mit Administrator-Kennwort.\nDie Systempruefung vergleicht Dateien mit dem Manifest und bietet Reparaturen zeilenweise zum Ankreuzen an.\nWarnstufen (Systemsteuerung > Win95OS Sicherheit) fragen vor heiklen Aktionen nach: Stufe 1 eigene Dateien ueberschreiben/loeschen, 2 Systemdateien, 3 Kernel, 4 Startprogramme, 5 und 6 gelten fuer diskpart (Tabellenbefehle bzw. format); Festplatten, Installer und Bootmanager fragen immer. Jede Stufe laesst sich einzeln abschalten.\nDer Virenscanner durchsucht Dateien.\nUpdate holt neue Dateien aus einem Ordner oder aus dem Netzwerk. Vor jeder Aktion steht die Liste der Aenderungen." },
     { "Eingabeaufforderung",
-      "Start > Programme > Eingabeaufforderung.\nhelp zeigt alle Befehle, ver die Version.\ndir, cd, tree, type, find, copy, del, ren, mkdir, rmdir arbeiten mit Dateien. run (oder start) startet Programme.\nshutdown /s faehrt herunter, shutdown /r startet neu, mit /t 60 erst nach 60 Sekunden, shutdown /a bricht das ab.\ntasklist zeigt laufende Tasks, taskkill beendet eine. systeminfo, mem, uptime, whoami, date und time zeigen Systemangaben; time /sync stellt die Uhr ueber das Internet.\nMit Bild hoch und Bild runter blaettert man durch die letzten 500 Zeilen." },
+      "Start > Programme > Eingabeaufforderung.\nhelp zeigt alle Befehle, ver die Version.\nDie Menueleiste des Fensters hat Datei (neues Fenster, schliessen), Bearbeiten (kopieren, einfuegen, Bildschirm loeschen), Befehle und ?.\ndir, cd, tree, type, find, copy, del, ren, mkdir, rmdir arbeiten mit Dateien. run (oder start) startet Programme.\nshutdown /s faehrt herunter, shutdown /r startet neu, mit /t 60 erst nach 60 Sekunden, shutdown /a bricht das ab.\ntasklist zeigt laufende Tasks, taskkill beendet eine. systeminfo, mem, uptime, whoami, date und time zeigen Systemangaben; time /sync stellt die Uhr ueber das Internet.\nMit Bild hoch und Bild runter blaettert man durch die letzten 500 Zeilen." },
     { "Batchdateien",
       "Textdateien mit der Endung .BAT oder .CMD enthalten Befehle der Eingabeaufforderung, die der Reihe nach ablaufen. Ein Doppelklick im Explorer oeffnet die Eingabeaufforderung im Ordner der Datei und startet sie; in der Eingabeaufforderung genuegt der Name (mit oder ohne Endung).\nEsc bricht eine laufende Batchdatei ab.\n\nBefehle in Batchdateien\n@echo off, echo Text, echo. (leere Zeile), rem und :: (Kommentar), :marke und goto marke (goto :eof beendet), set NAME=Wert, set /a Rechnung, if [not] exist Datei, if errorlevel N, if a==b (auch equ neq lss leq gtr geq, /i ignoriert Gross-/Kleinschreibung), if defined NAME, for %%x in (Liste) do Befehl (Platzhalter * und ?), for /l %%i in (Start,Schritt,Ende) do Befehl, call datei oder call :marke, shift, pause, title, start Datei, exit /b N.\nAlle anderen Befehle gehen unveraendert an die Eingabeaufforderung - Warnstufen und Kontenrechte gelten dort wie bei Handeingabe.\n\nPlatzhalter: %1 bis %9 (Argumente), %* (alle), %NAME%, %ERRORLEVEL%, %CD%, %RANDOM%, %~dp0 (Ordner der Datei), %~n0, %~x0, %~nx0, %~f0, %%.\n\nGrenzen\nKeine Klammerbloecke ( ) und kein else, kein for /f, set /p und setlocal wirken nicht. Variablen gelten fuer alle Batchdateien gemeinsam. %ERRORLEVEL% ist eine Naeherung: er wird 1, wenn ein Befehl eine Fehlermeldung ausgibt. Dateien bis 16 KB." },
     { "Start und Bootmanager",
@@ -928,14 +931,14 @@ static const char* const hilfe_text_en[] = {
     "The browser understands HTML, CSS, forms, pictures (also SVG) and JavaScript (QuickJS). The View menu turns JavaScript on and off.\nAddresses: http://, https://, file:// and file system paths. History and favorites are available.\nWeb pages with a lot of JavaScript, for example large video portals, are supported step by step and do not run completely yet.",
     "Wired networking (Ethernet) is set up automatically through DHCP at startup, as long as no fixed address is saved. Fixed addresses are set in Control Panel under Network; \"ipconfig dhcp\" in the Command Prompt discards them.\nWLAN: Control Panel > WLAN. Search for networks, choose one and enter the password for WPA2.\nThe Command Prompt has ping, nslookup, wget, dhcp, ipconfig and wlan for this.",
     "Remote Desktop shows another computer's screen in a window and passes your mouse and keyboard on to it. It is an installable program: the package REMOTE.PKG in the folder C:\\Pakete, a double-click starts the installer (rights: Network and Files). Afterwards: Start > Programs > Installed Programs > Remote Desktop.\nConnect: enter the other computer's address (e.g. 192.168.1.20 or 192.168.1.20:5901; without a port 5900 is used), enter the password, press Enter or the Connect button. The program remembers the last address, never the password. Ctrl+S saves the connection as a .VNC file (one line with the address), Ctrl+O opens one; a double-click on a .VNC file in Explorer starts Remote Desktop with it.\nThe other side: a VNC server. Win95OS offers one itself (chapter Screen Sharing). On Windows you need a program such as TightVNC, UltraVNC or RealVNC, on Linux x11vnc or TigerVNC, on macOS Screen Sharing (turn on VNC access). QEMU has a built-in server with the option -vnc.\nUse: while connected, all keys go to the remote computer; the buttons at the top can only be used with the mouse: Disconnect, Ctrl+Alt+Del, Win, Alt+Tab, Fit (shrinks the picture to the window) or 1:1 with scrolling. Left and right mouse buttons and the mouse wheel are passed on.\nLimits: The connection is not encrypted (plain VNC; the password is answered with DES only and just the first 8 characters count). Use it only on your own network or through an SSH or VPN tunnel. No RDP (Windows remote desktop), no clipboard, no sound, no file transfer, no middle mouse button. The encodings ZRLE and Tight are missing; the server then sends Hextile, which is more data on big screens.",
-    "Screen Sharing makes this computer's screen visible to a VNC program on the network, for example Remote Desktop on another Win95OS, TigerVNC, RealVNC or macOS Screen Sharing. The viewer sees the same as you do on your screen and can use the mouse and keyboard.\nTurn on: Control Panel > Screen Sharing. Choose a port (default 5900), enter a password (up to 8 characters; empty = anyone on the network may watch and control) and press Turn on. The window shows the address the viewer has to enter, the state and the amount of data sent. The settings are stored in C:\\WIN95OS\\FREIGABE.CFG; the password is kept there in plain text.\nOptions: Viewer may only watch - the viewer's mouse and keyboard are then ignored. Turn on automatically when Win95OS starts - sharing starts by itself about eight seconds after boot.\nWhile a viewer is connected the taskbar shows a green screen symbol on the right; a click on it opens the sharing window. Disconnect viewer throws the viewer out, Turn off ends sharing. Only one viewer can be connected at a time; a second one gets no answer. Ctrl+Alt+Del from the viewer opens the Task Manager.\nLimits: The connection is not encrypted and the VNC password protects only weakly (8 characters, DES). So turn it on only on a trusted network and never share to the internet without a password. The network folder server and the server for the own TLS page share the system's single listener with screen sharing: whichever is started last gets the connections. Only the encodings Raw and Hextile exist; the picture builds up rather calmly over the network and fast motion (video) stutters. No clipboard, no sound. A change of screen size disconnects viewers that cannot follow it.",
+    "Screen Sharing makes this computer's screen visible to a VNC program on the network, for example Remote Desktop on another Win95OS, TigerVNC, RealVNC or macOS Screen Sharing. The viewer sees the same as you do on your screen and can use the mouse and keyboard.\nTurn on: Control Panel > Screen Sharing. Choose a port (default 5900), enter a password (up to 8 characters; empty = anyone on the network may watch and control) and press Turn on. The window shows the address the viewer has to enter, the state and the amount of data sent. The settings are stored in C:\\WIN95OS\\SYSTEM\\FREIGABE.CFG; the password is kept there in plain text.\nOptions: Viewer may only watch - the viewer's mouse and keyboard are then ignored. Turn on automatically when Win95OS starts - sharing starts by itself about eight seconds after boot.\nWhile a viewer is connected the taskbar shows a green screen symbol on the right; a click on it opens the sharing window. Disconnect viewer throws the viewer out, Turn off ends sharing. Only one viewer can be connected at a time; a second one gets no answer. Ctrl+Alt+Del from the viewer opens the Task Manager.\nLimits: The connection is not encrypted and the VNC password protects only weakly (8 characters, DES). So turn it on only on a trusted network and never share to the internet without a password. The network folder server and the server for the own TLS page share the system's single listener with screen sharing: whichever is started last gets the connections. Only the encodings Raw and Hextile exist; the picture builds up rather calmly over the network and fast motion (video) stutters. No clipboard, no sound. A change of screen size disconnects viewers that cannot follow it.",
     "The Virtual Machine is a software PC: it runs x86 programs (80386/486/Pentium with FPU; real mode, protected mode, paging, V86) itself and shows their screen in a window. DOS (MS-DOS, FreeDOS), boot floppies and DOS programs run on it. It is an installable program: the package VM.PKG in the folder C:\\Pakete, a double-click starts the installer (right: Files). Afterwards: Start > Programs > Installed Programs > Virtual Machine; a double-click on an .IMA, .IMG, .FLP or .VFD file inserts it as floppy A: and starts.\nSetup: Insert A: chooses a floppy image (360 KB to 2.88 MB), Insert C: a raw hard disk image (.HDD). New disk 16/64/128 MB creates an empty image file; set it up with a boot floppy (FDISK, FORMAT). Boot from C: changes the boot order. RAM cycles through 1 to 64 MB (applies from the next start). Start, Pause, Off and Ctrl+Alt+Del are buttons.\nUse: while the machine runs, all keys go to the guest (US layout; umlauts reach the BIOS as DOS characters). Ctrl, Alt and Shift exist as buttons that apply to the next key. The mouse is passed to the guest; DOS programs with mouse support get a built-in mouse service (INT 33h) and the pointer is drawn by the program. Fit scales the picture to the window, otherwise 1:1.\n64-bit guests: the processor also handles 64-bit mode with SSE/SSE2; there is PCI, a SATA hard disk and CD drive (Insert CD takes an ISO image), APIC and ACPI. Linux kernel... / Initrd... / Start Linux boots a Linux kernel directly; Start UEFI starts the built-in UEFI firmware (graphics from 1024x768, FAT, ISO 9660, El Torito) and boots from the CD or from C: (GRUB, a Linux EFI stub, Windows boot manager - Windows not tested yet).\nIDE instead of AHCI offers a classic IDE controller (disk and CD, with DMA); 2 cores offers the guest two processors (from the next start); the guest also sees a floppy controller with DMA, debug registers and CPUID up to SSE4.2.\nSecure Boot and TPM: the UEFI firmware implements Secure Boot (PK, KEK, db, dbx, SetupMode/SecureBoot, authenticated writes, checks when programs are loaded). Without keys it starts in setup mode: Secure Boot is off and an operating system can enrol its own keys. Secure Boot keys... selects a key file (format W95SBK01, made with tools/sbkeys.py from certificates or signature lists); it is enrolled at the next UEFI start as long as no platform key exists. Microsoft certificates are not built in and must be put into the key file. Reset Secure Boot deletes the keys and firmware variables. Firmware variables survive restarts (file NVRAM.BIN in the data folder). TPM 2.0 turns a virtual TPM on or off (memory window at 0xFED40000, ACPI entry MSFT0101): the guest sees a TPM 2.0 with SHA-1/SHA-256 PCRs, random numbers and the query commands. Key creation, signing, NV storage and an event log are missing, and values are not kept after the program ends.\nCheck hardware virtualization (with the machine off) shows whether the processor offers Intel VT-x or AMD-V with nested page tables and whether the BIOS allows it. It is only a query: the VM does not use hardware virtualization yet.\nLimits: no network, sound, USB or HPET, no more than two processors, no AVX; SSE3 to SSE4.2 are built in. \"IDE instead of AHCI\" offers a classic IDE controller (disk and CD, also DMA), \"2 cores\" gives the guest two processors (next start), and the guest also sees a floppy controller with DMA and debug registers. On an exFAT drive an image file may be of any size; FAT32 allows at most 4 GB per file. For that, larger ISO images (e.g. Windows) can be split into pieces of under 4 GB each (e.g. on Linux: split -b 4000M -d -a 3 --numeric-suffixes=1 win.iso win.iso.), named win.iso.001, win.iso.002 ... in the same folder; Insert CD then takes the .001 file (up to 16 pieces, read-only). Windows 10/11 are not usable with a plain interpreter; that needs hardware virtualization. Speed is roughly a 386 at 6 MHz for DOS; 100 MHz guest clock for Linux/UEFI.\nThe images stay files; the machine writes into them directly. Make a backup copy first.",
     "Control Panel > Bluetooth. Search for devices there, pair and connect them.\nKeyboards and mice (HID) and audio devices (A2DP) are supported.\nA paired device is saved and can be connected again later.",
-    "Sound runs through HD Audio, AC97, USB audio and HDMI audio. Volume is set in Control Panel.\nThe Videoplayer plays common formats (H.264, VP9, AV1 with AAC or Opus, MP4 and WebM).\nSystem sounds can be changed in Control Panel.",
+    "Sound runs through HD Audio, AC97, USB audio and HDMI audio. Volume is set in Control Panel.\nThe Videoplayer plays common formats (H.264, VP9, AV1 with AAC or Opus, MP4 and WebM) and AVI with MJPEG picture and PCM sound, as the Camera program writes it. An aborted AVI file is played as far as it exists.\nCamera: up to two USB cameras (back and front). Only one runs at a time. The button Toggle (u) switches, Swap (t) exchanges the assignment, Mirror (v) is remembered per camera. They are told apart by USB port: on another port a camera counts as new. Sound (q): microphone of the shown camera, of the other camera, or the audio input; without a source the recording has no sound. Switching during a recording ends it, the file stays valid. The default camera for other programs is set in Control Panel > Camera.\nSystem sounds can be changed in Control Panel.",
     "Printing works over the network (IPP/IPPS/AirPrint, port 9100) and with USB printers (PCL).\nPrinters are searched for and managed in Control Panel under Printers: several printers, default printer, status with ink levels, and the queue.\nThe print dialog offers page range, copies, colour/grey, paper size, portrait/landscape, duplex and a preview.\nPrinting is available in Editor, WordPad, Paint, Browser, Image Viewer and PDF Viewer (Ctrl+P) and in Explorer (right-click a text, image or PDF file).",
     "ScanDisk checks the structure of C: (FAT32 or exFAT) for lost clusters, cross-links and damaged chains; on exFAT also the allocation bitmap, directory entry checksums and the boot region.\nTEMP folders: programs for everyone put temporary files in C:\\TEMP, programs of one user (from C:\\BENUTZER\\<Name>) in C:\\BENUTZER\\<Name>\\TEMP(B). Windows programs see this as %TEMP% (drive Z:), batch files as %TEMP%, own programs (.ELF) via temp_ordner() and temp_datei() from w95lib.h. They are only emptied on request: ScanDisk shows how much is in them and empties both folders with Empty TEMP... (after a confirmation). Linux programs keep using /tmp in the Linux file system.\nDefrag rearranges the files on C: contiguously (FAT32 and exFAT; on exFAT folders and open files stay where they are).\nBackup creates dated backups and restores single files or everything.\ndiskpart (Command Prompt and boot manager) shows disks and partitions and creates, formats (FAT32 or exFAT) or deletes them.\nDevice encryption (Control Panel > Hard disks > Encryption...): encrypts data partitions and USB sticks (FAT32 or exFAT) in place with AES-256-XTS. Unlock with a password, key file or recovery key; encryption is optional and can be removed at any time. The drive cannot be used during conversion. The system partition C: stays unencrypted (the firmware must boot from it). Instead there is an optional vault (Hard disks > Vault...): an encrypted container file C:\\TRESOR.W95 that appears as its own drive after the password.",
     "User accounts (Control Panel > Users): create, rename, set a password, optional password hint (shown after a wrong password), delete with the question whether the profile folder under C:\\BENUTZER stays. Account types: Administrator may do everything. User needs an administrator password first for system files, kernel and startup programs. Guest writes outside its own profile folder only with an administrator password.\nSystem Check compares files with the manifest and offers repairs line by line with check boxes.\nWarning levels (Control Panel > Win95OS Security) ask before delicate actions: level 1 overwriting/deleting own files, 2 system files, 3 kernel, 4 startup programs, 5 and 6 apply to diskpart (table commands and format); hard disks, installer and boot manager always ask. Each level can be switched off separately.\nThe virus scanner searches files.\nUpdate fetches new files from a folder or from the network. Before every action the list of changes is shown.",
-    "Start > Programs > Command Prompt.\nhelp shows all commands, ver the version.\ndir, cd, type, copy, del, ren, mkdir, rmdir work with files. run starts programs.\nPage up and Page down scroll through the last 500 lines.",
+    "Start > Programs > Command Prompt.\nhelp shows all commands, ver the version.\nThe window menu bar has File (new window, close), Edit (copy, paste, clear screen), Commands and ?.\ndir, cd, type, copy, del, ren, mkdir, rmdir work with files. run starts programs.\nPage up and Page down scroll through the last 500 lines.",
     "Text files with the extension .BAT or .CMD contain Command Prompt commands that run one after the other. A double-click in Explorer opens the Command Prompt in the file's folder and starts it; in the Command Prompt the name is enough (with or without extension).\nEsc cancels a running batch file.\n\nCommands in batch files\n@echo off, echo text, echo. (empty line), rem and :: (comment), :label and goto label (goto :eof ends), set NAME=value, set /a calculation, if [not] exist file, if errorlevel N, if a==b (also equ neq lss leq gtr geq, /i ignores case), if defined NAME, for %%x in (list) do command (wildcards * and ?), for /l %%i in (start,step,end) do command, call file or call :label, shift, pause, title, start file, exit /b N.\nAll other commands go unchanged to the Command Prompt - warning levels and account rights apply there as with typed input.\n\nPlaceholders: %1 to %9 (arguments), %* (all), %NAME%, %ERRORLEVEL%, %CD%, %RANDOM%, %~dp0 (folder of the file), %~n0, %~x0, %~nx0, %~f0, %%.\n\nLimits\nNo parenthesized blocks ( ) and no else, no for /f, set /p and setlocal have no effect. Variables are shared by all batch files. %ERRORLEVEL% is an approximation: it becomes 1 when a command prints an error message. Files up to 16 KB.",
     "The own boot manager starts Win95OS in normal, safe or offline mode. It can also start Windows and GRUB without changing them.\nThe default entry and the wait time are saved permanently.\nThe installer sets up Win95OS on a target disk, including the boot manager.\nThe rescue shell in the boot manager knows copy, del, ren, edit, hexdump and diskpart.",
 };
@@ -2618,10 +2621,10 @@ static void geraete_paint(int id, uint32_t x, uint32_t y,
     int eigene_treiber_geplant = treiber_eigene_fuer_naechsten_start_aktiv();
     geraete_schalter_y = (int32_t)(ty - y);   /* client-relativ, siehe
         * geraete_event() — dieselbe Umrechnung wie bei systst_event() */
-    gm_text(x, ty, eigene_treiber_geplant
-            ? "  [X] Beim naechsten Start laden (nur dieser eine Start!)"
-            : "  [ ] Beim naechsten Start laden",
-            !eigene_treiber_geplant);
+    if ((int32_t)ty >= gm_top && (int32_t)ty + 14 <= gm_bot)
+        wg_haekchen((int32_t)x + 16, (int32_t)ty, eigene_treiber_geplant
+                    ? "Beim naechsten Start laden (nur dieser eine Start!)"
+                    : "Beim naechsten Start laden", eigene_treiber_geplant, 1);
     ty += zeile;
     if (eigene_treiber_geplant) {
         gm_text(x, ty, "  Achtung: kein Speicherschutz - ein fehlerhafter",
@@ -2724,7 +2727,8 @@ static void geraete_event(int id, int type, int p1, int p2) {
         wm_client_offset(id, &ox, &oy);
         int32_t local_y = p2 - oy;
 
-        if (local_y >= geraete_schalter_y && local_y < geraete_schalter_y + 14) {
+        if (wg_haekchen_getroffen(16, geraete_schalter_y, treiber_eigene_fuer_naechsten_start_aktiv()
+                ? "Beim naechsten Start laden (nur dieser eine Start!)" : "Beim naechsten Start laden", p1 - ox, local_y)) {
             if (treiber_eigene_fuer_naechsten_start_aktiv()) {
                 treiber_eigene_fuer_naechsten_start_deaktivieren();
             } else {
@@ -2835,9 +2839,7 @@ static int systpruef_angehakt[MANIFEST_MAX_EINTRAEGE];   /* pro Ergebnis-Index,
  * bei welcher Y-Position (client-relativ, siehe geraete_schalter_y
  * fuer dasselbe Muster) — damit systpruef_event() Klicks der
  * richtigen Kontrollkaestchen-Zeile zuordnen kann. */
-static int systpruef_zeile_ergebnis_index[32];
-static int32_t systpruef_zeile_y[32];
-static int systpruef_zeilen_anzahl = 0;
+static struct wg_hakliste systpruef_liste;
 /* -3 = noch nie geprueft, -2 = Manifest beschaedigt/manipuliert,
  * -1 = kein Manifest vorhanden, 0 = geprueft (siehe
  * systpruef_ergebnis_anzahl fuer das eigentliche Ergebnis) */
@@ -2965,6 +2967,29 @@ static void systpruef_reparieren(void) {
     wm_mark_dirty();
 }
 
+/* Rad, Klick und Ziehen fuer eine Haekchenliste. 1 = Ereignis gehoerte der Liste (neu zeichnen ist angestossen) */
+static int hakliste_ereignis(struct wg_hakliste* l, int* gesetzt, int id, int type, int p1, int p2) {
+    int32_t ox, oy;
+    wm_client_offset(id, &ox, &oy);
+    if (type == WM_EVENT_SCROLL) { wg_hakliste_rad(l, p1); wm_mark_dirty(); return 1; }
+    if (type == WM_EVENT_CLICK) {
+        if (wg_hakliste_klick(l, gesetzt, p1 - ox, p2 - oy) == -1) return 0;
+        wm_mark_dirty();
+        return 1;
+    }
+    if (type == WM_EVENT_MOVE && l->zieh) {
+        if (!mouse_button_held(MOUSE_LEFT)) l->zieh = 0;
+        else if (wg_hakliste_ziehen(l, p2 - oy)) wm_mark_dirty();
+        return 1;
+    }
+    return 0;
+}
+
+static void alle_setzen(int* gesetzt, int n, int wert) {
+    for (int i = 0; i < n; i++) gesetzt[i] = wert;
+    wm_mark_dirty();
+}
+
 static const char* systpruef_zustand_text(enum manifest_zustand z) {
     switch (z) {
         case MANIFEST_FEHLT: return "FEHLT";
@@ -2974,15 +2999,22 @@ static const char* systpruef_zustand_text(enum manifest_zustand z) {
     }
 }
 
+static const char* systpruef_zustand_text(enum manifest_zustand z);
+static void systpruef_zeilentext(int i, char* z, int max) {
+    int p = text_an(z, 0, systpruef_zustand_text(systpruef_ergebnisse[i].zustand), (uint32_t)max);
+    p = text_an(z, p, ": ", (uint32_t)max);
+    text_an(z, p, systpruef_ergebnisse[i].pfad, (uint32_t)max);
+}
+
 static void systpruef_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
-    (void)id; (void)w; (void)h;
+    (void)id; (void)h;
     fb_fill_rect(x, y, w, h, WG_HINTERGRUND);
 
     uint32_t zeile = 14;
     uint32_t ty = y;
     char buf[96];
 
-    systpruef_zeilen_anzahl = 0;   /* Voreinstellung — nur der Abweichungs-Zweig
+    systpruef_liste.zeilen = 0;   /* Voreinstellung — nur der Abweichungs-Zweig
                                     * unten setzt es tatsaechlich auf > 0 */
 
     if (systpruef_status == -3) {
@@ -3039,46 +3071,12 @@ static void systpruef_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t
     }
     ty += zeile + 4;
 
-    /* Bildschirmplatz ist begrenzt — so viele Zeilen zeigen, wie ins
-     * Fenster passen (Fenster ist 500px hoch, siehe
-     * programm_systempruefung_open(), abzueglich Kopf-/Menue-Rand),
-     * UND hoechstens so viele, wie systpruef_zeile_* Klick-Tracking-
-     * Arrays fassen (32). */
-    int max_zeilen = (int)((470u - (ty - y)) / zeile);
-    int gezeigt = systpruef_ergebnis_anzahl;
-    if (gezeigt > max_zeilen - 1) gezeigt = max_zeilen - 1;   /* -1 fuer "und X weitere" */
-    if (gezeigt > 32) gezeigt = 32;
-    if (gezeigt < 0) gezeigt = 0;
-
-    systpruef_zeilen_anzahl = gezeigt;
-
-    for (int i = 0; i < gezeigt; i++) {
-        struct manifest_pruefergebnis* r = &systpruef_ergebnisse[i];
-        systpruef_zeile_ergebnis_index[i] = i;
-        systpruef_zeile_y[i] = (int32_t)(ty - y);
-
-        char z[96];
-        int p = text_an(z, 0, systpruef_angehakt[i] ? "[X] " : "[ ] ", sizeof(z));
-        p = text_an(z, p, systpruef_zustand_text(r->zustand), sizeof(z));
-        p = text_an(z, p, ": ", sizeof(z));
-        p = text_an(z, p, r->pfad, sizeof(z));
-        wg_text(x, ty, z, 1);
-        ty += zeile;
-    }
-    if (gezeigt < systpruef_ergebnis_anzahl) {
-        char z[64];
-        char zahl[16]; int zi = 0;
-        int wert = systpruef_ergebnis_anzahl - gezeigt;
-        char rev[16]; int ri = 0;
-        while (wert > 0) { rev[ri++] = (char)('0' + wert % 10); wert /= 10; }
-        while (ri > 0) zahl[zi++] = rev[--ri];
-        zahl[zi] = 0;
-        int p = text_an(z, 0, "... und ", sizeof(z));
-        p = text_an(z, p, zahl, sizeof(z));
-        p = text_an(z, p, " weitere (nicht ankreuzbar,", sizeof(z));
-        p = text_an(z, p, " Fenster zu klein)", sizeof(z));
-        wg_text(x, ty, z, 1);
-        ty += zeile;
+    /* Alle Abweichungen ankreuzbar; die Liste rollt */
+    {
+        int zeilen = systpruef_ergebnis_anzahl < 14 ? systpruef_ergebnis_anzahl : 14;
+        wg_hakliste_zeichnen(&systpruef_liste, (int32_t)x, (int32_t)y, 0, (int)(ty - y), (int)w - 4, zeilen,
+                             systpruef_ergebnis_anzahl, systpruef_angehakt, systpruef_zeilentext);
+        ty += WG_HAKLISTE_H(zeilen);
     }
     ty += 8;
 
@@ -3134,6 +3132,8 @@ zusaetzlich_abschnitt:
 #define SYSTPRUEF_NEU_ERSTELLEN  3
 #define SYSTPRUEF_SICHERN_JETZT  4
 #define SYSTPRUEF_REPARIEREN     5
+#define SYSTPRUEF_ALLE           6
+#define SYSTPRUEF_KEINE          7
 
 static struct wm_menubar systpruef_menu = {
     .menu_count = 2,
@@ -3141,11 +3141,13 @@ static struct wm_menubar systpruef_menu = {
         { .title = "Datei", .item_count = 1, .items = {
             { "Schliessen", SYSTPRUEF_SCHLIESSEN, 1, 0 },
         }},
-        { .title = "Ansicht", .item_count = 4, .items = {
+        { .title = "Ansicht", .item_count = 6, .items = {
             { "Jetzt pruefen", SYSTPRUEF_JETZT_PRUEFEN, 1, 0 },
             { "Manifest neu erstellen", SYSTPRUEF_NEU_ERSTELLEN, 1, 0 },
             { "Sicherung jetzt erstellen", SYSTPRUEF_SICHERN_JETZT, 1, 0 },
             { "Angehakte reparieren", SYSTPRUEF_REPARIEREN, 1, 0 },
+            { "Alle anhaken", SYSTPRUEF_ALLE, 1, 0 },
+            { "Alle abhaken", SYSTPRUEF_KEINE, 1, 0 },
         }}
     }
 };
@@ -3163,6 +3165,8 @@ static void systpruef_menu_click(int win_id, int item_id) {
         systpruef_sicherung_jetzt();
     } else if (item_id == SYSTPRUEF_REPARIEREN) {
         systpruef_reparieren();
+    } else if (item_id == SYSTPRUEF_ALLE || item_id == SYSTPRUEF_KEINE) {
+        if (systpruef_status == 0) alle_setzen(systpruef_angehakt, systpruef_ergebnis_anzahl, item_id == SYSTPRUEF_ALLE);
     }
 }
 
@@ -3173,23 +3177,7 @@ static void systpruef_event(int id, int type, int p1, int p2) {
         return;
     }
 
-    if (type == WM_EVENT_CLICK && systpruef_status == 0) {
-        /* Dasselbe Umrechnungsmuster wie bei geraete_event() —
-         * p1/p2 sind fenster-relativ, wm_client_offset() liefert den
-         * Versatz zum Client-Bereich. */
-        int32_t ox, oy;
-        wm_client_offset(id, &ox, &oy);
-        int32_t local_y = p2 - oy;
-
-        for (int i = 0; i < systpruef_zeilen_anzahl; i++) {
-            if (local_y >= systpruef_zeile_y[i] && local_y < systpruef_zeile_y[i] + 14) {
-                int idx = systpruef_zeile_ergebnis_index[i];
-                systpruef_angehakt[idx] = !systpruef_angehakt[idx];
-                wm_mark_dirty();
-                break;
-            }
-        }
-    }
+    if (systpruef_status == 0) hakliste_ereignis(&systpruef_liste, systpruef_angehakt, id, type, p1, p2);
 }
 
 void programm_systempruefung_open(void) {
@@ -3233,9 +3221,7 @@ static struct update_quelle update_aktive_quelle;
 static struct update_eintrag update_ergebnisse[MANIFEST_MAX_EINTRAEGE];
 static int update_ergebnis_anzahl = 0;
 static int update_angehakt[MANIFEST_MAX_EINTRAEGE];
-static int update_zeile_ergebnis_index[32];
-static int32_t update_zeile_y[32];
-static int update_zeilen_anzahl = 0;
+static struct wg_hakliste update_liste;
 /* -4 = Updates deaktiviert (siehe updates_deaktiviert, update.h),
  * -3 = noch nicht gesucht, -1 = keine Quelle eingerichtet,
  * -2 = Quelle eingerichtet, aber kein gueltiges Update-Manifest dort
@@ -3309,7 +3295,7 @@ static void update_jetzt_suchen_innen(void) {
 
 /* Auswahl, die nach der Warnung (Startdateien/Kernel) eingespielt wird — static, weil die
  * Warnung ein eigenes Fenster ist und der Aufruf erst nach dem Klick weiterlaeuft. */
-static const char* update_auswahl[32];
+static const char* update_auswahl[MANIFEST_MAX_EINTRAEGE];
 static int update_auswahl_anzahl = 0;
 
 static void update_einspielen_ausfuehren(int bestaetigt);
@@ -3335,7 +3321,7 @@ static void update_einspielen_innen(void) {
     if (update_status != 0 || update_ergebnis_anzahl == 0) return;
 
     int anzahl = 0;
-    for (int i = 0; i < update_ergebnis_anzahl && anzahl < 32; i++) {
+    for (int i = 0; i < update_ergebnis_anzahl && anzahl < MANIFEST_MAX_EINTRAEGE; i++) {
         if (update_angehakt[i]) update_auswahl[anzahl++] = update_ergebnisse[i].pfad;
     }
     update_auswahl_anzahl = anzahl;
@@ -3428,13 +3414,27 @@ static void update_einspielen_ausfuehren(int bestaetigt) {
     wm_mark_dirty();
 }
 
+static void update_zeilentext(int i, char* z, int max) {
+    struct update_eintrag* e = &update_ergebnisse[i];
+    char zv[16], zn[16];
+    update_version_text(e->installierte_version, zv);
+    update_version_text(e->update_version, zn);
+    if (e->installierte_version == 0) { zv[0] = '-'; zv[1] = 0; }
+    int p = text_an(z, 0, e->pfad, (uint32_t)max);
+    p = text_an(z, p, " (", (uint32_t)max);
+    p = text_an(z, p, zv, (uint32_t)max);
+    p = text_an(z, p, " -> ", (uint32_t)max);
+    p = text_an(z, p, zn, (uint32_t)max);
+    text_an(z, p, ")", (uint32_t)max);
+}
+
 static void update_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
-    (void)id; (void)w; (void)h;
+    (void)id;
     fb_fill_rect(x, y, w, h, WG_HINTERGRUND);
 
     uint32_t zeile = 14;
     uint32_t ty = y;
-    update_zeilen_anzahl = 0;
+    update_liste.zeilen = 0;
 
     if (update_status == -4) {
         wg_text(x, ty, "Updates sind deaktiviert.", 0);
@@ -3506,8 +3506,8 @@ static void update_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h)
     wg_text(x, ty, update_signatur_text(update_sig.zustand), 0);
     ty += zeile;
     update_details_y = (int32_t)(ty - y);
-    wg_text(x, ty, update_details_offen ? "Details <<" : "Details >>", 1);
-    ty += zeile;
+    wg_knopf((int32_t)x, (int32_t)ty, 96, WG_KNOPF_H, update_details_offen ? "Details <<" : "Details >>", 0, 1);
+    ty += WG_KNOPF_H + 4;
     if (update_details_offen) {
         char fp[32], zd[110];
         if (update_schluessel_fingerabdruck(fp, sizeof(fp))) {
@@ -3524,39 +3524,18 @@ static void update_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h)
     }
     ty += 4;
 
-    int max_zeilen = (int)((470u - (ty - y)) / zeile);
-    int gezeigt = update_ergebnis_anzahl;
-    if (gezeigt > max_zeilen - 1) gezeigt = max_zeilen - 1;
-    if (gezeigt > 32) gezeigt = 32;
-    if (gezeigt < 0) gezeigt = 0;
-    update_zeilen_anzahl = gezeigt;
-
-    for (int i = 0; i < gezeigt; i++) {
-        struct update_eintrag* e = &update_ergebnisse[i];
-        update_zeile_ergebnis_index[i] = i;
-        update_zeile_y[i] = (int32_t)(ty - y);
-
-        char zv[16], zn[16];
-        update_version_text(e->installierte_version, zv);
-        update_version_text(e->update_version, zn);
-        if (e->installierte_version == 0) { zv[0] = '-'; zv[1] = 0; }
-
-        char z[110];
-        int p = text_an(z, 0, update_angehakt[i] ? "[X] " : "[ ] ", sizeof(z));
-        p = text_an(z, p, e->pfad, sizeof(z));
-        p = text_an(z, p, " (", sizeof(z));
-        p = text_an(z, p, zv, sizeof(z));
-        p = text_an(z, p, " -> ", sizeof(z));
-        p = text_an(z, p, zn, sizeof(z));
-        p = text_an(z, p, ")", sizeof(z));
-        wg_text(x, ty, z, 1);
-        ty += zeile;
+    {
+        int zeilen = (int)(h - (ty - y) - 8) / WG_ZEILE_H;
+        wg_hakliste_zeichnen(&update_liste, (int32_t)x, (int32_t)y, 0, (int)(ty - y), (int)w - 4, zeilen,
+                             update_ergebnis_anzahl, update_angehakt, update_zeilentext);
     }
 }
 
 #define UPDATE_SCHLIESSEN 1
 #define UPDATE_SUCHEN     2
 #define UPDATE_EINSPIELEN 3
+#define UPDATE_ALLE       4
+#define UPDATE_KEINE      5
 
 static struct wm_menubar update_menu = {
     .menu_count = 2,
@@ -3564,8 +3543,10 @@ static struct wm_menubar update_menu = {
         { .title = "Datei", .item_count = 1, .items = {
             { "Schliessen", UPDATE_SCHLIESSEN, 1, 0 },
         }},
-        { .title = "Ansicht", .item_count = 2, .items = {
+        { .title = "Ansicht", .item_count = 4, .items = {
             { "Nach Updates suchen", UPDATE_SUCHEN, 1, 0 },
+            { "Alle anhaken", UPDATE_ALLE, 1, 0 },
+            { "Alle abhaken", UPDATE_KEINE, 1, 0 },
             { "Angehakte einspielen", UPDATE_EINSPIELEN, 1, 0 },
         }}
     }
@@ -3580,6 +3561,8 @@ static void update_menu_click(int win_id, int item_id) {
         wm_mark_dirty();
     } else if (item_id == UPDATE_EINSPIELEN) {
         update_einspielen();
+    } else if (item_id == UPDATE_ALLE || item_id == UPDATE_KEINE) {
+        if (update_status == 0) alle_setzen(update_angehakt, update_ergebnis_anzahl, item_id == UPDATE_ALLE);
     }
 }
 
@@ -3590,27 +3573,17 @@ static void update_event(int id, int type, int p1, int p2) {
         return;
     }
 
-    if (type == WM_EVENT_CLICK && update_status == 0) {
+    if (update_status != 0) return;
+    if (type == WM_EVENT_CLICK && update_details_y >= 0) {
         int32_t ox, oy;
         wm_client_offset(id, &ox, &oy);
-        int32_t local_y = p2 - oy;
-
-        if (update_details_y >= 0 && local_y >= update_details_y && local_y < update_details_y + 14 &&
-            p1 - ox < 90) {
+        if (wg_knopf_getroffen(0, update_details_y, 96, WG_KNOPF_H, p1 - ox, p2 - oy)) {
             update_details_offen = !update_details_offen;
             wm_mark_dirty();
             return;
         }
-
-        for (int i = 0; i < update_zeilen_anzahl; i++) {
-            if (local_y >= update_zeile_y[i] && local_y < update_zeile_y[i] + 14) {
-                int idx = update_zeile_ergebnis_index[i];
-                update_angehakt[idx] = !update_angehakt[idx];
-                wm_mark_dirty();
-                break;
-            }
-        }
     }
+    if (update_ergebnis_anzahl > 0) hakliste_ereignis(&update_liste, update_angehakt, id, type, p1, p2);
 }
 
 void programm_update_open(void) {
@@ -3629,7 +3602,7 @@ void programm_update_open(void) {
     update_einstellungen_laden(&e);
     if (e.updates_deaktiviert) update_status = -4;
 
-    update_win_id = wm_create_window("Update", 180, 40, 500, 480, 0);
+    update_win_id = wm_create_window("Update", 160, 40, 560, 480, 0);
     if (update_win_id >= 0) {
         wm_set_menubar(update_win_id, &update_menu, update_menu_click);
         wm_menubar_knoepfe(update_win_id, 1);
@@ -3666,9 +3639,8 @@ static char sicherung_ausgewaehlt[MANIFEST_SICHERUNG_NAME_LAENGE];
 static char sicherung_dateien[MANIFEST_MAX_EINTRAEGE][MANIFEST_PFAD_LAENGE];
 static int sicherung_dateien_anzahl = 0;
 static int sicherung_datei_angehakt[MANIFEST_MAX_EINTRAEGE];
-static int sicherung_datei_zeile_index[32];
-static int32_t sicherung_datei_zeile_y[32];
-static int sicherung_datei_zeilen_anzahl = 0;
+static struct wg_hakliste sicherung_datei_liste;
+static void sicherung_zeilentext(int i, char* z, int max) { text_an(z, 0, sicherung_dateien[i], max); }
 
 static struct manifest sicherung_puffer;   /* static: zu gross fuer den Stack */
 
@@ -3708,6 +3680,7 @@ static void sicherung_oeffnen(const char* name) {
         sicherung_ausgewaehlt, sicherung_dateien, MANIFEST_MAX_EINTRAEGE);
     if (sicherung_dateien_anzahl < 0) sicherung_dateien_anzahl = 0;
     memset(sicherung_datei_angehakt, 0, sizeof(sicherung_datei_angehakt));
+    sicherung_datei_liste.erster = 0; sicherung_datei_liste.zieh = 0;
     sicherung_ansicht = SICHERUNG_ANSICHT_DATEIEN;
     wm_mark_dirty();
 }
@@ -3755,6 +3728,11 @@ static void sicherung_wiederherstellen_innen(void) {
     programm_hinweis_open("Sicherung", z1, "", "");
 }
 
+static int sicherung_alle_gesetzt(void) {
+    for (int i = 0; i < sicherung_dateien_anzahl; i++) if (!sicherung_datei_angehakt[i]) return 0;
+    return sicherung_dateien_anzahl > 0;
+}
+
 static void sicherung_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
     (void)id;
     fb_fill_rect(x, y, w, h, WG_HINTERGRUND);
@@ -3779,7 +3757,7 @@ static void sicherung_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t
     }
 
     /* SICHERUNG_ANSICHT_DATEIEN */
-    sicherung_datei_zeilen_anzahl = 0;
+    sicherung_datei_liste.zeilen = 0;
 
     char kopf[64];
     int kp = text_an(kopf, 0, "Sicherung ", sizeof(kopf));
@@ -3791,27 +3769,16 @@ static void sicherung_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t
     if (sicherung_dateien_anzahl == 0) {
         wg_text(x, ty, "  Diese Sicherung enthaelt keine Dateien.", 1);
     } else {
-        int max_zeilen = (int)((440u - 44u - (ty - y)) / zeile);
-        int gezeigt = sicherung_dateien_anzahl;
-        if (gezeigt > max_zeilen) gezeigt = max_zeilen;
-        if (gezeigt > 32) gezeigt = 32;
-        if (gezeigt < 0) gezeigt = 0;
-        sicherung_datei_zeilen_anzahl = gezeigt;
-
-        for (int i = 0; i < gezeigt; i++) {
-            sicherung_datei_zeile_index[i] = i;
-            sicherung_datei_zeile_y[i] = (int32_t)(ty - y);
-            wg_haekchen(x, ty, sicherung_dateien[i], sicherung_datei_angehakt[i], 1);
-            ty += zeile;
-        }
-        if (gezeigt < sicherung_dateien_anzahl) {
-            wg_text(x, ty, "... und weitere (nicht ankreuzbar, Fenster zu klein)", 1);
-        }
+        int zeilen = (int)(h - (ty - y) - 12 - WG_KNOPF_H - 8 - 4) / WG_ZEILE_H;
+        wg_hakliste_zeichnen(&sicherung_datei_liste, (int32_t)x, (int32_t)y, 0, (int)(ty - y), (int)w - 4, zeilen,
+                             sicherung_dateien_anzahl, sicherung_datei_angehakt, sicherung_zeilentext);
     }
 
     wg_knopf(x, y + (int32_t)h - 12 - WG_KNOPF_H, 90, WG_KNOPF_H, "Zurueck", 0, 1);
     wg_knopf(x + 100, y + (int32_t)h - 12 - WG_KNOPF_H, 160, WG_KNOPF_H,
              "Wiederherstellen", 0, sicherung_dateien_anzahl > 0);
+    wg_knopf(x + 270, y + (int32_t)h - 12 - WG_KNOPF_H, 130, WG_KNOPF_H,
+             sicherung_alle_gesetzt() ? "Alle abhaken" : "Alle anhaken", 0, sicherung_dateien_anzahl > 0);
 }
 
 #define SICHERUNG_SCHLIESSEN     1
@@ -3855,6 +3822,8 @@ static void sicherung_event(int id, int type, int p1, int p2) {
         return;
     }
 
+    if (sicherung_ansicht == SICHERUNG_ANSICHT_DATEIEN &&
+        hakliste_ereignis(&sicherung_datei_liste, sicherung_datei_angehakt, id, type, p1, p2)) return;
     if (type != WM_EVENT_CLICK) return;
 
     int32_t ox, oy;
@@ -3891,13 +3860,9 @@ static void sicherung_event(int id, int type, int p1, int p2) {
             sicherung_wiederherstellen();
             return;
         }
-        for (int i = 0; i < sicherung_datei_zeilen_anzahl; i++) {
-            int idx = sicherung_datei_zeile_index[i];
-            if (wg_haekchen_getroffen(0, sicherung_datei_zeile_y[i], sicherung_dateien[idx], rx, ry)) {
-                sicherung_datei_angehakt[idx] = !sicherung_datei_angehakt[idx];
-                wm_mark_dirty();
-                break;
-            }
+        if (sicherung_dateien_anzahl > 0 &&
+            wg_knopf_getroffen(270, (int32_t)ch - 12 - WG_KNOPF_H, 130, WG_KNOPF_H, rx, ry)) {
+            alle_setzen(sicherung_datei_angehakt, sicherung_dateien_anzahl, !sicherung_alle_gesetzt());
         }
     }
 }
@@ -4668,9 +4633,7 @@ WM_ID_REG(scandisk_win_id)
 static struct scandisk_problem scandisk_probleme[SCANDISK_MAX_PROBLEME];
 static int scandisk_problem_anzahl = 0;
 static int scandisk_angehakt[SCANDISK_MAX_PROBLEME];
-static int scandisk_zeile_index[32];
-static int32_t scandisk_zeile_y[32];
-static int scandisk_zeilen_anzahl = 0;
+static struct wg_hakliste scandisk_liste;
 /* -3 = noch nicht geprueft, 0 = geprueft (siehe scandisk_problem_anzahl) */
 static int scandisk_status = -3;   /* -4 = Pruefung gescheitert (scandisk_fehltext) */
 static char scandisk_fehltext[80] = "";
@@ -4727,6 +4690,7 @@ static void scandisk_hintergrund_entry(void) {
     kernel_unlock();
 
     memset(scandisk_angehakt, 0, sizeof(scandisk_angehakt));
+    scandisk_liste.erster = 0; scandisk_liste.zieh = 0;
     if (anzahl < 0) {
         /* Eine gescheiterte Pruefung darf nicht wie "alles in Ordnung" aussehen. */
         scandisk_problem_anzahl = 0;
@@ -4963,15 +4927,22 @@ static void scandisk_angehakte_reparieren(void) {
     scandisk_reparatur_durchfuehren();
 }
 
+static void scandisk_zeilentext(int i, char* z, int max) {
+    struct scandisk_problem* pr = &scandisk_probleme[i];
+    int p = text_an(z, 0, tr(scandisk_art_name(pr)), max);   /* Teile einzeln uebersetzen (Zahlen dazwischen) */
+    p = text_an(z, p, ": ", max);
+    text_an(z, p, tr(pr->beschreibung), max);
+}
+
 static void scandisk_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
-    (void)id; (void)w; (void)h;
+    (void)id;
     if (scandisk_laeuft) wg_zeiger_bereich((int32_t)x, (int32_t)y, (int32_t)w, (int32_t)h, CURSOR_ARBEIT);   /* arbeitet im Hintergrund */
     fb_fill_rect(x, y, w, h, WG_HINTERGRUND);
     scandisk_temp_zeichnen(x, y, h, !scandisk_laeuft);   /* waehrend der Pruefung nicht leeren: Schreiben wuerde sie neu starten */
 
     uint32_t zeile = 14;
     uint32_t ty = y;
-    scandisk_zeilen_anzahl = 0;
+    scandisk_liste.zeilen = 0;
 
     if (scandisk_laeuft) {
         wg_text(x, ty, "Wird im Hintergrund geprueft...", 0);
@@ -5028,27 +4999,10 @@ static void scandisk_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t 
     }
     ty += zeile + 4;
 
-    int max_zeilen = (int)((440u - 64u - (ty - y)) / zeile);   /* 64: Knoepfe + TEMP-Zeile */
-    int gezeigt = scandisk_problem_anzahl;
-    if (gezeigt > max_zeilen - 1) gezeigt = max_zeilen - 1;
-    if (gezeigt > 32) gezeigt = 32;
-    if (gezeigt < 0) gezeigt = 0;
-    scandisk_zeilen_anzahl = gezeigt;
-
-    for (int i = 0; i < gezeigt; i++) {
-        struct scandisk_problem* pr = &scandisk_probleme[i];
-        scandisk_zeile_index[i] = i;
-        scandisk_zeile_y[i] = (int32_t)(ty - y);
-
-        char z[100];
-        int p = text_an(z, 0, tr(scandisk_art_name(pr)), sizeof(z));   /* Teile einzeln uebersetzen (Zahlen dazwischen) */
-        p = text_an(z, p, ": ", sizeof(z));
-        text_an(z, p, tr(pr->beschreibung), sizeof(z));
-        wg_haekchen(x, ty, z, scandisk_angehakt[i], 1);
-        ty += zeile;
-    }
-    if (gezeigt < scandisk_problem_anzahl) {
-        wg_text(x, ty, "... und weitere (nicht ankreuzbar, Fenster zu klein)", 1);
+    {
+        int zeilen = (int)(h - (ty - y) - 12 - WG_KNOPF_H - 18 - 8 - 4) / WG_ZEILE_H;   /* unten: TEMP-Zeile + Knoepfe */
+        wg_hakliste_zeichnen(&scandisk_liste, (int32_t)x, (int32_t)y, 0, (int)(ty - y), (int)w - 4, zeilen,
+                             scandisk_problem_anzahl, scandisk_angehakt, scandisk_zeilentext);
     }
 
     wg_knopf(x, y + (int32_t)h - 12 - WG_KNOPF_H, 110, WG_KNOPF_H, "Jetzt pruefen", 0, 1);
@@ -5058,6 +5012,8 @@ static void scandisk_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t 
 #define SCANDISK_SCHLIESSEN 1
 #define SCANDISK_PRUEFEN    2
 #define SCANDISK_REPARIEREN 3
+#define SCANDISK_ALLE       4
+#define SCANDISK_KEINE      5
 
 static struct wm_menubar scandisk_menu = {
     .menu_count = 2,
@@ -5066,8 +5022,10 @@ static struct wm_menubar scandisk_menu = {
             { "Jetzt pruefen", SCANDISK_PRUEFEN, 1, 0 },
             { "Schliessen", SCANDISK_SCHLIESSEN, 1, 0 },
         }},
-        { .title = "Ansicht", .item_count = 1, .items = {
+        { .title = "Ansicht", .item_count = 3, .items = {
             { "Angehakte reparieren", SCANDISK_REPARIEREN, 1, 0 },
+            { "Alle anhaken", SCANDISK_ALLE, 1, 0 },
+            { "Alle abhaken", SCANDISK_KEINE, 1, 0 },
         }}
     }
 };
@@ -5081,6 +5039,8 @@ static void scandisk_menu_click(int win_id, int item_id) {
         wm_mark_dirty();
     } else if (item_id == SCANDISK_REPARIEREN) {
         scandisk_angehakte_reparieren();
+    } else if (item_id == SCANDISK_ALLE || item_id == SCANDISK_KEINE) {
+        if (!scandisk_laeuft && scandisk_status == 0) alle_setzen(scandisk_angehakt, scandisk_problem_anzahl, item_id == SCANDISK_ALLE);
     }
 }
 
@@ -5091,6 +5051,8 @@ static void scandisk_event(int id, int type, int p1, int p2) {
         return;
     }
 
+    if (!scandisk_laeuft && scandisk_status == 0 &&
+        hakliste_ereignis(&scandisk_liste, scandisk_angehakt, id, type, p1, p2)) return;
     if (type != WM_EVENT_CLICK) return;
     if (scandisk_laeuft) return;   /* laeuft im Hintergrund — Knoepfe sind bewusst inaktiv, siehe scandisk_paint() */
 
@@ -5117,23 +5079,6 @@ static void scandisk_event(int id, int type, int p1, int p2) {
         wg_knopf_getroffen(120, (int32_t)ch - 12 - WG_KNOPF_H, 160, WG_KNOPF_H, rx, ry)) {
         scandisk_angehakte_reparieren();
         return;
-    }
-
-    if (scandisk_status == 0) {
-        for (int i = 0; i < scandisk_zeilen_anzahl; i++) {
-            int idx = scandisk_zeile_index[i];
-            struct scandisk_problem* pr = &scandisk_probleme[idx];
-            char z[100];
-            int p = text_an(z, 0, tr(scandisk_art_name(pr)), sizeof(z));   /* Teile einzeln uebersetzen (Zahlen dazwischen) */
-            p = text_an(z, p, ": ", sizeof(z));
-            text_an(z, p, tr(pr->beschreibung), sizeof(z));
-
-            if (wg_haekchen_getroffen(0, scandisk_zeile_y[i], z, rx, ry)) {
-                scandisk_angehakt[idx] = !scandisk_angehakt[idx];
-                wm_mark_dirty();
-                break;
-            }
-        }
     }
 }
 
@@ -5732,42 +5677,60 @@ void programm_usbcfg_open(void) {
  * ═══════════════════════════════════════════ */
 
 #define WH_Y_STATUS   0
-#define WH_Y_HAKEN1   44
-#define WH_Y_HAKEN2   100
-#define WH_Y_KNOPF1   160
-#define WH_Y_KNOPF2   192
-#define WH_Y_KNOPF3   224
+#define WH_Y_HAKEN1   74
+#define WH_Y_HAKEN2   130
+#define WH_Y_KNOPF1   180
+#define WH_Y_KNOPF2   212
+#define WH_Y_KNOPF3   244
 #define WH_KNOPF_W    300
-#define WH_Y_KNOPF4   288
+#define WH_Y_WAHL     228
 #define WH_TXT_SICHERN  "Letzte funktionierende Version automatisch sichern"
-#define WH_TXT_REPARATUR "Automatische Reparatur anbieten"
+#define WH_TXT_REPARATUR "Automatische Wiederherstellung anbieten"
 
-static int wh_win_id = -1;
-WM_ID_REG(wh_win_id)
 static const char* wh_meldung = 0;
+static char wh_wahl[WH_GEN_MAX][32];
+static int wh_wahl_n = 0;
+static int wh_frage = 0;          /* 1 = Rueckfrage "Sicherung zurueckspielen?" offen */
+#define WH_X2 282
+#undef  WH_KNOPF_W
+#define WH_KNOPF_W 270
+#define WH_Y_MELD 278
 
-static void wiederh_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
-    (void)id;
+static int wh_an(char* z, int n, const char* t) { while (*t && n < 94) z[n++] = *t++; return n; }
+/* "23.12.2026 18:15, v0.3.2" */
+static int wh_stand_text(char* z, int n, const struct wh_gen* g) {
+    n = wh_an(z, n, g->datum[0] ? g->datum : "?");
+    if (g->version[0]) { n = wh_an(z, n, ", v"); n = wh_an(z, n, g->version); }
+    else n = wh_an(z, n, tr(", Version unbekannt"));
+    return n;
+}
+
+void wh_seite_zeichnen(uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
     fb_fill_rect(x, y, w, h, WG_HINTERGRUND);
     uint8_t cfg = wh_cfg_laden();
     int via = wh_via_bootmanager();
 
-    char datum[32];
-    datum[0] = 0;
-    int sich = wh_sicherung_vorhanden(datum);
+    const struct wh_gen* g;
+    int gn = wh_staende(&g);
+    if (gn > 2) gn = 2;
 
     wg_text(x, y + WH_Y_STATUS, via ? "Gestartet ueber den Bootmanager: ja"
                                     : "Gestartet ueber den Bootmanager: nein", 0);
-    if (sich) {
-        char z[64] = "Sicherung vorhanden: ";
-        int n = 0; while (z[n]) n++;
-        for (int i = 0; datum[i] && n < 62; i++) z[n++] = datum[i];
-        z[n] = 0;
+    {
+        char z[96]; int n = wh_an(z, 0, tr("Dieses System: v")); n = wh_an(z, n, WIN95OS_VERSION); z[n] = 0;
         wg_text(x, y + WH_Y_STATUS + 14, z, 0);
-    } else {
-        wg_text(x, y + WH_Y_STATUS + 14, "Sicherung vorhanden: nein", 0);
+        for (int i = 0; i < gn; i++) {
+            n = wh_an(z, 0, tr(i ? "Sicherung 2: " : "Sicherung 1: "));
+            n = wh_stand_text(z, n, &g[i]);
+            if (g[i].pruef == WH_PRUEF_OK) n = wh_an(z, n, " - ok");
+            else if (g[i].pruef == WH_PRUEF_OHNE_SUMME) n = wh_an(z, n, tr(" - ohne Pruefsumme"));
+            else if (g[i].pruef == WH_PRUEF_KAPUTT) n = wh_an(z, n, tr(" - BESCHAEDIGT"));
+            z[n] = 0;
+            wg_text(x, y + WH_Y_STATUS + 28 + i * 14, z, 0);
+        }
+        if (!gn) wg_text(x, y + WH_Y_STATUS + 28, "Sicherung vorhanden: nein", 0);
     }
-    wg_text(x, y + WH_Y_STATUS + 28, "Nichts hier laeuft von selbst, ausser du setzt einen Haken.", 1);
+    wg_text(x, y + WH_Y_STATUS + 58, "Nichts hier laeuft von selbst, ausser du setzt einen Haken.", 1);
 
     wg_haekchen(x, y + WH_Y_HAKEN1, WH_TXT_SICHERN, (cfg & WH_AUTO_SICHERN) != 0, 1);
     wg_text(x + 20, y + WH_Y_HAKEN1 + 18, "Nach einem gelungenen Start wird der Kernel", 1);
@@ -5775,80 +5738,99 @@ static void wiederh_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h
 
     wg_haekchen(x, y + WH_Y_HAKEN2, WH_TXT_REPARATUR, (cfg & WH_AUTO_REPARATUR) != 0, 1);
     wg_text(x + 20, y + WH_Y_HAKEN2 + 18, "Der Bootmanager zaehlt Fehlstarts und fragt nach", 1);
-    wg_text(x + 20, y + WH_Y_HAKEN2 + 32, "dem dritten, ob repariert werden soll.", 1);
+    wg_text(x + 20, y + WH_Y_HAKEN2 + 32, "dem dritten, ob er wiederherstellen soll.", 1);
 
     int laeuft = wh_sicherung_laeuft();
+    if (wh_frage) {
+        wg_text(x, y + WH_Y_KNOPF1, "Kernel und, falls gesichert, Bootloader werden durch die gesicherten", 0);
+        wg_text(x, y + WH_Y_KNOPF1 + 14, "Dateien ersetzt; die jetzigen werden nicht zusaetzlich gesichert.", 0);
+        wg_text(x, y + WH_Y_KNOPF1 + 28, "Wirkt ab dem naechsten Start.", 1);
+        for (int i = 0; i < wh_wahl_n; i++) {
+            char z[96]; int n = wh_an(z, 0, i ? "2: " : "1: ");
+            for (int k = 0; k < gn; k++) if (!strcmp(g[k].name, wh_wahl[i])) n = wh_stand_text(z, n, &g[k]);
+            z[n] = 0;
+            wg_knopf(x, y + WH_Y_WAHL + i * 30, 300, WG_KNOPF_H, z, 0, 1);
+        }
+        wg_knopf(x, y + WH_Y_WAHL + wh_wahl_n * 30 + 6, 140, WG_KNOPF_H, "Abbrechen", 0, 1);
+        return;
+    }
     wg_knopf(x, y + WH_Y_KNOPF1, WH_KNOPF_W, WG_KNOPF_H, "Sicherung jetzt anlegen", 0, !laeuft);
+    wg_knopf(x + WH_X2, y + WH_Y_KNOPF1, WH_KNOPF_W, WG_KNOPF_H, "Sicherung zurueckspielen...", 0, gn && !laeuft);
     wg_knopf(x, y + WH_Y_KNOPF2, WH_KNOPF_W, WG_KNOPF_H, "Neustart: Erweiterter Start...", 0, via && !laeuft);
-    wg_knopf(x, y + WH_Y_KNOPF3, WH_KNOPF_W, WG_KNOPF_H, "Neustart: Wiederherstellung...", 0, via && !laeuft);
+    wg_knopf(x + WH_X2, y + WH_Y_KNOPF2, WH_KNOPF_W, WG_KNOPF_H, "Neustart: Wiederherstellung...", 0, via && !laeuft);
 
-    wg_knopf(x, y + WH_Y_KNOPF4, WH_KNOPF_W, WG_KNOPF_H, "Erweiterte Sicherung...", 0, 1);
+    wg_knopf(x, y + WH_Y_KNOPF3, WH_KNOPF_W, WG_KNOPF_H, "Erweiterte Sicherung...", 0, 1);
+    wg_knopf(x + WH_X2, y + WH_Y_KNOPF3, WH_KNOPF_W, WG_KNOPF_H, "Sicherung pruefen", 0, gn && !laeuft);
 
     if (laeuft) {
-        char z[48] = "Sicherung laeuft... ";
-        int n = 0; while (z[n]) n++;
+        char z[48];
+        int n = 0; const char* t = wh_auftrag_art() == WH_ART_ZURUECK ? "Zurueckspielen laeuft... "
+                                 : wh_auftrag_art() == WH_ART_PRUEFEN ? "Pruefung laeuft... " : "Sicherung laeuft... ";
+        t = tr(t);
+        while (t[n]) { z[n] = t[n]; n++; }
         int p = wh_sicherung_prozent();
         if (p >= 100) z[n++] = '1', z[n++] = '0', z[n++] = '0';
         else { if (p >= 10) z[n++] = (char)('0' + p / 10); z[n++] = (char)('0' + p % 10); }
         z[n++] = ' '; z[n++] = '%'; z[n] = 0;
-        wg_text(x, y + WH_Y_KNOPF3 + WG_KNOPF_H + 10, z, 0);
-    } else if (wh_sicherung_ergebnis() == 0 && wh_meldung) {
-        wg_text(x, y + WH_Y_KNOPF3 + WG_KNOPF_H + 10, "Sicherung angelegt.", 0);
-    } else if (wh_sicherung_ergebnis() < 0 && wh_meldung) {
-        wg_text(x, y + WH_Y_KNOPF3 + WG_KNOPF_H + 10, "Sicherung fehlgeschlagen.", 0);
-    } else if (wh_meldung) wg_text(x, y + WH_Y_KNOPF3 + WG_KNOPF_H + 10, wh_meldung, 0);
+        wg_text(x, y + WH_Y_MELD, z, 0);
+    } else if (wh_meldung && wh_sicherung_ergebnis() == 0) {
+        wg_text(x, y + WH_Y_MELD, wh_auftrag_art() == WH_ART_ZURUECK ? "Sicherung zurueckgespielt. Wirkt ab dem naechsten Start."
+                                  : wh_auftrag_art() == WH_ART_PRUEFEN ? "Pruefung beendet." : "Sicherung angelegt.", 0);
+    } else if (wh_meldung && wh_sicherung_ergebnis() < 0) {
+        wg_text(x, y + WH_Y_MELD, wh_auftrag_art() == WH_ART_ZURUECK ? "Zurueckspielen fehlgeschlagen."
+                                  : wh_auftrag_art() == WH_ART_PRUEFEN ? "Pruefung fehlgeschlagen." : "Sicherung fehlgeschlagen.", 0);
+    } else if (wh_meldung) wg_text(x, y + WH_Y_MELD, wh_meldung, 0);
     else if (!via)
-        wg_text(x, y + WH_Y_KNOPF3 + WG_KNOPF_H + 10, "Die Neustart-Knoepfe brauchen den Bootmanager.", 1);
+        wg_text(x, y + WH_Y_MELD, "Die Neustart-Knoepfe brauchen den Bootmanager.", 1);
 }
 
-static void wiederh_event(int id, int type, int p1, int p2) {
-    if (type == WM_EVENT_CLOSE) {
-        wm_destroy_window(id);
-        wh_win_id = -1;
-        return;
-    }
-    if (type != WM_EVENT_CLICK) return;
-
-    int32_t ox, oy;
-    wm_client_offset(id, &ox, &oy);
-    int32_t rx = p1 - ox, ry = p2 - oy;
+/* rx/ry relativ zur Seite */
+void wh_seite_klick(int32_t rx, int32_t ry) {
     uint8_t cfg = wh_cfg_laden();
-    int via = wh_via_bootmanager();
+    int via = wh_via_bootmanager(), frei = !wh_sicherung_laeuft();
 
     if (wg_haekchen_getroffen(0, WH_Y_HAKEN1, WH_TXT_SICHERN, rx, ry)) {
         wh_cfg_speichern(cfg ^ WH_AUTO_SICHERN);
         wh_meldung = 0;
-        wm_mark_dirty();
     } else if (wg_haekchen_getroffen(0, WH_Y_HAKEN2, WH_TXT_REPARATUR, rx, ry)) {
         wh_cfg_speichern(cfg ^ WH_AUTO_REPARATUR);
         wh_meldung = 0;
-        wm_mark_dirty();
-    } else if (wg_knopf_getroffen(0, WH_Y_KNOPF1, WH_KNOPF_W, WG_KNOPF_H, rx, ry)) {
+    } else if (wh_frage) {
+        for (int i = 0; i < wh_wahl_n; i++)
+            if (wg_knopf_getroffen(0, WH_Y_WAHL + i * 30, 300, WG_KNOPF_H, rx, ry)) {
+                wh_frage = 0; wh_meldung = "x";
+                wh_zurueckspielen_starten(wh_wahl[i]);
+                return;
+            }
+        if (wg_knopf_getroffen(0, WH_Y_WAHL + wh_wahl_n * 30 + 6, 140, WG_KNOPF_H, rx, ry)) wh_frage = 0;
+    } else if (frei && wg_knopf_getroffen(0, WH_Y_KNOPF1, WH_KNOPF_W, WG_KNOPF_H, rx, ry)) {
         wh_meldung = "x";   /* Merker: Ergebnis nach Ende anzeigen */
         wh_sicherung_starten();
-        wm_mark_dirty();
-    } else if (wg_knopf_getroffen(0, WH_Y_KNOPF4, WH_KNOPF_W, WG_KNOPF_H, rx, ry)) {
+    } else if (frei && wg_knopf_getroffen(WH_X2, WH_Y_KNOPF1, WH_KNOPF_W, WG_KNOPF_H, rx, ry)) {
+        const struct wh_gen* g;
+        int gn = wh_staende(&g);
+        wh_wahl_n = gn > 2 ? 2 : gn;
+        for (int i = 0; i < wh_wahl_n; i++) memcpy(wh_wahl[i], g[i].name, 32);
+        wh_frage = wh_wahl_n > 0;
+    } else if (frei && wg_knopf_getroffen(WH_X2, WH_Y_KNOPF3, WH_KNOPF_W, WG_KNOPF_H, rx, ry)) {
+        if (wh_pruefen_starten() == 0) wh_meldung = "x";
+    } else if (wg_knopf_getroffen(0, WH_Y_KNOPF3, WH_KNOPF_W, WG_KNOPF_H, rx, ry)) {
         programm_sicherung_erw_open();
-    } else if (via && !wh_sicherung_laeuft() && wg_knopf_getroffen(0, WH_Y_KNOPF2, WH_KNOPF_W, WG_KNOPF_H, rx, ry)) {
-        if (wh_neustart_in('E') < 0) { wh_meldung = "Neustart nicht moeglich."; wm_mark_dirty(); }
-    } else if (via && !wh_sicherung_laeuft() && wg_knopf_getroffen(0, WH_Y_KNOPF3, WH_KNOPF_W, WG_KNOPF_H, rx, ry)) {
-        if (wh_neustart_in('R') < 0) { wh_meldung = "Neustart nicht moeglich."; wm_mark_dirty(); }
+    } else if (via && frei && wg_knopf_getroffen(0, WH_Y_KNOPF2, WH_KNOPF_W, WG_KNOPF_H, rx, ry)) {
+        if (wh_neustart_in('E') < 0) wh_meldung = "Neustart nicht moeglich.";
+    } else if (via && frei && wg_knopf_getroffen(WH_X2, WH_Y_KNOPF2, WH_KNOPF_W, WG_KNOPF_H, rx, ry)) {
+        if (wh_neustart_in('R') < 0) wh_meldung = "Neustart nicht moeglich.";
     }
+    wm_mark_dirty();
 }
 
 void programm_wiederherstellung_open(void) {
     if (!richtlinie_erlaubt(RL_KEINE_SYSTEMWERKZEUGE)) return;
-    if (wh_win_id >= 0) {
-        wm_focus_window(wh_win_id);
-        return;
-    }
     wh_meldung = 0;
-    wh_win_id = wm_create_window("Wiederherstellung", 180, 50, 420, 370, 0);
-    if (wh_win_id >= 0) {
-        wm_set_paint_callback(wh_win_id, wiederh_paint);
-        wm_set_event_callback(wh_win_id, wiederh_event);
-    }
+    wh_frage = 0;
+    wiederherstellung_fenster_open();
 }
+
 
 /* ═══════════════════════════════════════════
  * SYSTEMSTEUERUNG-APPLET "NETZWERK" (Phase 8b)
@@ -6097,7 +6079,7 @@ static void netcfg_uebernehmen(void) {
         wm_mark_dirty();
         return;
     }
-    text_an(netcfg_dhcp_status, 0, "Gespeichert (C:\\WIN95OS\\NETWORK.CFG). Pruefe, ob die Adresse belegt ist...", sizeof(netcfg_dhcp_status));
+    text_an(netcfg_dhcp_status, 0, "Gespeichert (C:\\WIN95OS\\SYSTEM\\NETWORK.CFG). Pruefe, ob die Adresse belegt ist...", sizeof(netcfg_dhcp_status));
     netcfg_adresse_pruefen_starten("Eingabe");
     wm_mark_dirty();
 }
@@ -6661,13 +6643,13 @@ static void info_paint(int id, uint32_t x, uint32_t y,
 
     draw_text_at(x, ty, "Enthalten", fg, 0);
     ty += line_h;
-    draw_text_at(x, ty, "  UEFI-Bootloader, eigener Kernel", fg, 0);
+    draw_text_at(x, ty, "  UEFI-Bootloader, eigener Kernel, SMP", fg, 0);
     ty += line_h;
     draw_text_at(x, ty, "  Fenster, Menues, Multitasking", fg, 0);
     ty += line_h;
-    draw_text_at(x, ty, "  PS/2 und serielle Eingabegeraete", fg, 0);
+    draw_text_at(x, ty, "  USB, PS/2 und serielle Eingabegeraete", fg, 0);
     ty += line_h;
-    draw_text_at(x, ty, "  Lange Dateinamen, ACPI-Shutdown", fg, 0);
+    draw_text_at(x, ty, "  FAT32, exFAT, Netzwerk, Bluetooth, Ton", fg, 0);
     ty += line_h;
     draw_text_at(x, ty, "  Geraete-Manager, Systemsteuerung", fg, 0);
     ty += line_h + 10;
@@ -7149,9 +7131,9 @@ void programm_virenscan_pfad_pruefen(const char* pfad) {
 
 #define SYSTST_ICON_SIZE    32
 #define SYSTST_CELL_W       150
-#define SYSTST_CELL_H       70
+#define SYSTST_CELL_H       64          /* 37 Eintraege: 10 Zeilen passen auf 768 Bildzeilen */
 #define SYSTST_COLS         4
-#define SYSTST_ANZAHL       36
+#define SYSTST_ANZAHL       37
 
 static int systst_win_id = -1;
 WM_ID_REG(systst_win_id)
@@ -7212,6 +7194,7 @@ struct systst_eintrag {
 void programm_fingerabdruck_open(void);
 void programm_bildschirme_open(void);
 void programm_mobilfunk_open(void);
+void programm_kameraeinst_open(void);
 static const struct systst_eintrag systst_eintraege[SYSTST_ANZAHL] = {
     { "Sicherheit",       SYM_SICHERHEIT,  programm_sicherheit_open },
     { "Benutzer",         SYM_BENUTZER,   programm_benutzer_open },
@@ -7242,13 +7225,13 @@ static const struct systst_eintrag systst_eintraege[SYSTST_ANZAHL] = {
     { "Festplatten",      SYM_PLATTENVERW, programm_festplatten_open },
     { "Fingerabdruck",    SYM_FINGERABDRUCK, programm_fingerabdruck_open },
     { "Win95OS Sicherheit", SYM_SCHILD, programm_virenscan_open },
-    { "Win95OS Reparatur", SYM_WIEDERHERST, reparatur_applet_open },
     { "Sprache",          SYM_SPRACHE, programm_sprache_open },
     { "Netzlaufwerke",    SYM_NETZWERK, programm_netzlaufwerke_open },
     { "Dateifreigabe",    SYM_FREIGABE, programm_dateifreigabe_open },
     { "Bildschirme",      SYM_ANZEIGE,  programm_bildschirme_open },
     { "Mobilfunk",        SYM_MOBILFUNK, programm_mobilfunk_open },
     { "Uhr",              SYM_RETROWATCH, programm_uhr_open },
+    { "Kamera",           SYM_VIDEO,    programm_kameraeinst_open },
 };
 
 static int systst_auswahl = -1;                 /* markiertes Applet (erster Klick) */
@@ -7377,7 +7360,7 @@ void programm_systemsteuerung_open(void) {
     uint32_t breite = SYSTST_COLS * SYSTST_CELL_W + 20;
     uint32_t hoehe  = ((SYSTST_ANZAHL + SYSTST_COLS - 1) / SYSTST_COLS) * SYSTST_CELL_H + 76;
 
-    systst_win_id = wm_create_window("Systemsteuerung", 130, 40,
+    systst_win_id = wm_create_window("Systemsteuerung", 130, 8,
                                      breite, hoehe, 0);
     if (systst_win_id >= 0) {
         wm_set_menubar(systst_win_id, &systst_menu, systst_menu_click);
@@ -7645,9 +7628,9 @@ static void startw_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h)
     wg_text(x + 12, y + 28, "Dieses Medium enthaelt sowohl ein Live-System", 1);
     wg_text(x + 12, y + 41, "als auch einen Installations-Assistenten.", 1);
     wg_text(x + 12, y + 54, "Wie moechten Sie fortfahren?", 1);
-    wg_text(x + 12, y + 76, "Reparieren: ein installiertes Win95OS auf", 1);
-    wg_text(x + 12, y + 89, "einer anderen Platte retten.", 1);
-    wg_knopf(x + 12, y + h - 12 - WG_KNOPF_H - 34, 150, WG_KNOPF_H, "Reparieren", 0, 1);
+    wg_text(x + 12, y + 76, "Wiederherstellung: ein installiertes Win95OS", 1);
+    wg_text(x + 12, y + 89, "auf einer anderen Platte retten.", 1);
+    wg_knopf(x + 12, y + h - 12 - WG_KNOPF_H - 34, 150, WG_KNOPF_H, "Wiederherstellung", 0, 1);
 
     wg_knopf(x + 12, y + h - 12 - WG_KNOPF_H, 150, WG_KNOPF_H, "Installieren", 0, 1);
     wg_knopf(x + w - 12 - 190, y + h - 12 - WG_KNOPF_H, 190, WG_KNOPF_H, "Live-System ausprobieren", 0, 1);
@@ -8888,6 +8871,80 @@ void programm_tastatur_open(void) {
     if (tast_win_id >= 0) {
         wm_set_paint_callback(tast_win_id, tast_paint);
         wm_set_event_callback(tast_win_id, tast_event);
+    }
+}
+
+/* ═══════════════════════════════════════════
+ * KAMERA: welche der (bis zu zwei) USB-Kameras andere Programme bekommen; Zuordnung hinten/vorne.
+ * Gespeichert in C:\WIN95OS\KAMERA.CFG (uvc.c).
+ * ═══════════════════════════════════════════ */
+#define KAMS_W 420
+#define KAMS_H 260
+static int kams_win_id = -1;
+WM_ID_REG(kams_win_id)
+static const char* kams_meldung = "";
+
+static void kams_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
+    (void)id;
+    fb_fill_rect(x, y, w, h, WG_HINTERGRUND);
+    int n = uvc_anzahl();
+    struct uvc_info hi, vi;
+    int h_da = uvc_info(KAM_HINTEN, &hi) == 0 && hi.rolle == KAM_HINTEN;
+    int v_da = uvc_info(KAM_VORNE, &vi) == 0 && vi.rolle == KAM_VORNE;
+    if (!n) wg_text(x + 8, y + 8, "Keine USB-Kamera angeschlossen.", 0);
+    else {
+        wg_text(x + 8, y + 8, "Hinten:", 0);  wg_text(x + 72, y + 8, h_da ? hi.name : "-", 0);
+        wg_text(x + 8, y + 26, "Vorne:", 0);  wg_text(x + 72, y + 26, v_da ? vi.name : "-", 0);
+    }
+    wg_text(x + 8, y + 54, "Standardkamera", 0);
+    wg_punkt(x + 12, y + 74, "Hinten", uvc_standard_lesen() == KAM_HINTEN, 1);
+    wg_punkt(x + 12, y + 94, "Vorne", uvc_standard_lesen() == KAM_VORNE, 1);
+    wg_text(x + 8, y + 120, "Gilt fuer andere Programme und Webseiten.", 1);
+    wg_text(x + 8, y + 136, "Die Programme Kamera und Konferenz starten damit.", 1);
+    wg_text(x + 8, y + 160, kams_meldung, 0);
+    wg_knopf(x + 40,  y + h - 12 - WG_KNOPF_H, 130, WG_KNOPF_H, "Vertauschen", 0, n > 0);
+    wg_knopf(x + 250, y + h - 12 - WG_KNOPF_H, 110, WG_KNOPF_H, "Schliessen", 0, 1);
+}
+
+static void kams_standard(int rolle) {
+    kams_meldung = uvc_standard_setzen(rolle) == 0 ? "" : "Liess sich nicht speichern.";
+}
+static void kams_tauschen(void) {
+    int r = uvc_vertauschen();
+    if (r >= 0) kams_meldung = r == 0 ? "Zuordnung vertauscht und gespeichert." : "Vertauscht - liess sich nicht speichern.";
+}
+
+static void kams_event(int id, int type, int p1, int p2) {
+    if (type == WM_EVENT_CLOSE) { wm_destroy_window(id); kams_win_id = -1; wm_mark_dirty(); return; }
+    if (type == WM_EVENT_KEY) {
+        char c = (char)p1;
+        if (c == 27) { wm_destroy_window(id); kams_win_id = -1; }
+        else if (c == 'h' || c == 'H') kams_standard(KAM_HINTEN);
+        else if (c == 'v' || c == 'V') kams_standard(KAM_VORNE);
+        else if (c == 't' || c == 'T') kams_tauschen();
+        wm_mark_dirty(); return;
+    }
+    if (type != WM_EVENT_CLICK) return;
+    int32_t ox, oy;
+    wm_client_offset(id, &ox, &oy);
+    int32_t rx = p1 - ox, ry = p2 - oy;
+    int32_t cx, cy; uint32_t cw, ch;
+    wm_get_client_rect(id, &cx, &cy, &cw, &ch);
+    (void)cx; (void)cy;
+    if (wg_punkt_getroffen(12, 74, "Hinten", rx, ry)) kams_standard(KAM_HINTEN);
+    else if (wg_punkt_getroffen(12, 94, "Vorne", rx, ry)) kams_standard(KAM_VORNE);
+    else if (wg_knopf_getroffen(40, (int32_t)ch - 12 - WG_KNOPF_H, 130, WG_KNOPF_H, rx, ry)) kams_tauschen();
+    else if (wg_knopf_getroffen(250, (int32_t)ch - 12 - WG_KNOPF_H, 110, WG_KNOPF_H, rx, ry)) { wm_destroy_window(id); kams_win_id = -1; }
+    wm_mark_dirty();
+}
+
+void programm_kameraeinst_open(void) {
+    if (kams_win_id >= 0) { wm_focus_window(kams_win_id); return; }
+    kams_meldung = "";
+    kams_win_id = wm_create_window("Kamera", 220, 140, KAMS_W, KAMS_H, 0);
+    if (kams_win_id >= 0) {
+        wm_set_paint_callback(kams_win_id, kams_paint);
+        wm_set_event_callback(kams_win_id, kams_event);
     }
 }
 

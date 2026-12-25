@@ -21,7 +21,7 @@ jeder Bildschirm ist ein eigener UEFI-Framebuffer (GOP), den der Bootloader beim
 - Skalierung (UI-Zoom) und Drehung sind mit mehreren Bildschirmen aus.
 - Alle Bildschirme müssen dasselbe Pixelformat haben wie der Hauptbildschirm, sonst wird der Bildschirm ignoriert.
 - **Hauptbildschirm wählen:** Systemsteuerung → Bildschirme (Bildschirm in der Karte anklicken, „Zum Hauptbildschirm machen“) oder `bildschirme haupt <Nummer>`.
-  Gespeichert in `C:\WIN95OS\MONITORE.CFG` (`HAUPT=<Nummer in der Reihenfolge der Firmware>`), wirkt **nach dem Neustart**. Der gewählte Bildschirm liegt dann bei (0,0)
+  Gespeichert in `C:\WIN95OS\SYSTEM\MONITORE.CFG` (`HAUPT=<Nummer in der Reihenfolge der Firmware>`), wirkt **nach dem Neustart**. Der gewählte Bildschirm liegt dann bei (0,0)
   und hat Start-Menü, Schnellstart und Uhr; die anderen folgen rechts daneben. Bis zum Anwenden (früher Start) erscheinen die ersten Startmeldungen auf dem Bildschirm, den die Firmware zuerst nennt.
 - Anordnung: nur nebeneinander von links nach rechts (Reihenfolge = Hauptbildschirm zuerst); freies Ziehen (oben/unten versetzt) gibt es **noch nicht**.
 - Desktop-Symbole, Bildschirmschoner (Sternenfeld/Logos laufen über alle Bildschirme), Bildschirmfoto (ganzer Desktop) und Bildschirmfreigabe (ganzer Desktop) arbeiten mit allen Bildschirmen. Noch nicht: absolute Zeigegeräte (Tablet/Touch) bedienen nur den Hauptbildschirm; der Hinweistext des Bildschirmfotos steht mittig über dem ganzen Desktop (liegt auf der Grenze).

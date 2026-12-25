@@ -46,7 +46,7 @@
  * USBCFG_STATUS.md fuer die Einordnung).
  */
 
-#define USBCFG_PFAD "C:\\WIN95OS\\USBCFG.DAT"
+#define USBCFG_PFAD "C:\\WIN95OS\\SYSTEM\\USBCFG.DAT"
 #define USBCFG_PFAD_ALT "C:\\SYSTEM\\USBCFG.DAT"   /* bis 23.10.2026 */
 
 struct usb_einstellungen {

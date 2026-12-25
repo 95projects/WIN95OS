@@ -87,6 +87,8 @@ void _start(void) {
         print("Notepad: Fenster konnte nicht erstellt werden\n");
         sys_exit();
     }
+    {   static const struct menue_eintrag M[] = { { "Alles markieren", 'a', 1, MENUE_AKTIV }, { "Kopieren", 'c', 1, MENUE_AKTIV }, { "Ausschneiden", 'x', 1, MENUE_AKTIV }, { "Einfuegen", 'v', 1, MENUE_AKTIV } };
+        win_menue(win_id, M, 4); }
 
     redraw();
 

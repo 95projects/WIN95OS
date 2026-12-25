@@ -84,7 +84,7 @@ int update_anwenden(struct update_quelle* quelle, const struct manifest* update,
  * PRO-BENUTZER, siehe konten.h) — die Update-Quelle und der
  * Auto-Suche-Schalter sind SYSTEMWEITE Einstellungen, unabhaengig
  * davon, wer gerade angemeldet ist. */
-#define UPDATE_EINSTELLUNGEN_PFAD "C:\\WIN95OS\\UPDATE.CFG"
+#define UPDATE_EINSTELLUNGEN_PFAD "C:\\WIN95OS\\SYSTEM\\UPDATE.CFG"
 #define UPDATE_EINSTELLUNGEN_PFAD_ALT "C:\\SYSTEM\\UPDATE.CFG"   /* bis 23.10.2026 */
 #define UPDATE_QUELLORDNER_LAENGE 96
 #define UPDATE_QUELLORDNER_LAENGE_ALT 64   /* bis v0.3.0; alte UPDATE.CFG werden uebernommen */

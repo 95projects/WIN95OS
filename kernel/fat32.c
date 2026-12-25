@@ -2137,8 +2137,8 @@ int fat32_finde_ort(uint32_t dir_cluster, const char* name,
             if (e->attributes == 0x08) continue;    /* Datentraegername (Volume Label) */
 
             /* Erst der Kurzname */
-            int passt = 1;
-            for (int k = 0; k < 11; k++) {
+            int passt = kurzname_moeglich(name);   /* Dez 2026: sonst traf "a.cfg.ok" die Datei "a.cfg" */
+            for (int k = 0; passt && k < 11; k++) {
                 if (e->name[k] != gesucht[k]) { passt = 0; break; }
             }
 

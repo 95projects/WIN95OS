@@ -7,6 +7,7 @@
 #define WIEDERHERSTELLUNG_H
 
 #include <stdint.h>
+#include "../boot/sicherung_ordner.h"
 
 /*
  * Wiederherstellung (Systemsteuerung > Wiederherstellung + Bootmanager)
@@ -18,8 +19,7 @@
  * Wiederherstellung) passieren nur auf Knopfdruck.
  *
  * Konfiguration: C:\EFI\WIN95OS\WIEDERH.CFG, ein Byte (Bitmaske), auch vom
- * Bootmanager gelesen. Sicherung: C:\WIN95OS\SICHERUNG\{KERNEL.BIN,
- * BOOTX64.EFI,STAND.DAT}.
+ * Bootmanager gelesen. Sicherung: bis zu zwei Staende, siehe boot/sicherung_ordner.h.
  */
 
 #define WH_AUTO_SICHERN    0x01   /* letzte funktionierende Version automatisch sichern */
@@ -34,12 +34,34 @@ int     wh_cfg_speichern(uint8_t cfg);
  * Hilfsnamen, dann umbenennen. 0 = gestartet/laeuft schon, -1 = Fehler. */
 int     wh_sicherung_starten(void);
 int     wh_sicherung_laeuft(void);
+#define WH_GEN_MAX 3
+#define WH_PRUEF_OK          1
+#define WH_PRUEF_OHNE_SUMME  2
+#define WH_PRUEF_KAPUTT      3
+
+struct wh_gen {
+    char    name[32];      /* Ordnername; "" = alte Sicherung ohne Unterordner */
+    char    datum[20];     /* "TT.MM.JJJJ hh:mm" */
+    char    version[16];   /* "" = unbekannt */
+    uint8_t pruef;         /* 0 = nicht geprueft, sonst WH_PRUEF_* */
+};
+
+/* Staende auf Laufwerk lw, neueste zuerst; gen_pfad baut <lw>:\WIN95OS\SICHERUNG[\name][\datei] (out >= 160). */
+int     wh_generationen(char lw, struct wh_gen* g, int max);
+void    wh_gen_pfad(char lw, const struct wh_gen* g, const char* datei, char* out);
+/* Staende von C: fuer die Oberflaeche (zwischengespeichert, mit Pruefergebnis). */
+int     wh_staende(const struct wh_gen** out);
+
+/* Gesicherten Kernel (und, falls gesichert, Bootloader) des Stands `name` auf das laufende System
+ * zurueckspielen bzw. alle Staende pruefen; beides laeuft wie das Sichern im Hintergrund. */
+int     wh_zurueckspielen_starten(const char* name);
+int     wh_pruefen_starten(void);
+#define WH_ART_SICHERN 0
+#define WH_ART_ZURUECK 1
+#define WH_ART_PRUEFEN 2
+int     wh_auftrag_art(void);           /* Art des laufenden bzw. letzten Auftrags */
 int     wh_sicherung_prozent(void);     /* 0..100 */
 int     wh_sicherung_ergebnis(void);    /* 1 = noch keiner, 0 = ok, -1 = Fehler */
-
-/* 1 = Sicherung vorhanden. datum_out (>= 24 Zeichen, darf NULL sein) bekommt
- * "TT.MM.JJJJ hh:mm" des gesicherten Kernels. */
-int     wh_sicherung_vorhanden(char* datum_out);
 
 /* Marker fuer den Bootmanager schreiben ('E' = Erweiterter Start,
  * 'R' = Wiederherstellung) und neu starten. Kehrt nur bei Fehler zurueck (-1). */

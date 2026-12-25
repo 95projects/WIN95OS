@@ -14,6 +14,8 @@
  * Aenderungen dort gehen direkt in die jeweilige Datei und wirken meist beim naechsten Start des Programms.
  */
 #include "w95lib.h"
+#include "widgets.h"
+#include "framebuffer_user.h"
 #include "dateidialog.h"
 
 #define W_KLIENT 760
@@ -38,12 +40,13 @@
 
 /* ── Datenhaltung ─────────────────────────────────────────────────── */
 struct knoten { char name[REG_MAX_NAME + 1]; int16_t tiefe; uint8_t offen, kinder, virt; };
-static struct knoten kn[MAX_KNOTEN];
+/* Grosse Felder kommen per sys_alloc(): Code und feste Daten muessen unter 0x600000 enden (siehe Makefile). */
+static struct knoten* kn;
 static int kn_n = 0;
 static int kn_sel = 0, kn_oben = 0;
 
 struct wert { char name[REG_MAX_NAME + 1]; uint32_t typ, len; char vorschau[96]; };
-static struct wert wl[MAX_WERTE];
+static struct wert* wl;
 static int wl_n = 0, wl_sel = -1, wl_oben = 0;
 
 static int win;
@@ -53,6 +56,9 @@ static char meldung[120] = "";
 static int meldung_fehler = 0;
 
 static uint8_t datenpuf[REG_MAX_DATEN + 16];
+
+static void* hole(uint32_t bytes) { return sys_alloc((bytes + 4095u) / 4096u); }
+static char* ex_text;                 /* Zwischenpuffer des Exports (REG_MAX_DATEN + 1) */
 
 /* ── Hilfsfunktionen ──────────────────────────────────────────────── */
 static int slen(const char* s) { int n = 0; while (s[n]) n++; return n; }
@@ -510,7 +516,7 @@ static void ex_key(const char* pfad, int tiefe) {
         if (!nm[0]) { ex_s("@="); sp = 2; } else { ex_quote(nm); ex_c('='); sp = slen(nm) + 3; }
         if (typ == REG_SZ) {
             uint32_t q = 0; while (q < len && datenpuf[q]) q++;
-            static char t[REG_MAX_DATEN + 1]; if (q >= sizeof t) q = sizeof t - 1;
+            char* t = ex_text; if (q > REG_MAX_DATEN) q = REG_MAX_DATEN;
             for (uint32_t k = 0; k < q; k++) t[k] = (char)datenpuf[k];
             t[q] = 0; ex_quote(t);
         } else if (typ == REG_DWORD && len == 4) {
@@ -531,6 +537,8 @@ static void ex_key(const char* pfad, int tiefe) {
 }
 static int exportieren(const char* datei) {
     char p[PFAD_MAX]; if (pfad_von(kn_sel, p, sizeof p) < 0) return -1;
+    if (!ex_text) ex_text = hole(REG_MAX_DATEN + 1);
+    if (!ex_text) return -1;
     file_delete(datei);
     if (file_create(datei) != 0) return -1;
     ex_fd = file_open(datei); if (ex_fd < 0) return -1;
@@ -543,7 +551,9 @@ static int exportieren(const char* datei) {
 
 /* ── .REG Import ──────────────────────────────────────────────────── */
 #define IMP_MAX (1024 * 1024)
-static char imp[IMP_MAX + 4];
+static char* imp;                 /* beim ersten Import geholt, sys_alloc kennt kein Freigeben */
+#define ZEILE_MAX (REG_MAX_DATEN * 3 + 1024)
+static char* zeile;
 static int imp_ok, imp_fehler;
 
 static int imp_wert_parse(const char* z, char* name, uint32_t* typ, uint8_t* d, uint32_t* len, int* loeschen) {
@@ -596,6 +606,9 @@ static int importieren(const char* datei, char* fehlerzeile) {
     struct dir_eintrag st;
     if (file_stat(datei, &st) != 0) return -1;
     if (st.groesse > IMP_MAX) return -2;
+    if (!imp) imp = hole(IMP_MAX + 4);
+    if (!zeile) zeile = hole(ZEILE_MAX);
+    if (!imp || !zeile) return -4;
     int fd = file_open(datei); if (fd < 0) return -1;
     int g = file_read(fd, imp, (size_t)st.groesse); file_close(fd);
     if (g < 0) return -1;
@@ -603,7 +616,6 @@ static int importieren(const char* datei, char* fehlerzeile) {
     if (g >= 2 && (uint8_t)imp[0] == 0xFF && (uint8_t)imp[1] == 0xFE) return -3;      /* UTF-16 */
     int pos = 0; if (g >= 3 && (uint8_t)imp[0] == 0xEF && (uint8_t)imp[1] == 0xBB && (uint8_t)imp[2] == 0xBF) pos = 3;
     char key[PFAD_MAX]; key[0] = 0; int key_ok = 0;
-    static char zeile[REG_MAX_DATEN * 3 + 1024];
     imp_ok = 0; imp_fehler = 0; fehlerzeile[0] = 0;
     int nr = 0;
     reg_stapel(1);
@@ -616,7 +628,7 @@ static int importieren(const char* datei, char* fehlerzeile) {
             nr++;
             if (zl > 0) while (s < e && (imp[s] == ' ' || imp[s] == '\t')) s++;
             int fort = e > s && imp[e - 1] == '\\'; if (fort) e--;
-            for (int k = s; k < e && zl < (int)sizeof zeile - 1; k++) zeile[zl++] = imp[k];
+            for (int k = s; k < e && zl < (int)ZEILE_MAX - 1; k++) zeile[zl++] = imp[k];
             if (!fort || pos >= g) break;
         }
         zeile[zl] = 0;
@@ -652,11 +664,7 @@ static int importieren(const char* datei, char* fehlerzeile) {
 }
 
 /* ── Zeichnen ─────────────────────────────────────────────────────── */
-static void knopf(int x, int y, int w, const char* t, int an) {
-    gfx_fill_rect(win, x, y, w, 22, COLOR_GREY);
-    gfx_draw_bevel(win, x, y, w, 22, 1);
-    gfx_draw_text(win, x + (w - slen(t) * 8) / 2, y + 3, t, an ? COLOR_BLACK : COLOR_DARK_GREY);
-}
+static void knopf(int x, int y, int w, const char* t, int an) { wg_fenster_setzen(win); wg_knopf(x, y, (uint32_t)w, 22, t, 0, an); }
 static const struct { const char* t; int w; } TOOL[] = {
     { "Neuer Schl.", 96 }, { "Neuer Wert", 88 }, { "Bearbeiten", 88 }, { "Umbenennen", 88 }, { "Loeschen", 72 },
     { "Export", 56 }, { "Import", 56 }, { "Suchen", 56 },
@@ -683,7 +691,7 @@ static void feld_zeichnen(int x, int y, int w, const char* t, int len, int aktiv
     gfx_draw_bevel(win, x, y, w, 20, 0);
     int maxz = (w - 8) / 8; int von = len > maxz - 1 ? len - (maxz - 1) : 0;
     char b[140]; int n = 0; for (int i = von; i < len && n < 138; i++) b[n++] = t[i]; b[n] = 0;
-    gfx_draw_text(win, x + 4, y + 2, b, COLOR_BLACK);
+    text_roh(x + 4, y + 2, w - 6, b, COLOR_BLACK);   /* Eingaben sind Daten des Nutzers: nicht uebersetzen */
     if (aktiv) gfx_fill_rect(win, x + 4 + n * 8, y + 3, 2, 14, COLOR_BLACK);
 }
 
@@ -873,6 +881,7 @@ static void import_ausfuehren(const char* pfad) {
     char fz[12]; int e = importieren(pfad, fz);
     if (e == -1) { meld("Datei nicht lesbar.", 1); return; }
     if (e == -2) { meld("Datei zu gross (max. 1 MB).", 1); return; }
+    if (e == -4) { meld("Nicht genug Speicher fuer den Import.", 1); return; }
     if (e == -3) { meld("UTF-16-Datei: bitte als ANSI/UTF-8 speichern.", 1); return; }
     char m[160]; m[0] = 0; char z[12];
     zahl_text(z, (uint32_t)imp_ok); sanhang(m, z, 160); sanhang(m, " Eintraege uebernommen", 160);
@@ -1055,6 +1064,10 @@ static void scroll(int rasten) {
 void _start(void) {
     win = win_create("Registrierungs-Editor", 30, 10, W_KLIENT + 6, H_KLIENT + 24);
     if (win < 0) sys_exit();
+    kn = hole(MAX_KNOTEN * sizeof *kn); wl = hole(MAX_WERTE * sizeof *wl);
+    if (!kn || !wl) sys_exit();
+    {   static const struct menue_eintrag M[] = { { "Suchen", 'f', 1, MENUE_AKTIV } };
+        win_menue(win, M, 1); }
     baum_start();
     aufklappen(0);
     /* HKCU gleich aufklappen, damit "Software" sichtbar ist */

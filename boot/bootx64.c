@@ -16,6 +16,7 @@
 
 #include <efi.h>
 #include <efilib.h>
+#include "sicherung_efi.h"
 #include "pruefsumme.h"
 #include "pruefsumme_efi.h"
 #include "exfat_efi.h"
@@ -105,6 +106,8 @@ struct boot_info {
 #define BF_OHNE_AUDIO          (1u << 6)
 #define BF_EIN_KERN            (1u << 7)
 #define BF_VIA_BOOTMGR         (1u << 8)   /* Start ueber den Bootmanager (Marker vorhanden) */
+/* Der Bootmanager startet einen gesicherten Loader nur, wenn er die Sicherungsordner kennt. */
+__attribute__((used)) static const char loader_marke[] = "W95SICHERUNG2";
 #define BF_AUS_SICHERUNG       (1u << 9)   /* Kernel stammt aus \WIN95OS\SICHERUNG (letzte funktionierende Version) */
 
 static struct boot_info* binfo;
@@ -396,12 +399,6 @@ static void setup_weitere_gops(void) {
  * Pruefsumme (boot/pruefsumme.h): kleine Hilfen fuer die .SUM-Begleitdatei
  * ═══════════════════════════════════════════ */
 
-static int ps_datei_da(EFI_FILE* root, const CHAR16* pfad) {
-    EFI_FILE* f;
-    if (EFI_ERROR(uefi_call_wrapper(root->Open, 5, root, &f, (CHAR16*)pfad, EFI_FILE_MODE_READ, 0))) return 0;
-    uefi_call_wrapper(f->Close, 1, f);
-    return 1;
-}
 
 /* Liest bis zu max Bytes (die .SUM ist nur eine Zeile). 1 = Datei existiert. */
 static int ps_datei_lesen(EFI_FILE* root, const CHAR16* pfad, UINT8* puf, UINTN max, UINTN* n) {
@@ -526,8 +523,21 @@ neu_laden:   /* Sprungziel: Taste B im Pruefsummen-Dialog (Sicherung statt \kern
     /* Wiederherstellung: "Letzte funktionierende Version" (Bootmanager) laedt
      * den gesicherten Kernel statt \kernel.bin. Fehlt die Sicherung, wird
      * NICHT still auf den normalen Kernel ausgewichen, sondern gemeldet. */
-    const CHAR16* kernel_pfad = (binfo->boot_flags & BF_AUS_SICHERUNG)
-                                ? L"\\WIN95OS\\SICHERUNG\\KERNEL.BIN" : L"\\kernel.bin";
+    static struct sg_efi staende[SG_EFI_MAX];
+    static CHAR16 sg_kernel[96], sg_summe[96];
+    int staende_n = sg_efi_liste(root, staende, SG_EFI_MAX), stand = 0;
+    if (staende_n > 1) {   /* der Bootmanager nennt den gewaehlten Stand in WAHL.TXT */
+        UINT8 wahl[32]; UINTN wl = 0;
+        if (ps_datei_lesen(root, L"\\WIN95OS\\SICHERUNG\\WAHL.TXT", wahl, sizeof(wahl) - 1, &wl))
+            for (int i = 0; i < staende_n; i++) {
+                UINTN k = 0;
+                while (k < wl && staende[i].name[k] == (char)wahl[k]) k++;
+                if (k == wl && !staende[i].name[k]) stand = i;
+            }
+    }
+    if (staende_n) { sg_efi_pfad(&staende[stand], L"KERNEL.BIN", sg_kernel); sg_efi_pfad(&staende[stand], L"KERNEL.SUM", sg_summe); }
+    const CHAR16* kernel_pfad = !(binfo->boot_flags & BF_AUS_SICHERUNG) ? L"\\kernel.bin"
+                                : staende_n ? sg_kernel : L"\\WIN95OS\\SICHERUNG\\KERNEL.BIN";
     if (binfo->boot_flags & BF_AUS_SICHERUNG) Print(L"Letzte funktionierende Version: Kernel aus der Sicherung\n");
     status = uefi_call_wrapper(root->Open, 5, root, &kernel_file,
                                (CHAR16*)kernel_pfad, EFI_FILE_MODE_READ, 0);
@@ -564,7 +574,7 @@ neu_laden:   /* Sprungziel: Taste B im Pruefsummen-Dialog (Sicherung statt \kern
      * wird still blockiert. */
     {
         int in_sicherung = (binfo->boot_flags & BF_AUS_SICHERUNG) != 0;
-        const CHAR16* sum_pfad = in_sicherung ? L"\\WIN95OS\\SICHERUNG\\KERNEL.SUM" : L"\\kernel.sum";
+        const CHAR16* sum_pfad = !in_sicherung ? L"\\kernel.sum" : staende_n ? sg_summe : L"\\WIN95OS\\SICHERUNG\\KERNEL.SUM";
         UINT8 sumtext[96];
         UINTN sumlen = 0;
         int hat_sum = ps_datei_lesen(root, sum_pfad, sumtext, sizeof(sumtext), &sumlen);
@@ -573,7 +583,7 @@ neu_laden:   /* Sprungziel: Taste B im Pruefsummen-Dialog (Sicherung statt \kern
                              hat_sum ? (const char*)sumtext : 0, sumlen, &soll, &ist);
         int unlesbar = (hat_sum && erg == PS_FEHLT);
         if (erg == PS_FALSCH || unlesbar) {
-            int sicher_ok = !in_sicherung && ps_datei_da(root, L"\\WIN95OS\\SICHERUNG\\KERNEL.BIN");
+            int sicher_ok = !in_sicherung && staende_n > 0;
             int d = psd_zeigen(kernel_pfad, sum_pfad, !unlesbar, &soll, &ist, sicher_ok, 1);
             if (d == PSD_ABBRECHEN) {
                 uefi_call_wrapper(root->Close, 1, root);

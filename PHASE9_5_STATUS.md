@@ -143,7 +143,7 @@ unterschiedlicher Hardware-Abdeckung, beide wurden gebaut:
   Layout (keine WordPad-Formatierung, siehe unten).
 - Konfiguration (Drucker-IP/Port/Pfad) im neuen Systemsteuerung-
   Applet "Drucker" — Textfelder + "Speichern"/"Testseite drucken",
-  Speicherung unter `C:\WIN95OS\DRUCKER.DAT` im vorhandenen
+  Speicherung unter `C:\WIN95OS\SYSTEM\DRUCKER.DAT` im vorhandenen
   SCHLUESSEL=WERT-Format (config.h), da ein Drucker eine
   Maschinen- statt Benutzer-Einstellung ist.
 - Kein automatisches Auffinden (kein mDNS/Bonjour) — die IP wird von
@@ -351,7 +351,7 @@ immer ein PDF, viele Drucker nehmen aber nur PWG-Raster, Apple-URF oder JPEG.
   300 dpi (sonst die kleinste angebotene Aufloesung ab 200 dpi), bilinear skaliert, Zeilen-Wiederholung + PackBits.
 - Wahl (`ipp_bilder_senden()`): PWG-Raster, wenn der Drucker es anbietet (Pflichtformat von IPP Everywhere), sonst PDF. Lehnt der Drucker mit
   0x040A ("Dokumentformat nicht unterstuetzt") ab, wird das andere Format versucht. Bietet er nur Formate an, die Win95OS nicht erzeugt
-  (URF, JPEG), nennt die Meldung seine Formate. `FORMAT=PDF` oder `FORMAT=PWG` in `C:\WIN95OS\DRUCKER.DAT` erzwingt eines.
+  (URF, JPEG), nennt die Meldung seine Formate. `FORMAT=PDF` oder `FORMAT=PWG` in `C:\WIN95OS\SYSTEM\DRUCKER.DAT` erzwingt eines.
 - Editor/WordPad/Testseite (`druck_text_ipp()`): PDF-faehiger Drucker wie bisher; sonst wird der Text mit der 8x16-Systemschrift zu
   Seitenbildern (90 Spalten x 66 Zeilen) und als Raster geschickt (pixelige Schrift, nicht die Druckerschrift).
 - Geprueft: Raster mit unabhaengigem Decoder (Header, Zeilen, Seitengroessen), Formatabfrage gegen eine nachgebaute Drucker-Antwort,
@@ -365,7 +365,7 @@ Suche, Warteschlange, Druckdialog), `druckauftrag.c/.h` (Optionen, Seitenerzeugu
 `jpeg_schreiben.c/.h` (Baseline-JPEG, Ganzzahl-DCT), `druck_spool.c/.h` + Syscalls 222-224 (Seiten aus Benutzerprogrammen), `drucker_ipp.c`
 (Get-Printer-Attributes mit Zustand/Fuellstand/Duplex, Get-Jobs, Cancel-Job, Job-Attribute, IPPS mit Zertifikats-Pinning).
 
-- Mehrere Drucker in `C:\WIN95OS\DRUCKER.LST` (alte `DRUCKER.DAT` wird uebernommen), Standarddrucker, Status, Warteschlange (Auftrag abbrechen).
+- Mehrere Drucker in `C:\WIN95OS\SYSTEM\DRUCKER.LST` (alte `DRUCKER.DAT` wird uebernommen), Standarddrucker, Status, Warteschlange (Auftrag abbrechen).
 - Suche per Bonjour: mDNS-Anfrage als "Legacy Unicast" (Quellport 5354) an 224.0.0.251, Antworten kommen per Unicast; nur IPv4.
 - Druckdialog: Drucker, Seitenbereich, Kopien, Farbe/Grau, Papier (A4/A5/Letter/Legal), Hoch/Quer, Duplex, Qualitaet, Vorschau mit Seitenwahl.
 - Druck aus Editor, WordPad, Paint, Browser, Bildbetrachter, PDF-Betrachter (Strg+P / Knopf) und Explorer (Rechtsklick: Text, Bild, PDF).

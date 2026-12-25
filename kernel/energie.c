@@ -29,7 +29,7 @@
 
 /* Siehe energie.h fuer die Einordnung. */
 
-#define ENERGIE_DAT_PFAD "C:\\WIN95OS\\ENERGIE.DAT"
+#define ENERGIE_DAT_PFAD "C:\\WIN95OS\\SYSTEM\\ENERGIE.DAT"
 #define TICKS_SEK 100                 /* PIT 100 Hz, siehe timer.c */
 #define COUNTDOWN_SEKUNDEN 30
 

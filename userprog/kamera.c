@@ -15,7 +15,10 @@
  * Alle Tasten gibt es auch als Knoepfe (userlib/leiste.h):
  *   Leertaste / S   Start/Stopp     F  Foto (JPG bzw. BMP)     B  Foto als BMP
  *   M  Aufloesung weiter            R  Bildrate weiter         V  Spiegeln
- *   A  Videoaufnahme (AVI, MJPEG-Modi; mit Ton, wenn die Kamera ein Mikrofon hat)
+ *   A  Videoaufnahme (AVI, MJPEG-Modi; mit Ton, wenn es eine Tonquelle gibt)
+ *   U  Umschalten hinten/vorne      T  Zuordnung vertauschen (gespeichert)
+ *   Q  Tonquelle weiter: Mikrofon dieser Kamera, der anderen Kamera, Audio-Eingang des Systems
+ * Spiegeln wird je Kamera gemerkt.
  * Die Videoaufnahme schreibt die Kamerabilder unveraendert (ohne Neukodierung) in eine AVI-Datei; nur MJPEG-Modi.
  */
 #include "w95lib.h"
@@ -27,7 +30,7 @@
 #define VH 480
 #define STAT_H 24
 #define KB VW
-#define LH LK_H(1)
+#define LH LK_H(2)
 #define KH (LH + VH + STAT_H)
 #define RAW_MAX (4u * 1024u * 1024u)
 
@@ -36,6 +39,10 @@ static int dirty = 1, laeuft_strom, spiegel;
 static char name[48];
 static struct kam_modus modi[48]; static int n_modi;
 static int modus_i, fps_i;
+static int rolle;                 /* 0 = hinten, 1 = vorne */
+static int kam_zahl;              /* wie viele Kameras da sind */
+static struct kam_info ki, ki_andere; static int andere_da;
+static int ton_wahl;              /* 0 Mikrofon dieser Kamera, 1 der anderen, 2 Audio-Eingang */
 static uint8_t* raw; static uint32_t raw_n;
 static uint8_t* arb; static uint64_t arb_cap;
 static uint32_t* img; static uint64_t img_cap;
@@ -78,6 +85,8 @@ static int bevorzugter_modus(void) {
     return best;
 }
 
+static void bilder_auffuellen(int reserve);
+extern const char* tr_schwach(const char*);
 static void aufnahme_ende(const char* grund);
 static int aufnahme_laeuft(void);
 static void stoppen(void) {
@@ -97,6 +106,80 @@ static void starten(void) {
     }
     laeuft_strom = 1; meta[0] = 0; hat_bild = 0; bilder = 0; t_fps = sys_get_ticks(); t_fps_bilder = 0; fps_ist = 0;
     melde("Kamera laeuft."); 
+}
+
+/* ───────── Zwei Kameras und Tonquelle ───────── */
+static int ton_da(int q) {
+    if (q == 0) return kam_zahl > 0 && ki.hat_mikro;
+    if (q == 1) return andere_da && ki_andere.hat_mikro;
+    char n[24]; return aufnahme_info(n, sizeof n) > 0;
+}
+/* gewaehlte Quelle, sonst die naechste vorhandene; -1 = keine */
+static int ton_quelle(void) { for (int k = 0; k < 3; k++) if (ton_da((ton_wahl + k) % 3)) return (ton_wahl + k) % 3; return -1; }
+static const char* ton_text(int q) {
+    return q == 0 ? "Mikrofon dieser Kamera" : q == 1 ? "Mikrofon der anderen Kamera" : q == 2 ? "Audio-Eingang" : "keine Tonquelle";
+}
+
+/* Stand der Kameras neu lesen und die gewaehlte uebernehmen (nach Umschalten, Anstecken, Abziehen) */
+static void kameras_lesen(void) {
+    if (kamera_rolle_info(rolle, &ki) != 0 && kamera_rolle_info(1 - rolle, &ki) == 0) rolle = 1 - rolle;
+    kam_zahl = 0; name[0] = 0; andere_da = 0; n_modi = 0; modus_i = -1; fps_i = 0; hat_bild = 0;
+    if (kamera_rolle_info(rolle, &ki) == 0) {
+        kamera_waehlen(rolle);
+        kam_zahl = ki.anzahl; spiegel = ki.spiegel;
+        andere_da = kam_zahl > 1 && kamera_rolle_info(1 - rolle, &ki_andere) == 0;
+        kamera_info(name, sizeof name);
+        modi_laden();
+        if (img_cap) modus_i = bevorzugter_modus();
+    }
+    dirty = 1;
+}
+static void kamera_wechseln(void) {
+    if (!andere_da) { melde("Es ist nur eine Kamera angeschlossen."); return; }
+    int was = laeuft_strom, nahm_auf = aufnahme_laeuft();
+    if (nahm_auf) aufnahme_ende("Kamera gewechselt - Aufnahme beendet");
+    char m[120]; kopie(m, meldung, sizeof m);
+    stoppen();
+    rolle = 1 - rolle;
+    kameras_lesen();
+    if (was) starten();
+    if (nahm_auf) melde(m);
+}
+static void zuordnung_vertauschen(void) {
+    if (!kam_zahl) return;
+    int r = kamera_vertauschen();
+    if (r < 0) return;
+    rolle = 1 - rolle;                 /* dieselbe Kamera bleibt gewaehlt, sie heisst nur anders */
+    kamera_waehlen(rolle);
+    if (kamera_rolle_info(rolle, &ki) == 0) spiegel = ki.spiegel;
+    andere_da = kam_zahl > 1 && kamera_rolle_info(1 - rolle, &ki_andere) == 0;
+    melde(r == 0 ? "Zuordnung vertauscht und gespeichert." : "Vertauscht - liess sich nicht speichern.");
+}
+static void tonquelle_weiter(void) {
+    if (aufnahme_laeuft()) { melde("Waehrend der Aufnahme bleibt die Tonquelle."); return; }
+    int q = ton_quelle();
+    if (q < 0) { melde("Keine Tonquelle: Aufnahmen werden ohne Ton."); return; }
+    for (int k = 1; k <= 3; k++) if (ton_da((q + k) % 3)) { ton_wahl = (q + k) % 3; break; }
+    char m[120]; kopie(m, tr_schwach("Ton: "), sizeof m); anh(m, tr_schwach(ton_text(ton_wahl)), sizeof m); melde(m);
+}
+/* einmal je Sekunde: wurde eine Kamera angesteckt oder abgezogen? */
+static void kameras_pruefen(void) {
+    static uint64_t t;
+    uint64_t jetzt = sys_get_ticks();
+    if (jetzt - t < 100) return;
+    t = jetzt;
+    struct kam_info a;
+    int da = kamera_rolle_info(rolle, &a) == 0;
+    if (!da && kamera_rolle_info(1 - rolle, &a) != 0) a.anzahl = 0;
+    if (a.anzahl == kam_zahl) return;
+    if (laeuft_strom) {                /* der laufende Strom ist nicht betroffen: nur den Stand nachfuehren */
+        if (kamera_rolle_info(rolle, &ki) == 0) {
+            rolle = ki.rolle; kam_zahl = ki.anzahl; spiegel = ki.spiegel; kamera_waehlen(rolle);
+            andere_da = kam_zahl > 1 && kamera_rolle_info(1 - rolle, &ki_andere) == 0; dirty = 1;
+        }
+        return;
+    }
+    kameras_lesen();
 }
 
 static void modus_weiter(void) {
@@ -178,7 +261,7 @@ static void poll_kamera(void) {
     /* Raw-Bild fuer ein Foto merken */
     for (uint32_t i = 0; i < raw_n; i++) foto[i] = raw[i];
     foto_n = raw_n; foto_fmt = meta[1]; foto_w = meta[2]; foto_h = meta[3];
-    dirty = 2;
+    if (dirty != 1) dirty = 2;    /* ein neues Bild verdraengt kein anstehendes volles Neuzeichnen */
 }
 
 /* ───────── Speichern ───────── */
@@ -272,6 +355,8 @@ static void foto_speichern(int als_bmp) {
 #define AP_GR 65536u
 struct idx_e { uint32_t art; uint32_t off; uint32_t gr; };   /* art 0 = Video, 1 = Ton */
 static int rec_fd = -1, rec_ton, rec_fehler;
+static int rec_quelle;            /* 0/1 Kamera-Mikrofon, 2 Audio-Eingang */
+static uint32_t rec_soll_fps;
 static uint8_t* wb; static uint32_t wb_n;
 static struct idx_e* idx; static uint32_t idx_n;
 static uint8_t* ap; static uint32_t ap_n;
@@ -349,24 +434,46 @@ static void chunk_schreiben(int art, const uint8_t* d1, uint32_t n1, const uint8
 static void ton_ausgeben(void) {
     if (ap_n) { chunk_schreiben(1, ap, ap_n, 0, 0); rec_tonbytes += ap_n; ap_n = 0; }
 }
+/* Die AVI hat eine feste Bildrate. Liefert die Kamera langsamer oder ungleichmaessig, steht fuer jedes fehlende
+ * Bild ein leerer Block ("letztes Bild bleibt stehen") - so laufen Bild und Ton nicht auseinander. */
+static void bilder_auffuellen(int reserve) {
+    uint64_t soll = (sys_get_ticks() - rec_t0) * rec_soll_fps / 100u;
+    for (uint32_t k = 0; k < 600 && (uint64_t)rec_vframes + (uint32_t)reserve < soll && idx_n < IDX_MAX && !rec_fehler; k++) {
+        chunk_schreiben(0, (const uint8_t*)"", 0, 0, 0);
+        rec_vframes++;
+    }
+}
+
 static void ton_sammeln(void) {
     if (!rec_ton || rec_fd < 0) return;
     for (int runde = 0; runde < 8; runde++) {
-        int n = kamera_ton_lesen(ab, 16384);
+        int n = rec_quelle == 2 ? aufnahme_lesen(ab, 16384) : kamera_ton_lesen(ab, 16384);
         if (n <= 0) break;
+        if (rec_tonbytes == 0 && ap_n == 0) {
+            /* Die Tonquelle liefert erst kurz nach dem Start. Die fehlende Zeit wird als Stille
+             * vorangestellt, damit Ton und Bild am selben Punkt beginnen. */
+            uint64_t soll = (sys_get_ticks() - rec_t0) * (TON_RATE * 2u) / 100u;
+            uint64_t fehlt = soll > (uint64_t)n ? (soll - (uint64_t)n) & ~1ull : 0;
+            while (fehlt) {
+                if (ap_n == AP_GR) ton_ausgeben();
+                uint32_t k = AP_GR - ap_n; if ((uint64_t)k > fehlt) k = (uint32_t)fehlt;
+                for (uint32_t i = 0; i < k; i++) ap[ap_n + i] = 0;
+                ap_n += k; fehlt -= k;
+            }
+        }
         if (ap_n + (uint32_t)n > AP_GR) ton_ausgeben();
         for (int i = 0; i < n; i++) ap[ap_n + (uint32_t)i] = ab[i];
         ap_n += (uint32_t)n;
     }
 }
 
-extern const char* tr_schwach(const char*);
 static int aufnahme_laeuft(void) { return rec_fd >= 0; }
 
 static void aufnahme_ende(const char* grund) {
     if (rec_fd < 0) return;
     ton_sammeln(); ton_ausgeben();
-    if (rec_ton) kamera_ton_schliessen();
+    if (rec_ton) { if (rec_quelle == 2) aufnahme_schliessen(); else kamera_ton_schliessen(); }
+    bilder_auffuellen(0);
     uint32_t movi_ende = rec_pos;
     /* Index */
     uint8_t h[8]; fcc(h, "idx1"); w32(h + 4, idx_n * 16u);
@@ -414,15 +521,23 @@ static void aufnahme_start(void) {
     rec_fd = file_open(p);
     if (rec_fd < 0) { melde("Datei konnte nicht geoeffnet werden."); return; }
     kopie(rec_pfad, p, 264);
-    rec_ton = kamera_ton_info() && kamera_ton_oeffnen(TON_RATE, 1) == 0;
+    /* gewaehlte Tonquelle; laesst sie sich nicht oeffnen, die naechste */
+    rec_ton = 0;
+    for (int k = 0; k < 3 && !rec_ton; k++) {
+        int q = (ton_wahl + k) % 3;
+        if (!ton_da(q)) continue;
+        if (q == 2 ? aufnahme_oeffnen(TON_RATE, 1) == 0 : kamera_ton_oeffnen_von(q, TON_RATE) == 0) { rec_ton = 1; rec_quelle = q; }
+    }
+    rec_soll_fps = modi[modus_i].fps[fps_i]; if (!rec_soll_fps) rec_soll_fps = 30;
     wb_n = 0; idx_n = 0; ap_n = 0; rec_fehler = 0; rec_pos = 0; rec_vframes = 0; rec_tonbytes = 0; rec_maxv = 0;
     rec_w = meta[2]; rec_h = meta[3];
     uint8_t kopf[512];
-    uint32_t kl = avi_kopf(kopf, 4, 4, 30000);
+    uint32_t kl = avi_kopf(kopf, 4, 4, rec_soll_fps * 1000u);   /* bricht die Aufnahme ab, stimmt wenigstens die Bildrate */
     rec_movi_pos = kl - 4;
     wr(kopf, kl);
     rec_t0 = sys_get_ticks();
-    melde(rec_ton ? "Aufnahme laeuft (mit Ton)." : "Aufnahme laeuft (ohne Ton).");
+    if (!rec_ton) melde("Aufnahme laeuft ohne Ton: keine Tonquelle.");
+    else { char m[120]; kopie(m, tr_schwach("Aufnahme laeuft. Ton: "), sizeof m); anh(m, tr_schwach(ton_text(rec_quelle)), sizeof m); melde(m); }
 }
 
 /* Ein Kamerabild (MJPEG) in die Datei; vorher der bis jetzt gesammelte Ton. */
@@ -430,6 +545,7 @@ static void aufnahme_bild(const uint8_t* d, uint32_t n) {
     if (rec_fd < 0 || n < 4) return;
     if (meta[2] != rec_w || meta[3] != rec_h) return;   /* Modus gewechselt: Bild passt nicht zum Kopf */
     ton_sammeln(); ton_ausgeben();
+    if (rec_vframes) bilder_auffuellen(1);
     static uint8_t dht[512];
     if (dht_vorhanden(d, n)) chunk_schreiben(0, d, n, 0, 0);
     else {
@@ -443,6 +559,7 @@ static void aufnahme_bild(const uint8_t* d, uint32_t n) {
         n = gr;
     }
     rec_vframes++; if (n > rec_maxv) rec_maxv = n;
+    if (rec_vframes == 1) bilder_auffuellen(0);
     if (rec_fehler) aufnahme_ende("Schreibfehler");
     else if (rec_pos > AVI_MAX_BYTES || idx_n >= IDX_MAX) aufnahme_ende("Dateigrenze erreicht - Aufnahme beendet");
 }
@@ -457,6 +574,8 @@ static int aktiv_start(void) { return name[0] != 0; }
 static int aktiv_foto(void) { return hat_bild; }
 static int aktiv_modus(void) { return n_modi > 1; }
 static int aktiv_fps(void) { return modus_i >= 0 && modi[modus_i].n_fps > 1; }
+static int aktiv_wechsel(void) { return andere_da; }
+static int aktiv_tausch(void) { return kam_zahl > 0; }
 
 static const lk_t K[] = {
     { "Start/Stopp", 's', 0, an_strom, aktiv_start },
@@ -468,6 +587,10 @@ static const lk_t K[] = {
     { "Aufloesung", 'm', 0, 0, aktiv_modus },
     { "Bildrate", 'r', 0, 0, aktiv_fps },
     { "Spiegeln", 'v', 0, an_spiegel, 0 },
+    LK_TRENNER,
+    { "Umschalten", 'u', 0, 0, aktiv_wechsel },
+    { "Vertauschen", 't', 0, 0, aktiv_tausch },
+    { "Tonquelle", 'q', 0, 0, 0 },
 };
 
 static void taste(int c, int mod) {
@@ -479,7 +602,10 @@ static void taste(int c, int mod) {
     else if (c == 'b') foto_speichern(1);
     else if (c == 'm') modus_weiter();
     else if (c == 'r') fps_weiter();
-    else if (c == 'v') { spiegel = !spiegel; dirty = 1; }
+    else if (c == 'v') { spiegel = !spiegel; if (kam_zahl) kamera_spiegeln_merken(rolle, spiegel); dirty = 1; }
+    else if (c == 'u') kamera_wechseln();
+    else if (c == 't') zuordnung_vertauschen();
+    else if (c == 'q') tonquelle_weiter();
     dirty = 1;
 }
 
@@ -499,7 +625,8 @@ static void zeichnen(int voll) {
     gfx_draw_bevel(win, 0, LH + VH, VW, STAT_H, 0);
     char s[200]; s[0] = 0;
     if (name[0]) {
-        anh(s, name, 200);
+        anh(s, tr_schwach(rolle ? "Vorne" : "Hinten"), 200);
+        if (kam_zahl < 2) { anh(s, "  ", 200); anh(s, name, 200); }
         if (modus_i >= 0) {
             anh(s, "  |  ", 200); zahl_an(s, modi[modus_i].w, 200); anh(s, "x", 200); zahl_an(s, modi[modus_i].h, 200);
             anh(s, modi[modus_i].format == 1 ? " MJPEG" : " YUY2", 200);
@@ -507,6 +634,8 @@ static void zeichnen(int voll) {
         }
         if (rec_fd >= 0) { uint32_t sk = (uint32_t)((sys_get_ticks() - rec_t0) / 100); anh(s, "  |  REC ", 200); zahl_an(s, sk / 60, 200); anh(s, ":", 200); if (sk % 60 < 10) anh(s, "0", 200); zahl_an(s, sk % 60, 200); }
         else if (laeuft_strom) { anh(s, "  |  Live ", 200); zahl_an(s, fps_ist, 200); anh(s, " fps", 200); }
+        { int q = rec_fd >= 0 ? (rec_ton ? rec_quelle : -1) : ton_quelle();
+          anh(s, "  |  ", 200); anh(s, tr_schwach(q == 0 ? "Ton: Kamera" : q == 1 ? "Ton: andere Kamera" : q == 2 ? "Ton: Eingang" : "ohne Ton"), 200); }
     } else anh(s, "Keine Kamera", 200);
     if (meldung[0]) gfx_draw_text(win, 8, LH + VH + 4, meldung, COLOR_NAVY);
     else gfx_draw_text(win, 8, LH + VH + 4, s, COLOR_BLACK);
@@ -527,11 +656,21 @@ void _start(void) {
     idx = (struct idx_e*)sys_alloc((IDX_MAX * sizeof(struct idx_e) + 4095) / 4096);
     ap = (uint8_t*)sys_alloc(AP_GR / 4096);
     ab = (uint8_t*)sys_alloc(16384 / 4096);
-    name[0] = 0; kamera_info(name, sizeof name);
+    name[0] = 0;
+    {   struct kam_info a;                       /* Standardkamera (Systemsteuerung) */
+        if (kamera_rolle_info(0, &a) == 0 || kamera_rolle_info(1, &a) == 0) rolle = a.standard; }
+    kamera_info(name, sizeof name);
     modi_laden();
     /* Dekodierspeicher: so gross wie der groesste nutzbare Modus, bei Speichermangel kleiner */
     uint64_t maxpx = 0;
     for (int i = 0; i < n_modi; i++) if ((uint64_t)modi[i].w * modi[i].h > maxpx) maxpx = (uint64_t)modi[i].w * modi[i].h;
+    {   struct kam_info a;                       /* auch die Modi der anderen Kamera muessen hineinpassen */
+        if (kamera_rolle_info(1 - rolle, &a) == 0 && kamera_waehlen(1 - rolle) == 0) {
+            struct kam_modus m;
+            for (int i = 0; i < 48 && kamera_modus(i, &m) == 0; i++) if ((uint64_t)m.w * m.h > maxpx) maxpx = (uint64_t)m.w * m.h;
+            kamera_waehlen(rolle);
+        } }
+    if (maxpx < 1920 * 1080) maxpx = 1920 * 1080;   /* eine spaeter angesteckte Kamera */
     if (maxpx < 640 * 480) maxpx = 640 * 480;
     uint8_t* mem = 0;
     while (maxpx >= 320 * 240 && !mem) {
@@ -543,7 +682,7 @@ void _start(void) {
         img = (uint32_t*)mem; img_cap = maxpx;
         arb = mem + maxpx * 4; arb_cap = maxpx * 3 + 262144;
     } else { img_cap = 0; arb_cap = 0; }
-    modus_i = img_cap ? bevorzugter_modus() : -1;
+    kameras_lesen();                              /* waehlt die Kamera, liest Modi und Spiegeln */
     if (modus_i < 0 && name[0]) melde("Kein nutzbarer Modus (zu wenig Speicher oder nur nicht unterstuetzte Formate).");
     struct event e;
     int laeuft = 1;
@@ -554,6 +693,7 @@ void _start(void) {
             else if (e.type == EVT_KEY) taste(e.param1, e.param2);
             else if (e.type == EVT_CLICK) klick(e.param1, e.param2);
         }
+        kameras_pruefen();
         poll_kamera();
         if (rec_fd >= 0) { ton_sammeln(); if (ap_n >= AP_GR / 2) ton_ausgeben(); }
         if (meldung[0] && sys_get_ticks() - t_meldung > 400) { meldung[0] = 0; dirty = 1; }

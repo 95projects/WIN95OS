@@ -245,6 +245,9 @@ struct window* wm_get_window(int id);
  * (die Fenstermenues bleiben unveraendert). Das Fenster waechst um die Leistenhoehe. */
 void wm_menubar_knoepfe(int id, int an);
 
+/* Menueleiste "Datei > Schliessen" und "? > Info" fuer Fenster ohne eigene Befehle; das Fenster waechst um die Leiste. */
+void wm_menubar_einfach(int id);
+
 void wm_set_menubar(int id, struct wm_menubar* bar,
                     wm_menu_callback_t callback);
 

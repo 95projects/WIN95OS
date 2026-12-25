@@ -18,6 +18,8 @@
  * Jede Taste hat einen Knopf: Enter = Installieren/Starten, Esc = Abbrechen/Schliessen.
  */
 #include "w95lib.h"
+#include "widgets.h"
+#include "framebuffer_user.h"
 #include "archiv.h"
 
 #define B 560
@@ -139,10 +141,7 @@ static int puf_schreib(void* u, const uint8_t* d, uint32_t n) { struct puf* p = 
 
 /* ───── Oberflaeche ───── */
 static int dirty = 1;
-static void knopf(int x, int y, int w, const char* t, int aktiv) {
-    gfx_fill_rect(win, x, y, w, 24, COLOR_GREY); gfx_draw_bevel(win, x, y, w, 24, 0);
-    gfx_draw_text(win, x + (w - 8 * slen(t)) / 2, y + 4, t, aktiv ? COLOR_BLACK : COLOR_DARK_GREY);
-}
+static void knopf(int x, int y, int w, const char* t, int aktiv) { wg_fenster_setzen(win); wg_knopf(x, y, (uint32_t)w, 24, t, 0, aktiv); }
 static void groesse_text(uint64_t v, char* o, int max) {
     o[0] = 0; uint64_t mb = v >> 20; if (mb < 10) { ar_zahl(o, v >> 10, max); sapp(o, " KB", max); } else { ar_zahl(o, mb, max); sapp(o, " MB", max); }
 }
@@ -162,9 +161,8 @@ static void zeichnen(void) {
     if (stufe == 0) {
         gfx_draw_text(win, 16, 164, msix ? "Win95OS hat keinen Windows-Paketmanager (MSIX)." : "Dieses Setup braucht das .NET Framework, das Win95OS nicht hat.", COLOR_BLACK);
         gfx_draw_text(win, 16, 180, "Dieser Assistent entpackt das Programm selbst.", COLOR_BLACK);
-        gfx_draw_bevel(win, 16, 142, 14, 14, 1); if (desk) gfx_draw_text(win, 19, 142, "x", COLOR_BLACK);
-        gfx_draw_text(win, 38, 142, "Verknuepfung auf dem Desktop anlegen", COLOR_BLACK);
-        gfx_draw_text(win, 16, 200, details ? "Details <<" : "Details >>", COLOR_NAVY);
+        wg_fenster_setzen(win); wg_haekchen(16, 142, "Verknuepfung auf dem Desktop anlegen", desk, 1);
+        knopf(16, 193, 96, details ? "Details <<" : "Details >>", 1);
         if (details) {
             gfx_draw_text(win, 24, 218, "Nicht nachgebildet: Selbstaktualisierung (Update.exe),", COLOR_DARK_GREY);
             gfx_draw_text(win, 24, 234, "Erststart-Aufruf. Ob das Programm laeuft, zeigt erst der Start.", COLOR_DARK_GREY);
@@ -409,7 +407,7 @@ void _start(void) {
                 if (stufe == 0) {
                     if (y >= H - 40 && y < H - 16 && x >= 16 && x < 136) { if (los(ni)) stufe = 2; else stufe = 3; }
                     else if (y >= H - 40 && y < H - 16 && x >= 148 && x < 248) zu = 1;
-                    else if (y >= 200 && y < 216 && x >= 16 && x < 120) details = !details;
+                    else if (y >= 193 && y < 217 && x >= 16 && x < 112) details = !details;
                     else if (y >= 142 && y < 158 && x >= 16 && x < 330) desk = !desk;
                 } else if (stufe == 2) {
                     if (y >= H - 40 && y < H - 16 && x >= 16 && x < 116) { char p[260]; scpy(p, ziel, sizeof p); sapp(p, "\\", sizeof p); sapp(p, exename, sizeof p); datei_mit_programm_oeffnen(p); zu = 1; }

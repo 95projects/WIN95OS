@@ -35,7 +35,8 @@ static int ist_livemedium_marker(const char* pfad) {
     if (gleich_ohne_gross_klein(pfad, INSTALLER_LIVEMEDIUM_PFAD)) return 1;
     /* Die TLS-Server-Identitaet (privater Schluessel, tls.c) gehoert zu genau EINEM System: eine Installation erzeugt beim ersten
      * Gebrauch ihre eigene, statt die des Live-Mediums zu uebernehmen. */
-    if (pfad[0] && pfad[1] == ':' && gleich_ohne_gross_klein(pfad + 2, "\\WIN95OS\\TLS")) return 1;
+    if (pfad[0] && pfad[1] == ':' && gleich_ohne_gross_klein(pfad + 2, "\\WIN95OS\\SYSTEM\\TLS")) return 1;
+    if (pfad[0] && pfad[1] == ':' && gleich_ohne_gross_klein(pfad + 2, "\\WIN95OS\\TLS")) return 1;   /* Ort bis v0.3.1 */
     return 0;
 }
 

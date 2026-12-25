@@ -582,7 +582,7 @@ static tls_handle tls_annehmen_roh(int slot, uint64_t timeout_ticks) {
  * frisch geschriebenes Image enthaelt keinen. Laesst sich nicht speichern (schreibgeschuetztes Medium), gilt der Schluessel nur
  * bis zum Neustart. SERVER.CRT ist der oeffentliche Teil (kann auf Gegenstellen als vertrauenswuerdig eingetragen werden).
  * Grenze: C:\WIN95OS ist fuer angemeldete Benutzer lesbar; der Schluessel ist nicht zusaetzlich verschluesselt. */
-#define TLS_ID_ORDNER "C:\\WIN95OS\\TLS"
+#define TLS_ID_ORDNER "C:\\WIN95OS\\SYSTEM\\TLS"
 #define TLS_ID_KEY TLS_ID_ORDNER "\\SERVER.KEY"
 #define TLS_ID_CRT TLS_ID_ORDNER "\\SERVER.CRT"
 static int tls_id_versucht = 0;
@@ -701,7 +701,7 @@ static void server_identitaet_bereitstellen(void) {
             int r = identitaet_erzeugen(kp, cp);
             if (r == 0 && identitaet_laden(kp, strlen((char*)kp), cp, strlen((char*)cp)) == 0) {
                 ok = 1;
-                vfs_mkdir("C:\\WIN95OS"); vfs_mkdir(TLS_ID_ORDNER);
+                vfs_mkdir("C:\\WIN95OS"); vfs_mkdir("C:\\WIN95OS\\SYSTEM"); vfs_mkdir(TLS_ID_ORDNER);
                 int s1 = datei_schreiben_ganz(TLS_ID_KEY, kp, strlen((char*)kp));
                 int s2 = s1 == 0 ? datei_schreiben_ganz(TLS_ID_CRT, cp, strlen((char*)cp)) : -1;
                 herkunft = (s1 == 0 && s2 == 0) ? "neu erzeugt und gespeichert" : "neu erzeugt, nicht gespeichert (gilt bis zum Neustart)";

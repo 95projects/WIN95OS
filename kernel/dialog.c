@@ -35,7 +35,7 @@ static int dialog_win_id = -1;
 WM_ID_REG(dialog_win_id)
 static enum dialog_modus dialog_modus;
 static char dialog_ordner[260];
-static char dialog_filter[16];   /* z.B. ".TXT" — nur die Endung, siehe dialog_filter_setzen() */
+static char dialog_filter[64];   /* z.B. ".TXT" oder ".MP4;.AVI" — nur Endungen, siehe dialog_filter_setzen() */
 
 static struct dialog_eintrag dialog_eintraege[DIALOG_MAX_EINTRAEGE];
 static const char* dialog_zeilen[DIALOG_MAX_EINTRAEGE];
@@ -77,26 +77,35 @@ static void dialog_filter_setzen(const char* filter) {
     dialog_filter[0] = 0;
     if (!filter || !filter[0]) return;
 
-    const char* punkt = 0;
-    for (const char* p = filter; *p; p++) {
-        if (*p == '.') punkt = p;
+    int n = 0;
+    const char* p = filter;
+    while (*p) {
+        const char* punkt = 0;
+        for (; *p && *p != ';'; p++) if (*p == '.') punkt = p;
+        if (!punkt || punkt[1] == '*' || punkt[1] == 0 || punkt[1] == ';') { dialog_filter[0] = 0; return; }   /* "*.*" o.ae. -> alles */
+        if (n && n < (int)sizeof(dialog_filter) - 1) dialog_filter[n++] = ';';
+        for (const char* q = punkt; q < p && n < (int)sizeof(dialog_filter) - 1; q++) dialog_filter[n++] = *q;
+        if (*p == ';') p++;
     }
-    if (!punkt || punkt[1] == '*' || punkt[1] == 0) return;   /* "*.*" o.ae. -> alles */
-
-    dialog_text_an(dialog_filter, 0, punkt, sizeof(dialog_filter));
+    dialog_filter[n] = 0;
 }
 
 static int dialog_endet_auf_filter(const char* name) {
     if (!dialog_filter[0]) return 1;   /* kein Filter -> alles passt */
 
     int nlen = (int)strlen(name);
-    int flen = (int)strlen(dialog_filter);
-    if (flen > nlen) return 0;
-
-    for (int i = 0; i < flen; i++) {
-        if (dialog_klein(name[nlen - flen + i]) != dialog_klein(dialog_filter[i])) return 0;
+    for (const char* f = dialog_filter; *f; ) {
+        int flen = 0;
+        while (f[flen] && f[flen] != ';') flen++;
+        if (flen <= nlen) {
+            int i = 0;
+            while (i < flen && dialog_klein(name[nlen - flen + i]) == dialog_klein(f[i])) i++;
+            if (i == flen) return 1;
+        }
+        f += flen;
+        if (*f == ';') f++;
     }
-    return 1;
+    return 0;
 }
 
 /* "C:\BENUTZER\<angemeldeter Name>\EIGENE" — derselbe Startordner

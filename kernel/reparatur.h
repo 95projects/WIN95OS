@@ -6,6 +6,8 @@
 #ifndef REPARATUR_H
 #define REPARATUR_H
 
+#include <stdint.h>
+
 /*
  * Win95OS Reparatur — Rettung eines INSTALLIERTEN Systems vom Live-Medium aus.
  *
@@ -30,8 +32,13 @@
 /* von_startauswahl = 1: Fenster ist modal, nach dem Schliessen erscheint die Startauswahl wieder. */
 void reparatur_open(int von_startauswahl);
 
-/* Einstieg fuer die Systemsteuerung (ohne Startauswahl-Bezug). */
-void reparatur_applet_open(void);
+/* Das Fenster "Wiederherstellung" mit der Seite "Dieses System" (Systemsteuerung). reparatur_open() zeigt dasselbe
+ * Fenster auf der Seite "Andere Installation". */
+void wiederherstellung_fenster_open(void);
+
+/* Seite "Dieses System" (programme.c) */
+void wh_seite_zeichnen(uint32_t x, uint32_t y, uint32_t w, uint32_t h);
+void wh_seite_klick(int32_t rx, int32_t ry);
 
 /* Aus der Hauptschleife (kernel.c): fuehrt die vom Fenster angeforderte Arbeit aus. */
 void reparatur_tick(void);

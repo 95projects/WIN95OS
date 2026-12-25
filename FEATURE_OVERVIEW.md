@@ -6,6 +6,13 @@ Diese Datei ist die kompakte Landkarte. Für den vollen Verlauf einer Phase (Bug
 
 ---
 
+
+## Einstellungen unter C:\WIN95OS\SYSTEM (ab v0.3.2)
+
+Einstellungen und die fuer alle Benutzer gemeinsamen Daten (Favoriten, Cookies, Verlauf, Papierkorb-Verzeichnis, Spielstaende)
+liegen unter `C:\WIN95OS\SYSTEM\`. Beim ersten Start zieht das System aeltere Dateien dorthin um; liegt am neuen Platz
+schon etwas, bleibt die alte Datei liegen. `SYSTEM.DAT` (Konten) wird kopiert, die alte bleibt fuer aeltere Kernel bestehen.
+
 ## Boot & Bootmanager
 - Eigener UEFI-Bootloader (`boot/bootx64.c`), liest Kernel von der ESP, baut Speicherkarte/Grafikmodus für den Kernel auf
 - **Eigener Bootmanager (`boot/bootmgr.c`)**: Textmenü, chainlädt fremde EFI-Bootloader (Windows Boot Manager, GRUB) rein lesend, eigene Modi Normal/Abgesichert/Offline, Standard+Timeout dauerhaft gespeichert (S/T-Tasten)
@@ -30,7 +37,7 @@ Diese Datei ist die kompakte Landkarte. Für den vollen Verlauf einer Phase (Bug
 - PS/2-Tastatur/-Maus (Set-1-Scancodes, Extended-Scancodes für Pfeiltasten/PgUp/PgDn), serielle Maus
 - USB-HID (Tastatur/Maus über eigenen HID-Report-Parser), USB-Hub-Enumeration (hierarchisch, mehrstufig)
 - **Touch (immer zusaetzlich zu Maus/Tastatur, nie Touch-first)**: Zwei-Finger-Scrollen, Anzeige-Drehung nur von Hand (0/90/180/270 Grad), Tastenwiederholung der Bildschirmtastatur, I2C-Touch nach dem Ruhezustand wieder eingerichtet (ungetestet auf Hardware); siehe SKALIERUNG_STATUS.md, OSK_STATUS.md, RUHEZUSTAND_STATUS.md
-- **UI-Skalierung** 100-400 % (Systemsteuerung > Anzeige, gespeichert in C:\SYSTEM\SKALIERUNG.CFG): logische Aufloesung = physisch / Stufe, Nachbarwert-Vergroesserung beim Praesentieren, mindestens 640x480 logisch; siehe SKALIERUNG_STATUS.md
+- **UI-Skalierung** 100-400 % (Systemsteuerung > Anzeige, gespeichert in C:\WIN95OS\SYSTEM\SKALIERUNG.CFG): logische Aufloesung = physisch / Stufe, Nachbarwert-Vergroesserung beim Praesentieren, mindestens 640x480 logisch; siehe SKALIERUNG_STATUS.md
 - **Bildschirmtastatur** (Overlay im 90er-Stil, `wg_knopf`-Tasten, siehe OSK_STATUS.md): erscheint automatisch nur ohne erkannte Tastatur (PS/2-Echo-Probe, USB-/BT-HID); Systemsteuerung > Tastatur: Knopf Anzeigen/Ausblenden, "Komplett deaktivieren" (gespeichert); Taskleistensymbol
 - I2C-HID-Touchpad (Synaptics-artig, über den AML-Interpreter erkannt) + PS/2-Touchpad-Fallback
 - **Eigenes Treibersystem für Klasse-1-Eingabegeräte** (siehe „Systemwerkzeuge & Sicherheit")
@@ -135,7 +142,7 @@ Ursache: bildschirmschoner_laden() und systemklaenge_laden() liefen in kernel.c 
   Einstellungen zuruecksetzen — jeweils mit ehrlicher Beschreibung vorab, der Nutzer entscheidet. Siehe REPARATUR_STATUS.md.
 - ATA-Treiber: Datenverlust beim Kopieren zwischen zwei IDE-Platten am selben Kanal behoben.
 
-- Explorer: Extras > "Kopien pruefen" (Haken, wird in C:\WIN95OS\EXPLORER.DAT gemerkt): liest jede kopierte Datei zurueck und vergleicht sie mit dem Original; bei Abweichung wird die Kopie entfernt und Datei benannt. Standard: aus (Kopieren dauert dann laenger).
+- Explorer: Extras > "Kopien pruefen" (Haken, wird in C:\WIN95OS\SYSTEM\EXPLORER.DAT gemerkt): liest jede kopierte Datei zurueck und vergleicht sie mit dem Original; bei Abweichung wird die Kopie entfernt und Datei benannt. Standard: aus (Kopieren dauert dann laenger).
 - Explorer: Arbeitsplatz zeigt "fast voll" (weniger als 10 % frei) am Laufwerk; nach dem Einfuegen nennt ein Hinweis den Stand, wenn das Ziel fast voll ist (nur Feststellung).
 - Explorer: Kontextmenue/Extras "Mit Win95OS Sicherheit pruefen" prueft die markierte Datei oder den markierten Ordner (Muster aus VIRENSIG.TXT inkl. eigener Eintraege).
 
@@ -227,7 +234,7 @@ Ursache: bildschirmschoner_laden() und systemklaenge_laden() liefen in kernel.c 
   Keine Aenderung an xhci.c.
 - **Tastaturlayouts, Sondertasten, Latin-1/Euro-Schrift** — `kbd_layouts.c` (generiert aus xkb), `keyboard.c`, `tastcfg.c`, `usb_hid.c`, `font.c`, `font_gross.c`, Systemsteuerung > Tastatur:
   Gemeinsame Tastenschicht fuer PS/2 (Set 1, E0/E1) und USB/Bluetooth-HID (Usage -> Set-1-Tabelle). 19 Layouts (Auswahl in Systemsteuerung > Tastatur, OK speichert systemweit in
-  C:\SYSTEM\TASTATUR.CFG "LAYOUT=..", wird vor der Anmeldung geladen; Abbrechen stellt das alte Layout wieder her; Vorgabe bleibt Deutsch - eine Aenderung wirkt auch auf die Tasten
+  C:\WIN95OS\SYSTEM\TASTATUR.CFG "LAYOUT=..", wird vor der Anmeldung geladen; Abbrechen stellt das alte Layout wieder her; Vorgabe bleibt Deutsch - eine Aenderung wirkt auch auf die Tasten
   bereits gesetzter Kennwoerter). Je Taste 4 Ebenen (normal, Shift, AltGr, Shift+AltGr), Totzeichen mit Kompositionstabelle, Feststell-/Num-Taste, Ziffernblock-Komma, Windows-Taste oeffnet das
   Startmenue, F1-F12/Pos1/Ende/Einfg/Entf/Pfeile an Programmfenster. USB-Tastaturen: Druck/Loslassen per Berichtsvergleich, Selbstwiederholung per Software. Schrift 8x16 und 16x24 um
   Latin-1 und Euro erweitert; Texteingabe in Dialogen (widgets.c) und Paint-Textwerkzeug akzeptieren sie.
@@ -236,7 +243,7 @@ Ursache: bildschirmschoner_laden() und systemklaenge_laden() liefen in kernel.c 
   ausgewertet (keine Alt-Codes); Tabellen stammen aus xkb und sind nicht Windows-genau; ausser Deutsch und US nicht einzeln getestet; einzelne Eingabefelder (Editor, WordPad, Shell, Konsole,
   Anmeldung) nicht systematisch auf Latin-1 geprueft. Nur in QEMU getestet, echte Tastaturen nicht.
 - **Systemsprache Deutsch / English (International)** — `sprache.c`, `sprache_tab.c` (generiert, ~2.170 Eintraege), `sprache.h`, Systemsteuerung > Sprache (neues Symbol; die Systemsteuerung zeigt jetzt 4 statt 3 Spalten, damit 28 Symbole ins Fenster passen):
-  Deutsch bleibt Vorgabe. Auswahl wirkt sofort als Vorschau, Abbrechen stellt zurueck, OK speichert systemweit in C:\WIN95OS\SPRACHE.CFG ("SPRACHE=EN"), geladen vor der Anmeldung.
+  Deutsch bleibt Vorgabe. Auswahl wirkt sofort als Vorschau, Abbrechen stellt zurueck, OK speichert systemweit in C:\WIN95OS\SYSTEM\SPRACHE.CFG ("SPRACHE=EN"), geladen vor der Anmeldung.
   Technik: `tr(text)` uebersetzt beim ZEICHNEN ueber eine nach Schluessel sortierte Tabelle (Deutsch -> Englisch); fehlt ein Eintrag, bleibt der deutsche Text. Eingehaengt in die Zeichen-/Textfunktionen von Fenstern,
   Menues, Knoepfen, Dialogen (widgets.c, wm.c, programme.c, paint.c, dialog.c, dateisuche.c, desktop.c, taskmgr.c, Explorer-Spalten) und in den Text-Systemaufruf der Benutzerprogramme (ELF: Spiele, Tabelle, Textverarbeitung, CAD, Hex-Editor, MiniC usw.).
   Zusammengesetzte Texte ("Punkte: 12", "5 Termine") werden ueber Vor-/Nachsatz uebersetzt (Schluessel, die auf ':' oder Leerzeichen enden bzw. mit Leerzeichen beginnen); der veraenderliche Teil bleibt.
@@ -376,7 +383,7 @@ Ursache: bildschirmschoner_laden() und systemklaenge_laden() liefen in kernel.c 
 - Stufe 2a (ungetestet auf echter Hardware): Nach ALIVE schickt der Treiber Befehle an die Firmware (Befehls-Queue, Antworten per Sequenznummer), laedt bei AX210/AX211 die PNVM-Datei (zusammenhaengend oder zerstueckelt), fuehrt die Init-Sequenz aus (INIT_EXTENDED_CFG, NVM_ACCESS_COMPLETE, INIT_COMPLETE) und liest per NVM_GET_INFO Version, Antennen und Baender. Die MAC-Adresse kommt aus den CSR. Alles steht unter "Details >>". Befehlsaufbau, PNVM-Auswertung, Antwortzuordnung, Queue-Umlauf und MAC wurden in einem Rechnertest gegen eine nachgebaute Firmware geprueft. Scan, Verbinden und Datenverkehr fehlen noch (Stufe 2b).
 
 ## Energieoptionen (11.10.2026)
-- Systemsteuerung > Energieoptionen (auch ueber den Knopf "Energieoptionen..." im Akku-Fenster). Gilt fuer Desktop-PCs und Laptops: Bildschirm ausschalten und Herunterfahren nach N Minuten Leerlauf, je einmal fuer Netzbetrieb und Akkubetrieb (Akku-Spalte nur mit erkanntem Akku). Herunterfahren nach Leerlauf laeuft als 30-Sekunden-Countdown mit "Abbrechen"; Maus oder Taste bricht ab. Einstellungen: C:\WIN95OS\ENERGIE.DAT, gelten nach OK.
+- Systemsteuerung > Energieoptionen (auch ueber den Knopf "Energieoptionen..." im Akku-Fenster). Gilt fuer Desktop-PCs und Laptops: Bildschirm ausschalten und Herunterfahren nach N Minuten Leerlauf, je einmal fuer Netzbetrieb und Akkubetrieb (Akku-Spalte nur mit erkanntem Akku). Herunterfahren nach Leerlauf laeuft als 30-Sekunden-Countdown mit "Abbrechen"; Maus oder Taste bricht ab. Einstellungen: C:\WIN95OS\SYSTEM\ENERGIE.DAT, gelten nach OK.
 - Netzschalter am Rechner: nichts / Beenden-Fenster (Vorgabe) / sofort herunterfahren. Abgefragt wird der feste ACPI-Netzschalter (PM1-Statusbit); meldet das Board ihn als ACPI-Methode, ist er nicht abfragbar (steht unter "Details >>"). In QEMU getestet (system_powerdown oeffnet das Beenden-Fenster), auf echter Hardware offen.
 - Bildschirmschoner (Stil, Wartezeit) ist hier ebenfalls einstellbar, derselbe Zustand wie unter Anzeige; hier gilt er nach OK.
 - Nur Laptop: Helligkeit im Akkubetrieb (75/50/25 %, wird bei Netzbetrieb wiederhergestellt), Hinweis bei Warnschwelle (Vorgabe 15 %), kritische Schwelle (Vorgabe 5 %) mit Hinweis oder Countdown-Herunterfahren, Deckel-Verhalten (jetzt auch gespeichert).
@@ -599,3 +606,55 @@ Canvas `shadowBlur`/`shadow*` und `filter`; `clip-path: path()`; Container-Einhe
 - **Ton in der Windows- und Linux-Schicht** (Dez 2026): Windows-Programme (32 und 64 Bit) nutzen WASAPI, waveOut, PlaySound/MessageBeep, DirectSound und XAudio2 (`userlib/windows_helfer/ton.c`, `ton2.c`; Kernel `windows_ton.c`); Linux-Programme (64 Bit) nutzen ALSA ueber libasound (`linux_snd.c`). Alles mischt ueber den vorhandenen Audio-Mischer. In QEMU mit Tonmitschnitt geprueft. Nicht vorhanden: Aufnahme, exklusiver WASAPI-Modus, Effekte, xWMA/ADPCM, Mehrkanal (wird auf Stereo gemischt).
 - **OpenGL fuer Windows-Programme** (Dez 2026, siehe OPENGL_STATUS.md): `opengl32.dll` ist jetzt Mesa 25.2.8 (Software-Renderer softpipe, OpenGL 3.3 Compatibility) statt eines leeren Platzhalters; liegt unter `C:\WIN95OS\OPENGL\64` und `\32`. In QEMU geprueft (Dreieck im Fenster). 64 und 32 Bit, sehr langsam (Software), keine GPU. Linux-Programme haben OpenGL/Vulkan in Software schon laenger (Mesa llvmpipe/lavapipe).
 - **.NET 8** (Dez 2026, siehe DOTNET_STATUS.md): laeuft in beiden Schichten (QEMU). Linux: Laufzeit im Abbild, `DOTNET_EnableWriteXorExecute=0 dotnet app.dll`. Windows: Microsoft-Laufzeit (nicht mitgeliefert, ZIP nach `C:\Program Files\dotnet` entpackt): .NET-Programme starten per Doppelklick auf die `.exe` und in der CMD; ohne Laufzeit erscheint eine Meldung mit dem Weg dorthin; Microsofts Installer laeuft nicht (kein Windows Installer).
+
+## Stand v0.3.2 (23.12.2026): Wiederherstellung und Reparatur zusammengelegt
+- Boot-Manager: ein Menue "Wiederherstellung" (Menue "Reparatur..." und Taste P entfallen).
+- System: ein Programm "Wiederherstellung" mit "Dieses System" und "Andere Installation"; "Win95OS Reparatur" entfaellt.
+- "EFI + exFAT": Dateien unter \EFI werden auf der EFI-Partition gelesen und geschrieben, alles andere auf exFAT.
+- Sicherung in 64-KB-Bloecken; neu: Zurueckspielen im laufenden System.
+- In QEMU geprueft; nicht auf echter Hardware.
+
+## Stand v0.3.2 (23.12.2026): zwei Sicherungsstaende
+- Sicherungen liegen in `C:\WIN95OS\SICHERUNG\Sicherung_JJJJ-MM-TT_hh-mm-ss\`; behalten werden die neue und die juengste mit anderem Inhalt. Die alte Einzelsicherung (Dateien direkt im Ordner) wird weiter erkannt.
+- Anzeige der Version je Stand, "Sicherung pruefen" (nur lesen) im Programm und im Boot-Manager; Auswahl des Stands beim Zurueckspielen.
+- `C:\SYSTEM` entfaellt: Manifest, Dateisicherung der Systempruefung und Zwischendateien liegen unter `C:\WIN95OS\SYSTEM\`, Einstellungsdateien unter `C:\WIN95OS\`. Unbekannte Dateien in `C:\SYSTEM` bleiben liegen.
+- In QEMU geprueft ("EFI + exFAT" und FAT32); nicht auf echter Hardware.
+
+## Stand v0.3.2 (23.12.2026): zwei Kameras, AVI im Videoplayer, Fenstermenues
+
+- UVC-Treiber und Mikrofon fuer zwei Geraete, unterschieden nach USB-Anschluss; nur eine Kamera streamt.
+  Einstellungen in `C:\\WIN95OS\\SYSTEM\\KAMERA.CFG`. Systemaufruf 251 (Kamera), 252 (Menueleiste fuer .ELF).
+- Programme Kamera und Konferenz mit Umschalten; Systemsteuerung > Kamera fuer die Standardkamera.
+- Videoaufnahme mit waehlbarer Tonquelle; der Videoplayer spielt AVI (MJPEG + PCM), Springen ueber idx1.
+- Fenstermenues in der Eingabeaufforderung, im Videoplayer, in der Medienwiedergabe, im Terminal und in .ELF-Programmen.
+- Speichern-Dialog der .ELF-Programme: der vorgeschlagene Name ist markiert, Tippen ersetzt ihn.
+- Getestet nur in QEMU mit zwei nachgebildeten Kameras (`tools/fakecam_uvc.py`), nicht mit echter Hardware.
+
+## Stand v0.3.2 (23.12.2026): Bootmanager-Grafik
+
+- Eintragsbilder, Countdown-Balken, Infozeile und Sternenfeld im GUI-Modus (BOOTMANAGER_STATUS.md).
+
+## Stand v0.3.2 (24.12.2026): Umzug nach SYSTEM abgesichert
+
+- Eine alte Datei wird erst geloescht, wenn die Kopie zurueckgelesen wurde und gleich ist. Schlaegt das fehl, bleibt die
+  alte Datei, das System liest weiter vom alten Platz und versucht es beim naechsten Start erneut (kernel/umzug.c).
+- IDE-Treiber: wartet auf die Platte nach Zeit statt nach einer festen Zahl von Abfragen und meldet Schreibfehler.
+- FAT32: Loeschen und Umbenennen trafen bei Namen ausserhalb von 8.3 unter Umstaenden eine andere Datei.
+- exFAT: Ein Verzeichniseintrag wird je Sektor in einem Stueck geschrieben; unvollstaendige Eintraege werden uebergangen.
+- `tools/erstelle_update.py` vergleicht Bootdateien ohne die Secure-Boot-Signatur.
+- Der Baupfad steht nicht mehr in den Programmen (`-ffile-prefix-map`).
+- Stromausfall mitten im Umzug in QEMU nachgestellt (FAT32 und exFAT); nicht auf echter Hardware geprueft.
+
+## Stand v0.3.2 (25.12.2026): Haekchenlisten mit Rollbalken, einheitliche Bedienelemente
+
+- Programmgroesse: alle `.elf` aus `userprog/` muessen unter 0x600000 enden (Pruefung im Makefile), der Lader lehnt groessere Programme mit einer Meldung ab. `regedit` holt seine grossen Felder mit `sys_alloc()`; Eingabefelder zeigen Werte unuebersetzt. `tools/erstelle_update.py` legt fest eingebaute und nur als Paket gedachte Programme nicht mehr nach `Programme\`.
+
+- Update-Liste: rollt (Rollbalken, Mausrad) und zeigt alle Dateien, nicht mehr nur die ersten rund 30. Knoepfe "Alle anhaken" und
+  "Alle abhaken".
+- Dieselbe Liste in Systempruefung, ScanDisk und in der Dateiansicht der Sicherung.
+- Systemsteuerung und Programme benutzen die gemeinsamen Bedienelemente (Knopf, Haekchen, Punkt, Rollbalken). Ausnahmen:
+  Rechner, wissenschaftlicher Rechner, Notepad, Hello; Spielfelder und Kacheln bleiben eigene Zeichnungen.
+- Tastatur: Nach dem Start der PS/2-Maus uebersetzt der Controller die Tasten; der Treiber rechnet jetzt damit (in QEMU kamen
+  vorher falsche Zeichen an). Auf echter Hardware nicht geprueft.
+- "Manifest neu erzeugen": grosse Dateien zu lesen loest die Haenger-Meldung nicht mehr aus.
+- PDF-Betrachter: rund 100 KB weniger statischer Speicher; mit manchen Compiler-Versionen ragte er ueber die 2-MB-Grenze und `make` brach ab.

@@ -8,7 +8,7 @@
 #include "heap.h"
 #include "string.h"
 
-#define WS_DATEI "C:\\WIN95OS\\LSTORE.DAT"
+#define WS_DATEI "C:\\WIN95OS\\SYSTEM\\LSTORE.DAT"
 #define WS_DATEI_MAX (2 * 1024 * 1024)
 struct eintrag { char herkunft[100]; char* json; int len; };
 static struct eintrag L[WS_MAX_HERKUNFT], Sz[WS_MAX_HERKUNFT];
@@ -49,7 +49,7 @@ static void laden(void) {
 static int speichern(void) {
     int n = 0;
     for (int i = 0; i < WS_MAX_HERKUNFT; i++) if (L[i].herkunft[0] && L[i].json && L[i].len > 2) n += (int)strlen(L[i].herkunft) + L[i].len + 2;
-    vfs_mkdir("C:\\WIN95OS"); vfs_delete(WS_DATEI);
+    vfs_mkdir("C:\\WIN95OS"); vfs_mkdir("C:\\WIN95OS\\SYSTEM"); vfs_delete(WS_DATEI);
     if (!n) return 1;
     if (n > WS_DATEI_MAX) return 0;
     char* buf = (char*)kmalloc((size_t)n + 1); if (!buf) return 0;

@@ -851,3 +851,34 @@ eine leere Datei. Bei Ordnern bzw. unbekanntem Eintrag ohne gueltigen Vorgaenger
 - Umsetzung: deutsche Literale im Quelltext, `T()` / `bm_t()` schlaegt zur Laufzeit in `boot/bootmgr_en.h` (592 Paare) nach; Menueeintrag-Beschriftungen und statische Tabellen werden erst bei der Anzeige uebersetzt.
 - Getestet in QEMU/OVMF: Haupt-, Erweitert-, Eintraege-, Wiederherstellungs-, Reparatur- und Systeminfo-Menue in Text und GUI auf Englisch; Umschalten auf Deutsch, Neustart, Einstellung bleibt erhalten.
 - NICHT uebersetzt: Boot-Diagnosemeldungen des Loaders (`bootx64.c`). NICHT getestet: echte Hardware.
+
+## Stand v0.3.2 (23.12.2026): Wiederherstellung und Reparatur zusammengelegt
+- Boot-Manager: ein Menue "Wiederherstellung" (Menue "Reparatur..." und Taste P entfallen).
+- System: ein Programm "Wiederherstellung" mit "Dieses System" und "Andere Installation"; "Win95OS Reparatur" entfaellt.
+- "EFI + exFAT": Dateien unter \EFI werden auf der EFI-Partition gelesen und geschrieben, alles andere auf exFAT.
+- Sicherung in 64-KB-Bloecken; neu: Zurueckspielen im laufenden System.
+- In QEMU geprueft; nicht auf echter Hardware.
+
+## Stand v0.3.2 (23.12.2026): zwei Sicherungsstaende
+- `boot/sicherung_ordner.h`, `boot/sicherung_efi.h`: Ordnernamen, Liste (neueste zuerst, alte Einzelsicherung zuletzt), Versionsmarke `W95VERSION:` im Kernel.
+- Rettungsmenue: neu "Sicherung pruefen"; Zurueckspielen und "Letzte funktionierende Version" mit Auswahl; vor dem Zurueckspielen werden die Pruefsummen des Stands gezeigt.
+- Auswahl an den Loader ueber `\WIN95OS\SICHERUNG\WAHL.TXT`. Ein gesicherter Loader wird nur gestartet, wenn er die Marke `W95SICHERUNG2` traegt.
+- Boot-Manager UND Loader muessen zusammen aktualisiert werden: aeltere kennen die Unterordner nicht.
+
+## Stand v0.3.2 (23.12.2026): Grafik-Menue
+Nur im GUI-Modus, der Textmodus ist unveraendert.
+- Eigene 16x16-Bilder je Eintrag; die Win95OS-Eintraege tragen das Zeichen des Start-Knopfs.
+- Countdown als blauer Blockbalken (entfaellt, wenn die Aufloesung dafuer zu klein ist).
+- Infozeile: Win95OS = Version und letzter Sicherungsstand, andere Systeme = Startdatei. Die Version wird zur
+  KERNEL.SUM in `\EFI\WIN95OS\VERSION.CFG` gemerkt, damit der Kernel nur nach einer Aenderung gelesen wird.
+- Bildschirmschoner "Sternenfeld" nach 10 Minuten ohne Eingabe im Hauptmenue (nicht in den Untermenue-Fenstern).
+  Die erste Taste bzw. Zeigerbewegung weckt nur.
+- In QEMU geprueft (Schoner mit verkuerzter Zeit, Aufwecken per Taste); nicht geprueft: echte Firmware, Aufwecken per Maus.
+
+## Stand v0.3.2 (23.12.2026): alle bekannten Systeme je Partition
+- Bisher erschien je Dateisystem nur der erste gefundene fremde Loader; jetzt alle bekannten Pfade (Windows, Ubuntu, Fedora, Debian).
+  `EFI\BOOT\BOOTX64.EFI` zaehlt weiterhin nur, wenn dort kein bekannter Pfad liegt. Zwei Plaetze bleiben fuer die Untermenues frei.
+- Der gespeicherte Standard haengt an der Bezeichnung (Hash), nicht an der Position, und bleibt erhalten.
+
+## Stand v0.3.2 (23.12.2026)
+- "Unbekanntes System" hat ein eigenes gelbes Fragezeichen als Bild (GUI).

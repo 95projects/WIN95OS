@@ -23,7 +23,7 @@
  * Struktur).
  */
 
-#define MANIFEST_PFAD "C:\\SYSTEM\\MANIFEST.DAT"
+#define MANIFEST_PFAD "C:\\WIN95OS\\SYSTEM\\MANIFEST.DAT"
 #define MANIFEST_MAX_EINTRAEGE 512
 #define MANIFEST_PFAD_LAENGE 200   /* relativ zu C:\ — reicht fuer
                                     * jeden realistischen Pfad in
@@ -121,7 +121,7 @@ int manifest_pruefen(const struct manifest* m, struct manifest_pruefergebnis* ou
  * Vorgang. Traegt bei jedem Treffer zustand=MANIFEST_ZUSAETZLICH ein,
  * erwartete_groesse/erwarteter_crc32 bleiben 0 (es gibt ja keinen
  * Soll-Wert dafuer), tatsaechliche_groesse ist die reale Groesse. Die
- * Manifest-Datei selbst und der Sicherungs-Ordner (C:\SYSTEM\SICHERUNG,
+ * Manifest-Datei selbst und der Sicherungs-Ordner (C:\WIN95OS\SYSTEM\DATEISICHERUNG,
  * siehe unten) werden bewusst ausgeklammert — beides interne
  * Systemverwaltung, kein Nutzerinhalt, sonst wuerde jede Sicherung die
  * Liste unnoetig aufblaehen. Gibt die Gesamtanzahl gefundener
@@ -136,12 +136,16 @@ int manifest_zusaetzliche_suchen(const struct manifest* m, const char* wurzel,
  *
  * Eine Sicherung ist ein Schnappschuss ALLER im uebergebenen Manifest
  * gelisteten Dateien, in einem neuen, datumsbasierten Unterordner von
- * C:\SYSTEM\SICHERUNG\ — flach abgelegt (Pfadtrenner "\" wird zu "_"),
+ * C:\WIN95OS\SYSTEM\DATEISICHERUNG\ — flach abgelegt (Pfadtrenner "\" wird zu "_"),
  * nicht mit der Original-Ordnerstruktur gespiegelt. Das reicht fuer den
  * Zweck (Wiederherstellen einer bestimmten Datei anhand ihres
  * Manifest-Pfads) und ist deutlich simpler als die komplette
  * Verzeichnisstruktur nachzubauen. */
-#define MANIFEST_SICHERUNG_ORDNER "C:\\SYSTEM\\SICHERUNG"
+#define MANIFEST_SICHERUNG_ORDNER "C:\\WIN95OS\\SYSTEM\\DATEISICHERUNG"
+
+/* Bis v0.3.1 lag die Systemverwaltung unter C:\SYSTEM. Beim Start einmalig nach C:\WIN95OS\SYSTEM bzw.
+ * C:\WIN95OS umziehen; unbekannte Dateien bleiben liegen. */
+void system_ordner_umziehen(void);
 
 /* Legt eine neue Sicherung an (eigener, datumsbasierter Unterordner).
  * Gibt 0 bei Erfolg zurueck, -1 bei einem Fehler. Absichtlich

@@ -360,7 +360,7 @@ static void bu_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
             z[0] = 0; app(z, "Spur: ", sizeof(z)); app(z, sz, sizeof(z));
             wg_text(x, ty, z, 1); ty += 14;
         }
-        wg_text(x, ty, "Schluessel liegen unverschluesselt in C:\\WIN95OS\\BLUETOOTH.CFG.", 1);
+        wg_text(x, ty, "Schluessel liegen unverschluesselt in C:\\WIN95OS\\SYSTEM\\BLUETOOTH.CFG.", 1);
     }
 }
 

@@ -13,7 +13,7 @@
 #include "config.h"
 #include "vfs.h"
 
-#define SKALIERUNG_PFAD "C:\\WIN95OS\\SKALIERUNG.CFG"
+#define SKALIERUNG_PFAD "C:\\WIN95OS\\SYSTEM\\SKALIERUNG.CFG"
 #define SKALIERUNG_PFAD_ALT "C:\\SYSTEM\\SKALIERUNG.CFG"   /* bis 23.10.2026 */
 
 const uint16_t skalierung_stufen[] = { 100, 125, 150, 175, 200, 250, 300, 400 };
@@ -50,7 +50,7 @@ int skalierung_speichern(void) {
     config_laden(SKALIERUNG_PFAD, &cfg);
     config_setzen_zahl(&cfg, "PROZENT", (int64_t)fb_skalierung_lesen());
     config_setzen_zahl(&cfg, "DREHUNG", (int64_t)fb_drehung_lesen() * 90);
-    vfs_mkdir("C:\\WIN95OS");
+    vfs_mkdir("C:\\WIN95OS"); vfs_mkdir("C:\\WIN95OS\\SYSTEM");
     return config_speichern(SKALIERUNG_PFAD, &cfg);
 }
 

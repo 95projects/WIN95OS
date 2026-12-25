@@ -116,7 +116,7 @@ ST_FN void st_umschalten(void) {
 /* Knopf "Ton (F9)": eingerastet = Ton an. In Spielen mit Werkzeugleiste als Eintrag ST_LEISTE, sonst frei platziert. */
 #define ST_TASTE (KEY_F1 + 8)
 #define ST_KNOPF_TEXT "Ton (F9)"
-#define ST_KNOPF_B 72
+#define ST_KNOPF_B 88
 #define ST_LEISTE { ST_KNOPF_TEXT, ST_TASTE, 0, st_aktiv, 0 }
 ST_FN void st_knopf(int win, int x, int y) { wg_fenster_setzen(win); wg_knopf(x, y, ST_KNOPF_B, WG_KNOPF_H, ST_KNOPF_TEXT, st_aktiv(), 1); }
 ST_FN int  st_knopf_getroffen(int x, int y, int mx, int my) { return wg_knopf_getroffen(x, y, ST_KNOPF_B, WG_KNOPF_H, mx, my); }

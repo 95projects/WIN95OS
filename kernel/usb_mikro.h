@@ -23,6 +23,8 @@ void usb_mikro_tick(void);                         /* Hauptschleife: Pakete abho
 int  usb_mikro_verfuegbar(void);
 const char* usb_mikro_quelle(void);                /* "USB-Kamera-Mikrofon" */
 int  usb_mikro_oeffnen(uint32_t rate, uint8_t kanaele);   /* 0 ok, -1 nicht moeglich, -2 belegt */
+int  usb_mikro_oeffnen_adresse(uint8_t adresse, uint32_t rate, uint8_t kanaele);   /* das Mikrofon dieses USB-Geraets */
+int  usb_mikro_hat(uint8_t adresse);
 int  usb_mikro_lesen(void* ziel, uint32_t max);    /* Bytes (16 Bit), 0 = noch nichts */
 void usb_mikro_schliessen(void);
 int  usb_mikro_offen(void);

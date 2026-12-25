@@ -16,6 +16,7 @@
  *   leiste_zeichnen(win, K, LK_N(K), KLIENT_B);     // beim Zeichnen
  *   if (leiste_klick(K, LK_N(K), KLIENT_B, x, y, &c, &m)) taste(c, m);   // beim Klick
  *
+ * Die Knoepfe stehen zugleich in der Menueleiste des Fensters (leiste_menue, automatisch beim Zeichnen).
  * an    : optional, liefert 1 wenn der Knopf "eingerastet" dargestellt werden soll
  * aktiv : optional, liefert 0 wenn der Knopf gerade nichts bewirkt (ausgegraut, kein Klick)
  * Zeilenumbruch automatisch; Hoehe einer Zeile = LK_ZEILE. Leistenhoehe = leiste_hoehe().
@@ -70,7 +71,29 @@ static inline int leiste_hoehe(const lk_t* k, int n, int breite) {
     return LK_H(lk_layout(k, n, breite, xs, ys));
 }
 
+/* dieselben Befehle in der Menueleiste; nur bei einer Aenderung (Text, eingerastet, ausgegraut) neu melden */
+static inline void leiste_menue(int win, const lk_t* k, int n) {
+    static uint32_t alt; static int alt_win = -1;
+    static struct menue_eintrag m[72];
+    if (n > 72) n = 72;
+    uint32_t h = 2166136261u ^ (uint32_t)n;
+    for (int i = 0; i < n; i++) {
+        struct menue_eintrag* e = &m[i];
+        int j = 0;
+        if (k[i].text) while (k[i].text[j] && j < 31) { e->text[j] = k[i].text[j]; j++; }
+        e->text[j] = 0;
+        e->taste = k[i].taste; e->mod = k[i].mod;
+        e->art = !k[i].text ? MENUE_TRENNER : (((!k[i].aktiv || k[i].aktiv()) ? MENUE_AKTIV : 0) | ((k[i].an && k[i].an()) ? MENUE_HAKEN : 0));
+        for (int q = 0; q < j; q++) h = (h ^ (uint8_t)e->text[q]) * 16777619u;
+        h = (h ^ (uint32_t)(e->art * 65536 + e->taste * 8 + e->mod)) * 16777619u;
+    }
+    if (h == alt && win == alt_win) return;
+    alt = h; alt_win = win;
+    win_menue(win, m, n);
+}
+
 static inline void leiste_zeichnen(int win, const lk_t* k, int n, int breite) {
+    leiste_menue(win, k, n);
     int xs[96], ys[96];
     if (n > 96) n = 96;
     int z = lk_layout(k, n, breite, xs, ys);

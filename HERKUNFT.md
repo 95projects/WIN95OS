@@ -192,14 +192,14 @@ nicht gewählt werden. Nötig wäre:
 
 5. **Do not ship keys.** Since Nov 2026 there is no real private key in the tree: the
    Secure Boot key is in `~/.win95os-signatur/` (see `signing/README.md`), the TLS
-   server key is created per installation on first use (`C:\WIN95OS\TLS\`, see
+   server key is created per installation on first use (`C:\WIN95OS\SYSTEM\TLS\`, see
    `kernel/tls.c`). Only throw-away test keys remain in the tree
    (`tools/uefi_test/sb/`). Check anyway before passing on: `grep -rl "PRIVATE KEY" .`
 
 5. **Schlüssel nicht mitliefern.** Seit Nov 2026 liegt im Baum kein echter privater
    Schlüssel mehr: Der Secure-Boot-Schlüssel liegt in `~/.win95os-signatur/` (siehe
    `signing/README.md`), der TLS-Server-Schlüssel wird je Installation beim ersten
-   Gebrauch erzeugt (`C:\WIN95OS\TLS\`, siehe `kernel/tls.c`). Im Baum bleiben nur
+   Gebrauch erzeugt (`C:\WIN95OS\SYSTEM\TLS\`, siehe `kernel/tls.c`). Im Baum bleiben nur
    Wegwerf-Testschlüssel (`tools/uefi_test/sb/`). Vor einer Weitergabe trotzdem prüfen:
    `grep -rl "PRIVATE KEY" .`
 

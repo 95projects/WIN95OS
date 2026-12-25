@@ -2,7 +2,7 @@
 
 Gibt den Bildschirm von Win95OS fuer ein VNC-Programm im Netzwerk frei (Remote Desktop auf einem anderen Win95OS, TigerVNC, RealVNC, macOS-Bildschirmfreigabe ...).
 Dateien: `kernel/vncserver.c/.h` (Protokoll, Task), `kernel/freigabe_ui.c` (Systemsteuerung > Bildschirmfreigabe, Selbststart, Tray), kleine Haken in `framebuffer.c` (`fb_zeichenpuffer`), `wm.c` (Tray-Symbol), `kernel.c` (`freigabe_ui_tick`), `programme.c` (Systemsteuerungs-Eintrag, Hilfe-Kapitel "Remote Desktop" und "Bildschirmfreigabe"), `sprache_tab.c` (Englisch).
-Einstellungen: `C:\WIN95OS\FREIGABE.CFG` (PORT, KENNWORT im Klartext, NURANSICHT, AUTOSTART).
+Einstellungen: `C:\WIN95OS\SYSTEM\FREIGABE.CFG` (PORT, KENNWORT im Klartext, NURANSICHT, AUTOSTART).
 
 ## Was es kann
 - RFB 3.3 / 3.7 / 3.8; ohne Kennwort oder mit VNC-Kennwort (DES, `userlib/vncdes.h`, Challenge aus `gk_zufall_aussen`); falsches Kennwort wird mit 1,5 s Wartezeit abgewiesen.

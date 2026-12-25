@@ -14,9 +14,9 @@
 #include "webspeicher.h"
 
 #define VERL_MAX 300
-#define VERL_DATEI "C:\\WIN95OS\\VERLAUF.DAT"
+#define VERL_DATEI "C:\\WIN95OS\\SYSTEM\\VERLAUF.DAT"
 #define DL_MAX 100
-#define DL_DATEI "C:\\WIN95OS\\DOWNLOADS.DAT"
+#define DL_DATEI "C:\\WIN95OS\\SYSTEM\\DOWNLOADS.DAT"
 #define URL_MAX 300
 
 struct verl { char zeit[17]; char titel[100]; char url[URL_MAX]; };
@@ -44,7 +44,7 @@ static char* datei_lesen(const char* pfad, int* len) {
     int g = vfs_read(fd, b, info.size); vfs_close(fd); if (g <= 0) { kfree(b); return 0; } b[g] = 0; *len = g; return b;
 }
 static int datei_schreiben(const char* pfad, const char* d, int n) {
-    vfs_mkdir("C:\\WIN95OS"); vfs_delete(pfad);
+    vfs_mkdir("C:\\WIN95OS"); vfs_mkdir("C:\\WIN95OS\\SYSTEM"); vfs_delete(pfad);
     if (n <= 0) return 1;
     if (vfs_create(pfad) != 0) return 0;
     int fd = vfs_open(pfad); if (fd < 0) return 0;
@@ -117,7 +117,7 @@ int browser_fav_extern(int op, int idx, int arg, char* out, int max);   /* 0 Anz
 
 /* ───── Dauerhafte Web-Daten (IndexedDB, OPFS): je Herkunft und Art eine Datei C:\WIN95OS\WEBDATEN\<art>_<hash>.DAT = "<Herkunft>\n" + Daten ───── */
 static int anh(uint8_t* out, int p, int max, const char* s);
-#define WD_DIR "C:\\WIN95OS\\WEBDATEN"
+#define WD_DIR "C:\\WIN95OS\\SYSTEM\\WEBDATEN"
 #define WD_MAX (32u * 1024 * 1024)
 static void wd_pfad(char art, const char* herkunft, char* pfad) {
     uint32_t h = 2166136261u; for (const char* q = herkunft; *q; q++) { h ^= (uint8_t)*q; h *= 16777619u; }
@@ -138,7 +138,7 @@ static int wd_lesen(char art, const char* herkunft, uint8_t* out, uint32_t max) 
 }
 static int wd_schreiben(char art, const char* herkunft, const uint8_t* d, uint32_t n) {
     char pfad[64]; wd_pfad(art, herkunft, pfad);
-    vfs_mkdir("C:\\WIN95OS"); vfs_mkdir(WD_DIR); vfs_delete(pfad);
+    vfs_mkdir("C:\\WIN95OS"); vfs_mkdir("C:\\WIN95OS\\SYSTEM"); vfs_mkdir(WD_DIR); vfs_delete(pfad);
     if (n == 0) return 1;
     if (vfs_create(pfad) != 0) return 0;
     int fd = vfs_open(pfad); if (fd < 0) return 0;

@@ -46,6 +46,8 @@
  */
 
 #include "w95lib.h"
+#include "widgets.h"
+#include "framebuffer_user.h"
 #include "spielton.h"
 
 /* ─── Konstanten ─── */
@@ -134,7 +136,7 @@ static uint32_t rnd_next(void) {
  * (einer je Schwierigkeitsgrad) mit je 4 Byte Sekunden + 32 Byte
  * Name. 0xFFFFFFFF Sekunden = noch kein Rekord.
  */
-#define MINES_PFAD "C:\\WIN95OS\\MINES.DAT"
+#define MINES_PFAD "C:\\WIN95OS\\SYSTEM\\MINES.DAT"
 #define MINES_MAGIC "MSC1"
 #define MINES_NAME_LEN 32
 #define MINES_KEIN_REKORD 0xFFFFFFFFu
@@ -178,7 +180,7 @@ static void bestenliste_laden(void) {
 static void bestenliste_speichern(void) {
     int probe = file_open(MINES_PFAD);
     if (probe < 0) {
-        dir_create("C:\\WIN95OS");   /* Ordner evtl. schon da — Fehler egal */
+        dir_create("C:\\WIN95OS"); dir_create("C:\\WIN95OS\\SYSTEM");   /* Ordner evtl. schon da — Fehler egal */
         if (file_create(MINES_PFAD) != 0) return;
     } else {
         file_close(probe);
@@ -441,16 +443,9 @@ static void zahl_text(char* buf, uint32_t wert, int stellen) {
 }
 
 static void knopfreihe_zeichnen(void) {
-    for (int i = 0; i < KNOPF_ANZAHL; i++) {
-        int bx = KNOEPFE[i].x, bw = KNOEPFE[i].w;
-        gfx_fill_rect(win_id, bx, BTN_Y, bw, BTN_H, COLOR_GREY);
-        gfx_draw_bevel(win_id, bx, BTN_Y, bw, BTN_H, (i == 5 && st_aktiv()) ? 0 : 1);
-
-        int textbreite = w95_strlen(KNOEPFE[i].text) * TEXT_ZEICHEN_BREITE;
-        int tx = bx + (bw - textbreite) / 2;
-        if (tx < bx + 2) tx = bx + 2;
-        gfx_draw_text(win_id, tx, BTN_Y + (BTN_H - 16) / 2, KNOEPFE[i].text, COLOR_BLACK);
-    }
+    wg_fenster_setzen(win_id);
+    for (int i = 0; i < KNOPF_ANZAHL; i++)
+        wg_knopf(KNOEPFE[i].x, BTN_Y, (uint32_t)KNOEPFE[i].w, BTN_H, KNOEPFE[i].text, i == 5 && st_aktiv(), 1);
 }
 
 static void status_zeichnen(void) {
@@ -572,6 +567,8 @@ static void neuer_rekord_ueberlagerung_zeichnen(void) {
     gfx_draw_text(win_id, bx + 14, by + 38, namen_puffer, COLOR_BLACK);
 
     gfx_draw_text(win_id, bx + 10, by + bh - 20, "Enter bestaetigt", COLOR_DARK_GREY);
+    wg_fenster_setzen(win_id);
+    wg_knopf(bx + bw - 74, by + bh - 30, 64, 24, "OK", 0, 1);
 }
 
 static void neu_zeichnen(void) {
@@ -632,6 +629,7 @@ static void klick_verarbeiten(int mx, int my) {
         return;
     }
     if (neuer_rekord_aktiv) {
+        if (wg_knopf_getroffen(100 + 300 - 74, 130 + 90 - 30, 64, 24, mx, my)) namen_bestaetigen();
         return;   /* waehrend der Namenseingabe keine Spielklicks */
     }
 

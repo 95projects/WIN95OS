@@ -127,4 +127,6 @@ char keyboard_wait_char(void);
 int keyboard_ps2_da(void);
 void keyboard_ps2_eintrag_tick(void);
 
+void keyboard_controller_uebersetzt(void);
+
 #endif /* KEYBOARD_H */

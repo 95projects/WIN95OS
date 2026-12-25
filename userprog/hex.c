@@ -25,6 +25,8 @@
  * ein Knopf ruft dieselbe taste()-Funktion auf wie die Tastatur.
  */
 #include "w95lib.h"
+#include "widgets.h"
+#include "framebuffer_user.h"
 #include "w95math.h"
 #include "dateidialog.h"
 #include "leiste.h"
@@ -381,17 +383,8 @@ static void zeichnen(void) {
     /* Bildlaufleiste */
     {
         int sx = KLIENT_B - 18, sy = ROW_Y0 - 2, sh = ZEILEN * ROW_H + 4;
-        gfx_fill_rect(win, sx, sy, 14, sh, COLOR_LIGHT_GREY);
-        gfx_draw_bevel(win, sx, sy, 14, sh, 0);
-        int kh = sh - 4;
-        if (zeilen_gesamt > ZEILEN) {
-            kh = (int)((uint64_t)(sh - 4) * ZEILEN / zeilen_gesamt); if (kh < 12) kh = 12;
-            int ky = sy + 2 + (int)((uint64_t)(sh - 4 - kh) * oben / (zeilen_gesamt - ZEILEN));
-            gfx_fill_rect(win, sx + 2, ky, 10, kh, COLOR_GREY);
-            gfx_draw_bevel(win, sx + 2, ky, 10, kh, 1);
-        } else {
-            gfx_fill_rect(win, sx + 2, sy + 2, 10, kh, COLOR_GREY);
-        }
+        wg_fenster_setzen(win);
+        wg_rollbalken_zeichnen(sx, sy, (uint32_t)sh, (int)zeilen_gesamt, ZEILEN, (int)oben);
     }
     inspektor();
     /* Statuszeile */
@@ -705,11 +698,7 @@ static int trefferbyte(int x, int y, int* sp) {
 }
 
 static void leiste_setzen(int y) {
-    uint32_t gesamt = len / 16 + 1;
-    if (gesamt <= ZEILEN) return;
-    int sh = ZEILEN * ROW_H;
-    int rel = y - ROW_Y0; if (rel < 0) rel = 0; if (rel > sh) rel = sh;
-    oben = (uint32_t)((uint64_t)rel * (gesamt - ZEILEN) / (uint64_t)sh);
+    oben = (uint32_t)wg_rollbalken_ziehen(ROW_Y0 - 2, ZEILEN * ROW_H + 4, (int)(len / 16 + 1), ZEILEN, leiste_ziehen - 1, y);
 }
 
 static void klick(int x, int y) {
@@ -719,7 +708,13 @@ static void klick(int x, int y) {
         dirty = 1; return;
     }
     schliessen_warnung = 0;
-    if (x >= KLIENT_B - 18 && y >= ROW_Y0 - 2 && y < ROW_Y0 + ZEILEN * ROW_H + 2) { leiste_ziehen = 1; leiste_setzen(y); dirty = 1; return; }
+    if (x >= KLIENT_B - 18 && y >= ROW_Y0 - 2 && y < ROW_Y0 + ZEILEN * ROW_H + 2) {    /* Bildlaufleiste */
+        int pos = (int)oben, versatz = -1;
+        if (wg_rollbalken_klick(KLIENT_B - 18, ROW_Y0 - 2, ZEILEN * ROW_H + 4, (int)(len / 16 + 1), ZEILEN, 1, &pos, &versatz, x, y)) {
+            oben = (uint32_t)pos; leiste_ziehen = versatz >= 0 ? versatz + 1 : 0; dirty = 1;
+        }
+        return;
+    }
     int sp = 0;
     int i = trefferbyte(x, y, &sp);
     if (i < 0) return;

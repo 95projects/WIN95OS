@@ -107,12 +107,12 @@ static inline uint32_t sp_farbe_skal(uint32_t c, int f16) {
     return rgb(r, g, b);
 }
 
-/* ── Highscore: eine Zahl in C:\WIN95OS\<name>.HI ─────────────────── */
+/* ── Highscore: eine Zahl in C:\WIN95OS\SYSTEM\<name>.HI ─────────────────── */
 static inline void sp_hi_pfad(char* pfad, const char* name) {
-    /* Installiertes Programm (Paket): eigener Datenordner C:\DATEN\<Name>; portabel: C:\WIN95OS */
+    /* Installiertes Programm (Paket): eigener Datenordner C:\DATEN\<Name>; portabel: C:\WIN95OS\SYSTEM */
     int p = programm_datenordner(pfad, 80);
     if (p > 0) pfad[p++] = '\\';
-    else { const char* pre = "C:\\WIN95OS\\"; while (pre[p]) { pfad[p] = pre[p]; p++; } }
+    else { const char* pre = "C:\\WIN95OS\\SYSTEM\\"; while (pre[p]) { pfad[p] = pre[p]; p++; } }
     for (int i = 0; name[i]; i++) pfad[p++] = name[i];
     pfad[p++] = '.'; pfad[p++] = 'H'; pfad[p++] = 'I'; pfad[p] = 0;
 }
@@ -131,7 +131,7 @@ static inline void sp_hi_speichern(const char* name, int wert) {
     char pfad[96]; sp_hi_pfad(pfad, name);
     int fd = file_open(pfad);
     if (fd < 0) {
-        dir_create("C:\\WIN95OS");
+        dir_create("C:\\WIN95OS"); dir_create("C:\\WIN95OS\\SYSTEM");
         if (file_create(pfad) != 0) return;
         fd = file_open(pfad);
         if (fd < 0) return;

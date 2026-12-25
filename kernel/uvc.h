@@ -14,6 +14,7 @@
  *
  * Unterstuetzt: Formate MJPEG und unkomprimiertes YUY2 (YUYV 4:2:2), alle vom Geraet gemeldeten
  * Aufloesungen/Bildraten, Isochron-Streaming an xHCI (High-Speed- und SuperSpeed-Kameras).
+ * Bis zu zwei Kameras (hinten/vorne, nach USB-Anschluss unterschieden); es streamt immer nur eine.
  * NICHT: Bulk-Streaming-Kameras, H.264/Frame-Based, Helligkeit/Fokus/Zoom-Regler, das Mikrofon der Kamera
  * (USB-Audio-Aufnahme), EHCI/OHCI/UHCI (keine Isochron-IN-Unterstuetzung dort).
  */
@@ -27,6 +28,23 @@ struct uvc_modus_info {
     uint32_t n_fps;           /* 1..6 */
     uint32_t fps[6];          /* absteigend sortiert */
 };
+
+#define KAM_MAX    2
+#define KAM_HINTEN 0
+#define KAM_VORNE  1
+struct uvc_info {             /* wie struct kam_info in userlib/w95lib.h */
+    int32_t rolle, anzahl, aktiv, standard, spiegel, hat_mikro;
+    char name[48];
+};
+int  uvc_anzahl(void);
+int  uvc_info(int rolle, struct uvc_info* o);        /* -1 = keine Kamera in dieser Rolle */
+int  uvc_waehlen(int rolle);                         /* fuer den aufrufenden Prozess; stoppt den Strom der anderen */
+int  uvc_vertauschen(void);                          /* 0 gespeichert, 1 gilt ohne Speichern, -1 keine Kamera */
+int  uvc_spiegel_setzen(int rolle, int an);
+int  uvc_standard_lesen(void);
+int  uvc_standard_setzen(int rolle);
+uint8_t uvc_adresse(int andere);                     /* USB-Adresse der gewaehlten bzw. anderen Kamera, 0 = keine */
+void uvc_prozess_ende(uint64_t cr3);
 
 int  uvc_geraet_pruefen(struct usb_geraet* g);      /* 1 = uebernommen */
 void uvc_geraet_entfernt(struct usb_geraet* g);

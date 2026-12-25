@@ -174,8 +174,8 @@ Keep the `.key` file private. / Die `.key`-Datei bleibt geheim.
 95get fenster                          opens the window / öffnet das Fenster
 ```
 
-Storage / Ablage: `C:\WIN95OS\QUELLEN.CFG` (lines `quelle|NAME|ADRESSE` and `aus|NAME`),
-public keys in `C:\WIN95OS\QUELLEN\NAME.PEM`. Names: 1–16 characters A–Z, 0–9, `_`, `-`; up to 10 sources.
+Storage / Ablage: `C:\WIN95OS\SYSTEM\QUELLEN.CFG` (lines `quelle|NAME|ADRESSE` and `aus|NAME`),
+public keys in `C:\WIN95OS\SYSTEM\QUELLEN\NAME.PEM`. Names: 1–16 characters A–Z, 0–9, `_`, `-`; up to 10 sources.
 
 ## Limits / Grenzen
 

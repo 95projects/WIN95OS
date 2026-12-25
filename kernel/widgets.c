@@ -820,3 +820,69 @@ int wg_rollbalken_h_klick(int32_t x, int32_t y, uint32_t w, int gesamt, int sich
 int wg_rollbalken_h_ziehen(int32_t x, uint32_t w, int gesamt, int sichtbar, int zieh_versatz, int32_t mx) {
     return wg_rollbalken_ziehen(x, w, gesamt, sichtbar, zieh_versatz, mx);   /* gleiche Rechnung, nur andere Achse */
 }
+
+/* ═══ Haekchenliste mit Bildlaufleiste ═══ */
+static void hakliste_grenzen(struct wg_hakliste* l) {
+    if (l->erster > l->anzahl - l->zeilen) l->erster = l->anzahl - l->zeilen;
+    if (l->erster < 0) l->erster = 0;
+}
+
+void wg_hakliste_zeichnen(struct wg_hakliste* l, int32_t ox, int32_t oy, int lx, int ly, int w, int zeilen,
+                          int anzahl, const int* gesetzt, void (*text)(int i, char* out, int max)) {
+    l->lx = lx; l->ly = ly; l->w = w; l->zeilen = zeilen > 0 ? zeilen : 0; l->anzahl = anzahl;
+    if (l->zeilen == 0) return;
+    hakliste_grenzen(l);
+    int32_t x = ox + lx, y = oy + ly;
+    int h = WG_HAKLISTE_H(l->zeilen), leiste = anzahl > l->zeilen;
+    fb_fill_rect(x, y, w, h, wg_feld_farbe);
+    fb_draw_bevel_sunken(x, y, w, h);
+    int max = (w - 8 - WG_KAESTCHEN - 6 - (leiste ? WG_ROLLBALKEN_B : 0)) / 8;
+    for (int z = 0; z < l->zeilen && l->erster + z < anzahl; z++) {
+        int i = l->erster + z;
+        char t[320];
+        t[0] = 0;
+        text(i, t, (int)sizeof(t));
+        t[sizeof(t) - 1] = 0;
+        int n = 0;
+        while (t[n]) n++;
+        if (n > max && max > 6) {   /* zu lang: Anfang und Ende zeigen */
+            int vorn = (max - 3) / 2, hinten = max - 3 - vorn;
+            t[vorn] = '.'; t[vorn + 1] = '.'; t[vorn + 2] = '.';
+            for (int k = 0; k <= hinten; k++) t[vorn + 3 + k] = t[n - hinten + k];
+        }
+        wg_haekchen(x + 4, y + 2 + z * WG_ZEILE_H + 1, t, gesetzt[i], 1);
+    }
+    if (leiste) wg_rollbalken_zeichnen(x + w - WG_ROLLBALKEN_B - 2, y + 2, (uint32_t)(h - 4), anzahl, l->zeilen, l->erster);
+}
+
+int wg_hakliste_klick(struct wg_hakliste* l, int* gesetzt, int32_t mx, int32_t my) {
+    if (l->zeilen <= 0) return -1;
+    int h = WG_HAKLISTE_H(l->zeilen);
+    if (mx < l->lx || mx >= l->lx + l->w || my < l->ly || my >= l->ly + h) return -1;
+    if (l->anzahl > l->zeilen) {
+        int pos = l->erster, versatz = -1;
+        if (wg_rollbalken_klick(l->lx + l->w - WG_ROLLBALKEN_B - 2, l->ly + 2, (uint32_t)(h - 4), l->anzahl, l->zeilen, 1,
+                                &pos, &versatz, mx, my)) {
+            l->erster = pos;
+            l->zieh = versatz >= 0 ? versatz + 1 : 0;
+            hakliste_grenzen(l);
+            return -2;
+        }
+    }
+    int i = l->erster + (my - l->ly - 2) / WG_ZEILE_H;
+    if (my < l->ly + 2 || i >= l->anzahl || i >= l->erster + l->zeilen) return -1;
+    gesetzt[i] = !gesetzt[i];
+    return i;
+}
+
+void wg_hakliste_rad(struct wg_hakliste* l, int rasten) {
+    l->erster += rasten * 3;
+    hakliste_grenzen(l);
+}
+
+int wg_hakliste_ziehen(struct wg_hakliste* l, int32_t my) {
+    if (!l->zieh || l->zeilen <= 0) return 0;
+    l->erster = wg_rollbalken_ziehen(l->ly + 2, (uint32_t)(WG_HAKLISTE_H(l->zeilen) - 4), l->anzahl, l->zeilen, l->zieh - 1, my);
+    hakliste_grenzen(l);
+    return 1;
+}

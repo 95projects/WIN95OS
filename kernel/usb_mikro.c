@@ -9,6 +9,7 @@
 #include "serial.h"
 #include "string.h"
 #include "timer.h"
+#include "uvc.h"
 
 static const struct audio_backend usb_mikro_backend;
 
@@ -26,7 +27,11 @@ struct mik {
     uint32_t raten[MAX_RATEN]; int n_raten;
     char name[48];
 };
-static struct mik mk;
+static struct mik mks[KAM_MAX];    /* je Kamera eines */
+static int aktiv_i;                 /* geoeffnetes Mikrofon; offen ist immer nur eines */
+#define mk mks[aktiv_i]
+static int anzahl(void) { int n = 0; for (int i = 0; i < KAM_MAX; i++) if (mks[i].used) n++; return n; }
+static int index_adresse(uint8_t a) { for (int i = 0; i < KAM_MAX; i++) if (mks[i].used && mks[i].adresse == a) return i; return -1; }
 
 /* Zustand des laufenden Streams */
 static int offen;
@@ -110,7 +115,8 @@ void usb_mikro_tick(void) {
 
 int usb_mikro_pruefen(struct usb_geraet* g) {
     const struct usb_hc_ops* hc = usb_hc_ops_lesen();
-    if (!g || mk.used || !hc || !hc->iso_in_einrichten || !hc->iso_in_starten || !hc->iso_in_lesen || !hc->iso_in_stoppen) return 0;
+    int frei = -1; for (int i = KAM_MAX - 1; i >= 0; i--) if (!mks[i].used) frei = i;
+    if (!g || frei < 0 || !hc || !hc->iso_in_einrichten || !hc->iso_in_starten || !hc->iso_in_lesen || !hc->iso_in_stoppen) return 0;
     int n = steuer(g->adresse, g->max_paketgroesse0, 0x80, 0x06, 0x0200, 0, konfig, 9, 1);
     if (n < 9) return 0;
     uint16_t gesamt = (uint16_t)(konfig[2] | (konfig[3] << 8));
@@ -166,32 +172,43 @@ int usb_mikro_pruefen(struct usb_geraet* g) {
     }
     if (!gefunden || (!c.stetig && c.n_raten == 0) || c.mps == 0) return 0;
 
-    memset(&mk, 0, sizeof(mk));
-    mk = c;
-    mk.used = 1;
-    mk.adresse = g->adresse; mk.max0 = g->max_paketgroesse0;
-    offen = 0;
+    mks[frei] = c;       /* eine laufende Aufnahme des anderen Mikrofons bleibt unberuehrt */
+    mks[frei].used = 1;
+    mks[frei].adresse = g->adresse; mks[frei].max0 = g->max_paketgroesse0;
     audio_aufnahme_zusatz_setzen(&usb_mikro_backend);
-    treiber_eintragen("usbmikro0", "1.0", "USB-Mikrofon (Audio Class 1, Aufnahme)", TR_LAEUFT, TK_AUDIO);
+    treiber_eintragen(frei ? "usbmikro1" : "usbmikro0", "1.0", "USB-Mikrofon (Audio Class 1, Aufnahme)", TR_LAEUFT, TK_AUDIO);
     serial_debug_print("[mikro] USB-Mikrofon gefunden.\n");
     return 1;
 }
 
 void usb_mikro_entfernt(struct usb_geraet* g) {
-    if (!g || !mk.used || mk.adresse != g->adresse) return;
-    mk.used = 0; offen = 0;
-    audio_aufnahme_zusatz_setzen(0);
-    treiber_eintragen("usbmikro0", "1.0", "USB-Mikrofon: entfernt", TR_KEIN_GERAET, TK_AUDIO);
+    if (!g) return;
+    int i = index_adresse(g->adresse);
+    if (i < 0) return;
+    if (offen && aktiv_i == i) offen = 0;
+    mks[i].used = 0;
+    if (!anzahl()) audio_aufnahme_zusatz_setzen(0);
+    treiber_eintragen(i ? "usbmikro1" : "usbmikro0", "1.0", "USB-Mikrofon: entfernt", TR_KEIN_GERAET, TK_AUDIO);
 }
 
-int usb_mikro_verfuegbar(void) { return mk.used; }
-const char* usb_mikro_quelle(void) { return mk.used ? "USB-Kamera-Mikrofon" : ""; }
+int usb_mikro_verfuegbar(void) { return anzahl() > 0; }
+int usb_mikro_hat(uint8_t adresse) { return index_adresse(adresse) >= 0; }
+const char* usb_mikro_quelle(void) { return anzahl() ? "USB-Kamera-Mikrofon" : ""; }
 int usb_mikro_offen(void) { return offen; }
 
+/* Das Mikrofon der gewaehlten Kamera, sonst irgendein vorhandenes. */
 int usb_mikro_oeffnen(uint32_t rate, uint8_t kanaele) {
+    int i = index_adresse(uvc_adresse(0));
+    for (int k = 0; i < 0 && k < KAM_MAX; k++) if (mks[k].used) i = k;
+    return i < 0 ? -1 : usb_mikro_oeffnen_adresse(mks[i].adresse, rate, kanaele);
+}
+
+int usb_mikro_oeffnen_adresse(uint8_t adresse, uint32_t rate, uint8_t kanaele) {
     const struct usb_hc_ops* hc = usb_hc_ops_lesen();
-    if (!mk.used || !hc) return -1;
+    int i = index_adresse(adresse);
+    if (i < 0 || !hc) return -1;
     if (offen) return -2;
+    aktiv_i = i;
     if (rate < 8000 || rate > 96000 || (kanaele != 1 && kanaele != 2)) return -1;
     dev_rate = rate_waehlen(&mk, rate);
     if (!dev_rate) return -1;
@@ -241,7 +258,7 @@ void usb_mikro_schliessen(void) {
 }
 
 /* Backend nur fuer die Aufnahme (Fallback, wenn HDA/AC'97 keinen Eingang haben) */
-static int b_verf(void) { return mk.used; }
+static int b_verf(void) { return anzahl() > 0; }
 static int b_oeffnen(uint32_t r, uint8_t c) { return usb_mikro_oeffnen(r, c); }
 static int b_lesen(void* z, uint32_t m) { return usb_mikro_lesen(z, m); }
 static void b_zu(void) { usb_mikro_schliessen(); }

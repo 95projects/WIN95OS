@@ -55,7 +55,7 @@ Was es gibt:
   Installierte (eingeschraenkte) Programme erhalten dafuer einen Fehler; eingebaute und portable Programme nicht.
 
 Ehrlich gesagt:
-- Eine gespeicherte PIN liegt unverschluesselt in `C:\WIN95OS\MOBIL.CFG`. Das steht auch im Fenster.
+- Eine gespeicherte PIN liegt unverschluesselt in `C:\WIN95OS\SYSTEM\MOBIL.CFG`. Das steht auch im Fenster.
 - Die PIN-Eingabe verlangt 4 bis 8 Ziffern. Beim letzten Versuch (laut AT+CPINR) steht ein Hinweis im Fenster.
   Der PUK laesst sich hier nicht eingeben.
 - Nichts davon wurde an echter Hardware geprueft. Getestet nur gegen `tools/modem_sim.py` in QEMU

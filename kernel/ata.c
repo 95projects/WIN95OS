@@ -77,6 +77,40 @@ static int ata_wait_ready(uint16_t io_base) {
     return timeout > 0;
 }
 
+/* Warten bei Lesen/Schreiben: nach Zeit, nicht nach Anzahl Abfragen. Eine beschaeftigte Platte (Cache leeren) braucht
+ * auch mal Sekunden; eine feste Zahl von Abfragen lief dann ab und der Schreibvorgang ging verloren. 2^35 Takte sind
+ * auf 2 bis 5 GHz etwa 7 bis 17 Sekunden. */
+#define ATA_WARTE_TAKTE (1ull << 35)
+
+static uint64_t ata_takte(void) {
+    uint32_t lo, hi;
+    __asm__ volatile("rdtsc" : "=a"(lo), "=d"(hi));
+    return ((uint64_t)hi << 32) | lo;
+}
+
+/* BSY weg? Dann das Statusbyte, sonst -1. 0xFF = kein Laufwerk am Kanal. */
+static int ata_status_abwarten(uint16_t io_base) {
+    uint64_t start = ata_takte();
+    for (;;) {
+        uint8_t status = inb(io_base + ATA_REG_STATUS);
+        if (status == 0xFF) return -1;
+        if (!(status & ATA_STATUS_BSY)) return status;
+        if (ata_takte() - start > ATA_WARTE_TAKTE) return -1;
+        watchdog_kick();
+    }
+}
+
+/* Nach einem Befehl auf die Daten warten */
+static int ata_daten_abwarten(uint16_t io_base) {
+    uint64_t start = ata_takte();
+    for (;;) {
+        int status = ata_status_abwarten(io_base);
+        if (status < 0 || (status & (ATA_STATUS_ERR | ATA_STATUS_DF))) return 0;
+        if (status & ATA_STATUS_DRQ) return 1;
+        if (ata_takte() - start > ATA_WARTE_TAKTE) return 0;
+    }
+}
+
 /* Warten auf DRQ (Data Request) */
 static int ata_wait_drq(uint16_t io_base) {
     int timeout = 100000;
@@ -267,7 +301,7 @@ int ata_read_sectors_roh(int drive, uint64_t lba, uint32_t count, void* buf) {
     for (uint32_t s = 0; s < count; s++) {
         uint32_t sector = (uint32_t)(lba + s);
 
-        ata_wait_ready(dev->io_base);
+        if (ata_status_abwarten(dev->io_base) < 0) return -1;
 
         /* LBA28 Setup. Master und Slave teilen sich einen Kanal: nach dem
          * Umschalten des Laufwerks 400 ns warten und BSY des NEU gewaehlten
@@ -277,7 +311,7 @@ int ata_read_sectors_roh(int drive, uint64_t lba, uint32_t count, void* buf) {
         outb(dev->io_base + ATA_REG_DRIVE_HEAD,
              0xE0 | (dev->slave << 4) | ((sector >> 24) & 0x0F));
         ata_delay(dev->io_base);
-        ata_wait_ready(dev->io_base);
+        if (ata_status_abwarten(dev->io_base) < 0) return -1;
         outb(dev->io_base + ATA_REG_SEC_COUNT, 1);
         outb(dev->io_base + ATA_REG_LBA_LOW,  sector & 0xFF);
         outb(dev->io_base + ATA_REG_LBA_MID,  (sector >> 8) & 0xFF);
@@ -287,7 +321,7 @@ int ata_read_sectors_roh(int drive, uint64_t lba, uint32_t count, void* buf) {
         outb(dev->io_base + ATA_REG_COMMAND, ATA_CMD_READ_PIO);
         ata_delay(dev->io_base);
 
-        if (!ata_wait_drq(dev->io_base)) return -1;
+        if (!ata_daten_abwarten(dev->io_base)) return -1;
 
         /* 256 Words lesen */
         for (int i = 0; i < 256; i++) {
@@ -320,7 +354,7 @@ int ata_write_sectors_roh(int drive, uint64_t lba, uint32_t count, const void* b
     for (uint32_t s = 0; s < count; s++) {
         uint32_t sector = (uint32_t)(lba + s);
 
-        ata_wait_ready(dev->io_base);
+        if (ata_status_abwarten(dev->io_base) < 0) return -1;
 
         /* LBA28 Setup. Master und Slave teilen sich einen Kanal: nach dem
          * Umschalten des Laufwerks 400 ns warten und BSY des NEU gewaehlten
@@ -330,7 +364,7 @@ int ata_write_sectors_roh(int drive, uint64_t lba, uint32_t count, const void* b
         outb(dev->io_base + ATA_REG_DRIVE_HEAD,
              0xE0 | (dev->slave << 4) | ((sector >> 24) & 0x0F));
         ata_delay(dev->io_base);
-        ata_wait_ready(dev->io_base);
+        if (ata_status_abwarten(dev->io_base) < 0) return -1;
         outb(dev->io_base + ATA_REG_SEC_COUNT, 1);
         outb(dev->io_base + ATA_REG_LBA_LOW,  sector & 0xFF);
         outb(dev->io_base + ATA_REG_LBA_MID,  (sector >> 8) & 0xFF);
@@ -340,7 +374,7 @@ int ata_write_sectors_roh(int drive, uint64_t lba, uint32_t count, const void* b
         outb(dev->io_base + ATA_REG_COMMAND, ATA_CMD_WRITE_PIO);
         ata_delay(dev->io_base);
 
-        if (!ata_wait_drq(dev->io_base)) return -1;
+        if (!ata_daten_abwarten(dev->io_base)) return -1;
 
         /* 256 Words schreiben */
         for (int i = 0; i < 256; i++) {
@@ -350,7 +384,8 @@ int ata_write_sectors_roh(int drive, uint64_t lba, uint32_t count, const void* b
         /* Flush Cache */
         outb(dev->io_base + ATA_REG_COMMAND, ATA_CMD_FLUSH);
         ata_delay(dev->io_base);
-        ata_wait_ready(dev->io_base);
+        int status = ata_status_abwarten(dev->io_base);
+        if (status < 0 || (status & (ATA_STATUS_ERR | ATA_STATUS_DF))) return -1;
     }
 
     return 0;

@@ -104,6 +104,9 @@ static uint8_t kb_erweitert_naechste = 0;
 #define SCANCODE_PAGE_DOWN_SET1 0x51
 
 uint8_t keyboard_get_scancode_set(void) { return kb_scancode_set; }
+/* Der Controller uebersetzt ab jetzt nach Set 1 (Config-Bit 0x40 wurde gesetzt, z. B. von mouse_init) - sonst
+ * wuerde der Treiber die schon uebersetzten Codes ein zweites Mal umrechnen. */
+void keyboard_controller_uebersetzt(void) { kb_scancode_set = 1; }
 
 #define SCANCODE_LSHIFT_DOWN  0x2A
 #define SCANCODE_RSHIFT_DOWN  0x36

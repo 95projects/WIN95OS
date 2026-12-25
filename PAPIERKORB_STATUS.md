@@ -11,7 +11,7 @@
   bei vorhandenen Eintraegen.
 - Kontextmenue auf Eintrag: Oeffnen, Wiederherstellen, Endgueltig loeschen, Eigenschaften.
   Kontextmenue auf leerer Flaeche: Alles wiederherstellen, Papierkorb leeren, Aktualisieren.
-- Ursprungspfad: beim Loeschen merkt sich C:\WIN95OS\PAPIERKORB.DAT je Eintrag "Name|Originalpfad"
+- Ursprungspfad: beim Loeschen merkt sich C:\WIN95OS\SYSTEM\PAPIERKORB.DAT je Eintrag "Name|Originalpfad"
   (Textdatei, max. 64 KB). Fehlt der Ursprung (z.B. von Hand hineinkopiert) -> Wiederherstellung nach C:\.
   Fehlt der Ursprungsordner, wird er (samt Zwischenordnern) neu angelegt. Gibt es den Namen am Ziel schon,
   heisst die Wiederherstellung "Name(1).ext" usw. — nie ueberschreiben.

@@ -10,6 +10,8 @@
  * Enter = Befehl/Bauen in Bildmitte, siehe Knopfleiste: jede Taste gibt es auch als Knopf).
  * Gezeichnet wird in einen Zwischenpuffer (Karte), der mit EINEM Aufruf ins Fenster kopiert wird. */
 #include "spiel.h"
+#include "widgets.h"
+#include "framebuffer_user.h"
 #include "leiste.h"
 #include "rtskern.h"
 #include "spielton.h"
@@ -634,8 +636,7 @@ static void zeichne_panel(void) {
             int was = rk_menue(k, i);
             int bx = BTN_X0 + (i % 3) * (BTN_W + 2), by = y0 + 4 + (i / 3) * (BTN_H + 2);
             int an = art == 1 && plac == was;
-            gfx_fill_rect(win, bx, by, BTN_W, BTN_H, an ? 0x00A8D0A8 : COLOR_GREY);
-            gfx_draw_bevel(win, bx, by, BTN_W, BTN_H, an ? 0 : 1);
+            wg_fenster_setzen(win); wg_knopf(bx, by, BTN_W, BTN_H, "", an, 1);
             p = 0; b[0] = (char)('1' + i); b[1] = ' '; b[2] = 0; p = 2; anhaengen(b, &p, RK_KURZ[was]);
             if (art == 2) {
                 int q = 0; for (int j = 0; j < n; j++) if (W->e[ids[j]].kind == k) for (int z = 0; z < W->e[ids[j]].qn; z++) if (W->e[ids[j]].q[z] == was) q++;

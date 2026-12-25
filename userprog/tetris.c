@@ -148,13 +148,15 @@ static void zeichnen(void) {
     gfx_draw_text(win, sx + 12, 310, "Pfeile: Bewegen", COLOR_DARK_GREY);
     gfx_draw_text(win, sx + 12, 328, "Hoch: Drehen", COLOR_DARK_GREY);
     gfx_draw_text(win, sx + 12, 346, "Leer: Fallen", COLOR_DARK_GREY);
-    gfx_draw_text(win, sx + 12, 364, "P: Pause", COLOR_DARK_GREY);
+    wg_fenster_setzen(win);
+    wg_knopf(TON_X, TON_Y + 28, 72, WG_KNOPF_H, "Pause", pause, !vorbei);
+    wg_knopf(TON_X, TON_Y + 56, 72, WG_KNOPF_H, "Neu", 0, 1);
     st_knopf(win, TON_X, TON_Y);
     if (vorbei) {
         gfx_fill_rect(win, 20, 200, 200, 64, COLOR_GREY);
         gfx_draw_bevel(win, 20, 200, 200, 64, 1);
         sp_mitte(win, 120, 212, "Game Over", COLOR_RED);
-        sp_mitte(win, 120, 238, "Enter = neu", COLOR_BLACK);
+        wg_knopf(64, 232, 112, 24, "Neues Spiel", 0, 1);
     } else if (pause) {
         gfx_fill_rect(win, 60, 220, 120, 30, COLOR_GREY);
         sp_mitte(win, 120, 228, "PAUSE", COLOR_BLACK);
@@ -164,6 +166,8 @@ static void zeichnen(void) {
 void _start(void) {
     win = win_create("Tetris", 160, 40, KLIENT_B + 6, KLIENT_H + 24);
     if (win < 0) sys_exit();
+    {   static const struct menue_eintrag M[] = { { "Neu", 'r', 0, MENUE_AKTIV }, { "Pause", 'p', 0, MENUE_AKTIV } };
+        win_menue(win, M, 2); }
     sp_seed();
     rekord = sp_hi_laden("TETRIS");
     neu();
@@ -172,6 +176,13 @@ void _start(void) {
     struct event e;
     while (laeuft) {
         while (evt_poll(&e)) {
+            if (e.type == EVT_CLICK) {   /* Knopf = dieselbe Taste */
+                int t = 0, x = e.param1, y = e.param2;
+                if (wg_knopf_getroffen(TON_X, TON_Y + 28, 72, WG_KNOPF_H, x, y)) t = 'p';
+                if (wg_knopf_getroffen(TON_X, TON_Y + 56, 72, WG_KNOPF_H, x, y)) t = 'r';
+                if (vorbei && wg_knopf_getroffen(64, 232, 112, 24, x, y)) t = 'r';
+                if (t) { e.type = EVT_KEY; e.param1 = t; }
+            }
             if (e.type == EVT_CLOSE) laeuft = 0;
             else if (e.type == EVT_REDRAW) dirty = 1;
             else if (e.type == EVT_CLICK) {

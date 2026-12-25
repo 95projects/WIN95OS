@@ -15,7 +15,7 @@
 struct ck { char host[128]; char pfad[160]; char name[128]; char* wert; long long ablauf; unsigned char belegt, secure, httponly, hostonly; };
 static struct ck J[CK_MAX];
 static int geladen = 0;
-#define CK_DATEI "C:\\WIN95OS\\COOKIES.DAT"
+#define CK_DATEI "C:\\WIN95OS\\SYSTEM\\COOKIES.DAT"
 
 static char kl(char c) { return c >= 'A' && c <= 'Z' ? (char)(c + 32) : c; }
 static int ci_gleich(const char* a, const char* b) { while (*a && *b) { if (kl(*a) != kl(*b)) return 0; a++; b++; } return *a == *b; }
@@ -49,7 +49,7 @@ static void speichern(void) {
         ADD("\t"); { char f[4]; f[0] = c->secure ? 's' : '-'; f[1] = c->httponly ? 'h' : '-'; f[2] = c->hostonly ? 'o' : '-'; f[3] = 0; ADD(f); } ADD("\n");
     }
     #undef ADD
-    vfs_mkdir("C:\\WIN95OS"); vfs_delete(CK_DATEI);
+    vfs_mkdir("C:\\WIN95OS"); vfs_mkdir("C:\\WIN95OS\\SYSTEM"); vfs_delete(CK_DATEI);
     if (n && vfs_create(CK_DATEI) == 0) { int fd = vfs_open(CK_DATEI); if (fd >= 0) { vfs_write(fd, buf, n); vfs_close(fd); } }
     kfree(buf);
 }

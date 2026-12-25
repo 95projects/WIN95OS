@@ -471,6 +471,7 @@ void programm_medienwiedergabe_open(void) {
     if (mw_win_id >= 0) {
         wm_set_paint_callback(mw_win_id, mw_paint);
         wm_set_event_callback(mw_win_id, mw_event);
+        wm_menubar_einfach(mw_win_id);
     }
     mw_liste_neu_aufbauen();
 }

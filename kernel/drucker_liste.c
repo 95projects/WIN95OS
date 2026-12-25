@@ -20,8 +20,8 @@
 #include "vfs.h"
 #include "netorder.h"
 
-#define LST_PFAD "C:\\WIN95OS\\DRUCKER.LST"
-#define DAT_PFAD "C:\\WIN95OS\\DRUCKER.DAT"
+#define LST_PFAD "C:\\WIN95OS\\SYSTEM\\DRUCKER.LST"
+#define DAT_PFAD "C:\\WIN95OS\\SYSTEM\\DRUCKER.DAT"
 
 static struct dv_drucker g_l[DV_MAX];
 static int g_n, g_std = -1, g_geladen;
@@ -107,7 +107,7 @@ int dv_speichern(void) {
         t[0] = 0; zahl(t, sizeof t, d->format); schluessel(k, sizeof k, i, "FORMAT"); config_setzen(c, k, t);
         if (d->pin[0]) { schluessel(k, sizeof k, i, "PIN"); config_setzen(c, k, d->pin); }
     }
-    vfs_mkdir("C:\\WIN95OS");
+    vfs_mkdir("C:\\WIN95OS"); vfs_mkdir("C:\\WIN95OS\\SYSTEM");
     int r = config_speichern(LST_PFAD, c);
     kfree(c);
     return r == 0 ? 0 : -1;

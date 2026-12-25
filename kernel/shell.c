@@ -1848,7 +1848,7 @@ static void cmd_ipconfig(const char* arg) {
             }
         }
         shell_print("Quelle:      "); shell_print_line(ip_quelle_get() == IP_QUELLE_DHCP ? "DHCP (nur diese Sitzung)" :
-                                                       ip_quelle_get() == IP_QUELLE_FEST ? "fest, gespeichert (C:\\WIN95OS\\NETWORK.CFG)" :
+                                                       ip_quelle_get() == IP_QUELLE_FEST ? "fest, gespeichert (C:\\WIN95OS\\SYSTEM\\NETWORK.CFG)" :
                                                        ip_quelle_get() == IP_QUELLE_FEST_OHNE_DATEI ? "fest, nur diese Sitzung (NETWORK.CFG geloescht)" : "unbekannt");
         return;
     }
@@ -3509,13 +3509,73 @@ void shell_open_neu(void) {
     shell_neues_fenster();
 }
 
+/* ───────── Menueleiste der Eingabeaufforderung ───────── */
+#define CMM_NEU 1
+#define CMM_SCHLIESSEN 2
+#define CMM_KOPIEREN 3
+#define CMM_EINFUEGEN 4
+#define CMM_CLS 5
+#define CMM_DIR 6
+#define CMM_SYSTEM 7
+#define CMM_TASKS 8
+#define CMM_HILFE 9
+#define CMM_VER 10
+static struct wm_menubar shell_menu = {
+    .menu_count = 4,
+    .menus = {
+        { .title = "Datei", .item_count = 3, .items = {
+            { "Neues Fenster", CMM_NEU, 1, 0 }, { "-", 0, 0, 0 }, { "Schliessen", CMM_SCHLIESSEN, 1, 0 } }},
+        { .title = "Bearbeiten", .item_count = 4, .items = {
+            { "Kopieren", CMM_KOPIEREN, 1, 0 }, { "Einfuegen", CMM_EINFUEGEN, 1, 0 }, { "-", 0, 0, 0 }, { "Bildschirm loeschen (cls)", CMM_CLS, 1, 0 } }},
+        { .title = "Befehle", .item_count = 3, .items = {
+            { "Ordnerinhalt (dir)", CMM_DIR, 1, 0 }, { "Systemangaben (systeminfo)", CMM_SYSTEM, 1, 0 }, { "Tasks (tasklist)", CMM_TASKS, 1, 0 } }},
+        { .title = "?", .item_count = 2, .items = {
+            { "Alle Befehle (help)", CMM_HILFE, 1, 0 }, { "Version (ver)", CMM_VER, 1, 0 } }},
+    }
+};
+static void shell_event(int id, int type, int p1, int p2);
+/* Befehl aus dem Menue: die Eingabezeile ersetzen und wie getippt ausfuehren */
+static void shell_menue_befehl(int id, const char* befehl) {
+    extern int linux_tty_laeuft(int win);
+    if (batch_aktiv() || linux_tty_laeuft(id)) return;          /* ein laufendes Programm bekommt die Eingabe */
+    while (cmd_len > 0) shell_event(id, WM_EVENT_KEY, '\b', 0);
+    for (; *befehl; befehl++) shell_event(id, WM_EVENT_KEY, (unsigned char)*befehl, 0);
+    shell_event(id, WM_EVENT_KEY, '\n', 0);
+}
+static void shell_menue_klick(int id, int punkt) {
+    shell_umschalten(id);
+    switch (punkt) {
+        case CMM_NEU: shell_open_neu(); return;
+        case CMM_SCHLIESSEN: shell_event(id, WM_EVENT_CLOSE, 0, 0); return;
+        case CMM_KOPIEREN:
+            if (!konsole_kopieren() && cmd_len > 0) { cmd_buf[cmd_len] = 0; wg_hook_zw_setzen(cmd_buf); }
+            break;
+        case CMM_EINFUEGEN: {
+            const char* zt = wg_hook_zw_lesen();
+            sel_da = 0;
+            if (zt) for (; *zt && *zt != '\n' && *zt != '\r' && cmd_len < CMD_MAX_LEN - 1; zt++) {
+                if ((unsigned char)*zt < 32) continue;
+                cmd_buf[cmd_len++] = *zt; shell_putchar(*zt);
+            }
+            break;
+        }
+        case CMM_CLS: shell_menue_befehl(id, "cls"); break;
+        case CMM_DIR: shell_menue_befehl(id, "dir"); break;
+        case CMM_SYSTEM: shell_menue_befehl(id, "systeminfo"); break;
+        case CMM_TASKS: shell_menue_befehl(id, "tasklist"); break;
+        case CMM_HILFE: shell_menue_befehl(id, "help"); break;
+        case CMM_VER: shell_menue_befehl(id, "ver"); break;
+    }
+    wm_mark_dirty();
+}
+
 static void shell_neues_fenster(void) {
     int slot = -1;
     for (int i = 0; i < SHELL_MAX_FENSTER; i++) if (shell_slots[i].win < 0) { slot = i; break; }
     if (slot < 0) return;
     int neu = wm_create_window("Eingabeaufforderung", 40 + slot * 24, 60 + slot * 24,
                                SHELL_START_COLS * FONT_WIDTH + 10,
-                               SHELL_START_ROWS * FONT_HEIGHT + 30, 0);
+                               SHELL_START_ROWS * FONT_HEIGHT + 30 + WM_MENUBAR_H, 0);
     if (neu < 0) return;
     /* Zustand des bisher aktiven Fensters sichern, dann leeren Zustand aufbauen */
     if (shell_aktiv_slot >= 0 && shell_slots[shell_aktiv_slot].win >= 0)
@@ -3534,4 +3594,5 @@ static void shell_neues_fenster(void) {
     shell_print_prompt();
     wm_set_paint_callback(neu, shell_paint);
     wm_set_event_callback(neu, shell_event);
+    wm_set_menubar(neu, &shell_menu, shell_menue_klick);
 }

@@ -31,7 +31,7 @@
 
 #define DF_W 480
 #define DF_H 372
-#define DF_CFG "C:\\WIN95OS\\DATEIFREIGABE.CFG"
+#define DF_CFG "C:\\WIN95OS\\SYSTEM\\DATEIFREIGABE.CFG"
 
 static int df_win = -1;
 WM_ID_REG(df_win)

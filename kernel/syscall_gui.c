@@ -10,6 +10,8 @@
 #include "svm.h"
 #include "hv.h"
 #include "syscall_gui.h"
+#include "uvc.h"
+#include "usb_mikro.h"
 #include "mobilfunk.h"
 #include "clipboard.h"
 #include "oauth_fang.h"
@@ -37,6 +39,7 @@
 #include "programme.h"
 #include "bt_sco.h"
 #include "anrufton.h"
+#include "version.h"
 /* ─── Verbindungsaufbau der Konferenz als Hintergrund-Task ─── */
 static volatile int konf_lauf;          /* 0 frei, 1 laeuft, 2 fertig (Ergebnis nicht abgeholt) */
 static volatile int konf_erg;
@@ -155,6 +158,99 @@ static struct {
     uint32_t  sw, sh;   /* Groesse von skal */
     int       skal_alt; /* 1 = Leinwand wurde veraendert, skal neu berechnen */
 } win_task_map[MAX_WIN_MAP];
+
+/* ───────── Menueleiste der .ELF-Programme ─────────
+ * Jedes Programmfenster hat "Datei > Schliessen" und "? > Info". Ein Programm (bzw. userlib/leiste.h fuer seine
+ * Werkzeugleiste) traegt eigene Befehle nach; ein Menuepunkt kommt beim Programm als Tastendruck an. */
+#define UM_MAX     72
+#define UM_SCHLIESSEN 9000
+#define UM_INFO       9001
+struct w95_menue_eintrag { char text[32]; int32_t taste, mod, art; };   /* art: 1 waehlbar, 2 Haken, 4 Trennlinie */
+struct um_menue {
+    struct wm_menubar bar;
+    struct w95_menue_eintrag e[UM_MAX];
+    int n, englisch;
+    char text[UM_MAX][64];
+};
+static struct um_menue* um_slot[MAX_WIN_MAP];    /* einmal je Platz angelegt, dann wiederverwendet */
+
+static void um_setze(struct wm_menu_item* it, const char* label, int id, int an, int haken) {
+    it->label = label; it->id = id; it->enabled = (uint8_t)an; it->checked = (uint8_t)haken; it->sub_count = 0;
+}
+static int um_beginnt(const char* s, const char* p) { while (*p) if (*s++ != *p++) return 0; return 1; }
+static void um_bauen(struct um_menue* u) {
+    memset(&u->bar, 0, sizeof u->bar);
+    u->englisch = sprache_englisch();
+    struct wm_menu* datei = &u->bar.menus[0]; datei->title = "Datei";
+    int nm = 1; struct wm_menu* bef = 0;
+    int trenner = 0, nbef = 0;
+    for (int i = 0; i < u->n; i++) {
+        const struct w95_menue_eintrag* q = &u->e[i];
+        if (q->art & 4) { trenner = 1; continue; }
+        const char* t = tr(q->text);
+        int p = 0; char* z = u->text[i];
+        while (t[p] && p < 40) { z[p] = t[p]; p++; }
+        char k = (char)q->taste;
+        if (q->taste > 32 && q->taste < 127) {                  /* Kuerzel dahinter */
+            const char* v = (q->mod & 1) ? (u->englisch ? "   Ctrl+" : "   Strg+") : "   ";
+            while (*v && p < 60) z[p++] = *v++;
+            z[p++] = (k >= 'a' && k <= 'z') ? (char)(k - 32) : k;
+        }
+        z[p] = 0;
+        int in_datei = um_beginnt(q->text, "Oeffnen") || um_beginnt(q->text, "Speichern") || um_beginnt(q->text, "Neu") || um_beginnt(q->text, "Drucken");
+        if (in_datei && datei->item_count < WM_MENU_MAX_ITEMS - 2) {
+            um_setze(&datei->items[datei->item_count++], z, i + 1, q->art & 1, (q->art >> 1) & 1);
+            continue;
+        }
+        if (!bef || bef->item_count >= WM_MENU_MAX_ITEMS - 1) {
+            if (nm >= 3) continue;
+            bef = &u->bar.menus[nm++]; bef->title = nbef++ ? "Weitere" : "Befehle"; trenner = 0;
+        }
+        if (trenner && bef->item_count) um_setze(&bef->items[bef->item_count++], "-", 0, 0, 0);
+        trenner = 0;
+        um_setze(&bef->items[bef->item_count++], z, i + 1, q->art & 1, (q->art >> 1) & 1);
+    }
+    if (datei->item_count) um_setze(&datei->items[datei->item_count++], "-", 0, 0, 0);
+    um_setze(&datei->items[datei->item_count++], "Schliessen", UM_SCHLIESSEN, 1, 0);
+    struct wm_menu* h = &u->bar.menus[nm++]; h->title = "?";
+    um_setze(&h->items[h->item_count++], "Info", UM_INFO, 1, 0);
+    u->bar.menu_count = nm;
+}
+static void user_window_event(int win_id, int event_type, int p1, int p2);
+static void um_klick(int win_id, int item) {
+    if (item == UM_SCHLIESSEN) { user_window_event(win_id, WM_EVENT_CLOSE, 0, 0); return; }
+    if (item == UM_INFO) {
+        static char titel[64];
+        struct window* w = wm_get_window(win_id);
+        if (!w) return;
+        int i = 0; while (w->title[i] && i < 63) { titel[i] = w->title[i]; i++; } titel[i] = 0;
+        programm_hinweis_open(titel, "Programm unter Win95OS.", "Version " WIN95OS_VERSION, 0);
+        return;
+    }
+    for (int m = 0; m < MAX_WIN_MAP; m++) {
+        if (!win_task_map[m].active || win_task_map[m].window_id != win_id) continue;
+        struct um_menue* u = um_slot[m];
+        if (u && item >= 1 && item <= u->n) user_window_event(win_id, WM_EVENT_KEY, u->e[item - 1].taste, u->e[item - 1].mod);
+        return;
+    }
+}
+/* Menueleiste anhaengen; das Fenster waechst um ihre Hoehe, die Zeichenflaeche bleibt wie verlangt */
+static void um_anhaengen(int win_id) {
+    for (int m = 0; m < MAX_WIN_MAP; m++) {
+        if (!win_task_map[m].active || win_task_map[m].window_id != win_id) continue;
+        if (!um_slot[m]) um_slot[m] = (struct um_menue*)kmalloc(sizeof(struct um_menue));
+        struct window* w = wm_get_window(win_id);
+        if (!um_slot[m] || !w) return;
+        um_slot[m]->n = 0;
+        um_bauen(um_slot[m]);
+        wm_set_menubar(win_id, &um_slot[m]->bar, um_klick);
+        w->height += WM_MENUBAR_H;
+        int32_t frei = (int32_t)fb_get_height() - 28 - (int32_t)w->height;     /* nicht unter die Taskleiste */
+        if (w->y > frei) w->y = frei > 0 ? frei : 0;
+        wm_mark_dirty();
+        return;
+    }
+}
 
 static void register_window(int win_id, int task_id) {
     for (int i = 0; i < MAX_WIN_MAP; i++) {
@@ -727,6 +823,8 @@ uint64_t syscall_gui_handler(uint64_t num, uint64_t arg1, uint64_t arg2,
             case SYS_KAM_INFO: info = 1; /* fall through */
             case SYS_KAM_MODUS: case SYS_KAM_OEFFNEN: case SYS_KAM_BILD: case SYS_KAM_SCHLIESSEN:
                 need = PKG_R_KAMERA; break;
+            case SYS_KAMERA:
+                need = arg1 == 5 ? PKG_R_MIKRO : PKG_R_KAMERA; if (arg1 == 0) info = 1; break;
             case SYS_NETZ_AUFLOESEN: info = 1; /* fall through */
             case SYS_NETZ_VERBINDEN: case SYS_NETZ_STATUS: case SYS_NETZ_SENDEN: case SYS_NETZ_LESEN: case SYS_NETZ_SCHLIESSEN:
             case SYS_OAUTH_START: case SYS_OAUTH_ERGEBNIS: case SYS_OAUTH_ENDE:
@@ -734,7 +832,7 @@ uint64_t syscall_gui_handler(uint64_t num, uint64_t arg1, uint64_t arg2,
                 need = PKG_R_NETZ; break;
             default: break;
         }
-        if (need && !elf_recht_hat(current, need)) return info ? 0 : (uint64_t)-1;
+        if (need && !elf_recht_hat(current, need)) return info && num != SYS_KAMERA ? 0 : (uint64_t)-1;
     }
     switch (num) {
 
@@ -752,6 +850,7 @@ uint64_t syscall_gui_handler(uint64_t num, uint64_t arg1, uint64_t arg2,
                 register_window(win_id, current);
                 wm_set_event_callback(win_id, user_window_event);
                 wm_set_paint_callback(win_id, user_window_paint);
+                um_anhaengen(win_id);
                 /* Erstes REDRAW: seit es Hintergrundpuffer gibt, schickt der
                  * Fenstermanager nicht mehr bei jedem Neuzeichnen eins. */
                 struct user_event e0;
@@ -760,6 +859,20 @@ uint64_t syscall_gui_handler(uint64_t num, uint64_t arg1, uint64_t arg2,
                 gui_push_event(current, &e0);
             }
             return (uint64_t)win_id;
+        }
+
+        case SYS_WIN_MENU: {
+            int win_id = (int)arg1, n = (int)arg3;
+            int idx = find_win_map_index(win_id);
+            if (idx < 0 || win_task_map[idx].task_id != current || !um_slot[idx] || n < 0 || n > UM_MAX) return (uint64_t)-1;
+            const struct w95_menue_eintrag* q = (const struct w95_menue_eintrag*)arg2;
+            if (n && !puffer_gueltig((void*)q, (uint64_t)n * sizeof *q, 0)) return (uint64_t)-1;
+            struct um_menue* u = um_slot[idx];
+            for (int i = 0; i < n; i++) { u->e[i] = q[i]; u->e[i].text[31] = 0; }
+            u->n = n;
+            um_bauen(u);
+            wm_mark_dirty();
+            return 0;
         }
 
         case SYS_WIN_DESTROY: {
@@ -950,8 +1063,22 @@ uint64_t syscall_gui_handler(uint64_t num, uint64_t arg1, uint64_t arg2,
             out[n] = 0;
             return n;
         }
+        case SYS_KAMERA: {
+            int r = arg2 == 1 ? KAM_VORNE : KAM_HINTEN;
+            switch (arg1) {
+                case 0: if (!puffer_gueltig((void*)arg3, sizeof(struct uvc_info), 1)) return (uint64_t)-1;
+                        return (uint64_t)(int64_t)uvc_info(r, (struct uvc_info*)arg3);
+                case 1: return (uint64_t)(int64_t)uvc_waehlen(r);
+                case 2: return (uint64_t)(int64_t)uvc_vertauschen();
+                case 3: return (uint64_t)(int64_t)uvc_spiegel_setzen(r, arg3 != 0);
+                case 4: if (elf_eingeschraenkt(current)) return (uint64_t)-1;   /* gilt fuer alle Programme */
+                        return (uint64_t)(int64_t)uvc_standard_setzen(r);
+                case 5: { uint8_t a = uvc_adresse(arg2 == 1);
+                          return (uint64_t)(int64_t)(a ? usb_mikro_oeffnen_adresse(a, (uint32_t)arg3, 1) : -1); }
+                default: return (uint64_t)-1;
+            }
+        }
         case SYS_KAM_INFO: {
-            extern int uvc_verfuegbar(void); extern const char* uvc_name(void);
             char* buf = (char*)arg1; uint64_t max = arg2;
             if (max < 2 || max > 64 || !puffer_gueltig(buf, max, 1)) return (uint64_t)-1;
             if (!uvc_verfuegbar()) return 0;
@@ -961,17 +1088,14 @@ uint64_t syscall_gui_handler(uint64_t num, uint64_t arg1, uint64_t arg2,
             return n;
         }
         case SYS_KAM_MODUS: {
-            extern int uvc_modus_lesen(int, void*);
             void* out = (void*)arg2;
             if (!puffer_gueltig(out, 40, 1)) return (uint64_t)-1;
-            return (uint64_t)(int64_t)uvc_modus_lesen((int)arg1, out);
+            return (uint64_t)(int64_t)uvc_modus_lesen((int)arg1, (struct uvc_modus_info*)out);
         }
         case SYS_KAM_OEFFNEN: {
-            extern int uvc_oeffnen(int, int);
             return (uint64_t)(int64_t)uvc_oeffnen((int)arg1, (int)arg2);
         }
         case SYS_KAM_BILD: {
-            extern int uvc_bild(void*, uint32_t, uint32_t*, uint32_t*, uint32_t*, uint32_t*);
             void* buf = (void*)arg1; uint64_t max = arg2; uint32_t* meta = (uint32_t*)arg3;
             if (max == 0 || max > 8u * 1024u * 1024u || !puffer_gueltig(buf, max, 1) || !puffer_gueltig(meta, 20, 1)) return (uint64_t)-1;
             uint32_t seq = meta[0], fmt = 0, w = 0, h = 0;
@@ -980,15 +1104,12 @@ uint64_t syscall_gui_handler(uint64_t num, uint64_t arg1, uint64_t arg2,
             return (uint64_t)(int64_t)r;
         }
         case SYS_KAM_TON_INFO: {
-            extern int usb_mikro_verfuegbar(void);
-            return (uint64_t)usb_mikro_verfuegbar();
+            return (uint64_t)usb_mikro_hat(uvc_adresse(0));
         }
         case SYS_KAM_TON_OEFFNEN: {
-            extern int usb_mikro_oeffnen(uint32_t, uint8_t);
             return (uint64_t)(int64_t)usb_mikro_oeffnen((uint32_t)arg1, (uint8_t)arg2);
         }
         case SYS_KAM_TON_LESEN: {
-            extern int usb_mikro_lesen(void*, uint32_t);
             void* buf = (void*)arg1; uint64_t max = arg2;
             if (max == 0 || max > 65536 || !puffer_gueltig(buf, max, 1)) return (uint64_t)-1;
             return (uint64_t)(int64_t)usb_mikro_lesen(buf, (uint32_t)max);
@@ -1033,7 +1154,6 @@ uint64_t syscall_gui_handler(uint64_t num, uint64_t arg1, uint64_t arg2,
             buf[n] = 0; return n;
         }
         case SYS_KAM_TON_SCHLIESSEN: {
-            extern void usb_mikro_schliessen(void);
             usb_mikro_schliessen();
             return 0;
         }
@@ -1381,7 +1501,6 @@ uint64_t syscall_gui_handler(uint64_t num, uint64_t arg1, uint64_t arg2,
             return (uint64_t)(int64_t)tonkanal_fehlertext(0, buf, max);
         }
         case SYS_KAM_SCHLIESSEN: {
-            extern void uvc_schliessen(void);
             uvc_schliessen();
             return 0;
         }

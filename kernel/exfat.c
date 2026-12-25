@@ -237,12 +237,38 @@ static int satz_l(struct exfat_vol* v, const struct ort* d, uint32_t idx, uint8_
     if (ein_l(v, d, idx, satz) != 1 || satz[0] != 0x85) return -1;
     int sek = satz[1]; if (sek < 2 || sek + 1 > SATZ_MAX) return -1;
     for (int i = 1; i <= sek; i++) if (ein_l(v, d, idx + (uint32_t)i, satz + i * 32) != 1) return -1;
+    /* Unvollstaendiger Satz (Stromausfall beim Anlegen): nicht als Datei zeigen, sonst verdeckt er Nachfolger */
+    int namen = 0;
+    for (int i = 1; i <= sek; i++) { uint8_t t = satz[i * 32]; if ((t & 0xC0) != 0xC0) return -1; if (t == 0xC1) namen++; }
+    if (satz[32] != 0xC0 || !satz[35] || namen < (satz[35] + 14) / 15) return -1;
     *n = sek + 1; return 0;
+}
+/* Die Eintraege eines Satzes schreiben, die im selben Sektor liegen: ein Sektor = ein Schreibvorgang */
+static int satz_sektor_s(struct exfat_vol* v, const struct ort* d, uint32_t idx, const uint8_t* satz, int von, int bis) {
+    uint32_t off; uint64_t s = ein_sektor(v, d, idx + (uint32_t)von, &off); if (!s) return -1;
+    if (v->dir_sek != s) { if (sek_l(v, s, v->dir_puf)) { v->dir_sek = ~0ull; return -1; } v->dir_sek = s; }
+    mcpy(v->dir_puf + off, satz + von * 32, (uint32_t)(bis - von) * 32);
+    return sek_s(v, s, v->dir_puf);
+}
+/* rueckwaerts = 1 (neuer Satz): der Sektor mit dem ersten Eintrag kommt zuletzt, erst dann gilt der Satz.
+ * rueckwaerts = 0 (Loeschen): er kommt zuerst, damit gilt der Satz sofort nicht mehr. */
+static int satz_schreiben(struct exfat_vol* v, const struct ort* d, uint32_t idx, const uint8_t* satz, int n, int rueckwaerts) {
+    int grenze[SATZ_MAX + 1], g = 0; uint64_t vorher = 0;
+    for (int i = 0; i < n; i++) {
+        uint32_t off; uint64_t s = ein_sektor(v, d, idx + (uint32_t)i, &off); if (!s) return -1;
+        if (i == 0 || s != vorher) grenze[g++] = i;
+        vorher = s;
+    }
+    grenze[g] = n;
+    for (int k = 0; k < g; k++) {
+        int j = rueckwaerts ? g - 1 - k : k;
+        if (satz_sektor_s(v, d, idx, satz, grenze[j], grenze[j + 1])) return -1;
+    }
+    return 0;
 }
 static int satz_s(struct exfat_vol* v, const struct ort* d, uint32_t idx, uint8_t* satz, int n) {
     s16(satz + 2, satz_pruefsumme(satz, n));
-    for (int i = 0; i < n; i++) if (ein_s(v, d, idx + (uint32_t)i, satz + i * 32)) return -1;
-    return 0;
+    return satz_schreiben(v, d, idx, satz, n, 1);
 }
 static void obj_aus_satz(struct exfat_obj* o, const uint8_t* satz, const struct ort* eltern, uint32_t idx) {
     const uint8_t* st = satz + 32;
@@ -673,8 +699,8 @@ int exfat_anlegen(struct exfat_vol* v, const struct exfat_obj* ordner_c, const c
 static int satz_loeschen(struct exfat_vol* v, const struct exfat_obj* o) {
     struct ort d = ort_eltern(o); uint8_t satz[SATZ_MAX * 32]; int n;
     if (satz_l(v, &d, o->index, satz, &n)) return -1;
-    for (int i = 0; i < n; i++) { satz[i * 32] &= 0x7F; if (ein_s(v, &d, o->index + (uint32_t)i, satz + i * 32)) return -1; }
-    return 0;
+    for (int i = 0; i < n; i++) satz[i * 32] &= 0x7F;
+    return satz_schreiben(v, &d, o->index, satz, n, 0);
 }
 int exfat_loeschen(struct exfat_vol* v, const struct exfat_obj* o) {
     if (v->nur_lesen) return -1;
@@ -699,7 +725,8 @@ int exfat_umbenennen(struct exfat_vol* v, const struct exfat_obj* eltern, struct
     mcpy(satz + 32 + 1, alt + 32 + 1, 2); mcpy(satz + 32 + 8, alt + 32 + 8, 24);   /* Flags, Laengen, erster Cluster */
     if (n <= na) {   /* passt an die alte Stelle */
         if (satz_s(v, &d, o->index, satz, n)) return -1;
-        for (int i = n; i < na; i++) { alt[i * 32] &= 0x7F; if (ein_s(v, &d, o->index + (uint32_t)i, alt + i * 32)) return -1; }
+        for (int i = n; i < na; i++) alt[i * 32] &= 0x7F;
+        if (na > n && satz_schreiben(v, &d, o->index + (uint32_t)n, alt + n * 32, na - n, 0)) return -1;
         return 0;
     }
     uint32_t idx;

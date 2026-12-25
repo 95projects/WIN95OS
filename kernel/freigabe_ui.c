@@ -23,7 +23,7 @@
 
 #define FG_W 480
 #define FG_H 352
-#define FG_CFG "C:\\WIN95OS\\FREIGABE.CFG"
+#define FG_CFG "C:\\WIN95OS\\SYSTEM\\FREIGABE.CFG"
 
 static int fg_win = -1;
 WM_ID_REG(fg_win)

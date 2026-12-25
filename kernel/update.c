@@ -66,7 +66,7 @@ static int endet_auf_ci(const char* text, const char* ende) {
  * Vor jeder Datei steht ihr Zielpfad in UPDATE_LAUF_PFAD, nach dem Update wird die Datei geloescht. Bricht das Update ab
  * (Strom weg), findet update_reste_tick() beim naechsten Start genau diesen Ordner und fragt, was mit den Resten
  * (~UPDNEU.TMP, ~UPDALT.TMP) passiert. */
-#define UPDATE_LAUF_PFAD "C:\\WIN95OS\\UPDATE.LAUF"
+#define UPDATE_LAUF_PFAD "C:\\WIN95OS\\SYSTEM\\UPDATE.LAUF"
 static void lauf_merken(const char* ziel) {
     vfs_delete(UPDATE_LAUF_PFAD);
     if (vfs_create(UPDATE_LAUF_PFAD) != 0) return;
@@ -449,7 +449,7 @@ int update_einstellungen_laden(struct update_einstellungen* out) {
 }
 
 int update_einstellungen_speichern(const struct update_einstellungen* e) {
-    vfs_mkdir("C:\\WIN95OS");
+    vfs_mkdir("C:\\WIN95OS"); vfs_mkdir("C:\\WIN95OS\\SYSTEM");
     vfs_delete(UPDATE_EINSTELLUNGEN_PFAD);
     if (vfs_create(UPDATE_EINSTELLUNGEN_PFAD) != 0) return -1;
 

@@ -56,6 +56,7 @@ Dann in Win95OS: Update-Programm > Ansicht > Nach Updates suchen.
 import argparse
 import hashlib
 import os
+import re
 import struct
 import subprocess
 import sys
@@ -101,6 +102,21 @@ def ist_linux_teil(name):
     return len(name) == 9 and name.startswith("LINUX.") and name[6:].isdigit()
 
 
+def nicht_in_programme(projekt):
+    """Programme, die nicht als .ELF nach Programme\\ gehoeren (fest im Kernel oder nur als Paket): dieselbe Liste wie im
+    Makefile (USER_SRC = $(filter-out userprog/x.c ...)), damit es nur eine Stelle gibt."""
+    try:
+        with open(os.path.join(projekt, "Makefile"), encoding="utf-8", errors="replace") as f:
+            for zeile in f:
+                if zeile.startswith("USER_SRC") and "filter-out" in zeile:
+                    namen = re.findall(r"userprog/([A-Za-z0-9_\-]+)\.c", zeile.split(",")[0])
+                    if namen:
+                        return set(namen)
+    except OSError:
+        pass
+    return {"remote", "vm", "telefon", "uhr"}
+
+
 def daten_dateien(projekt):
     """[(Ziel-Pfad, Quelldatei)] aller mitgelieferten Daten eines Projektordners"""
     daten = []
@@ -131,6 +147,37 @@ def stand_lesen(build):
 def datei_hash(pfad: str) -> str:
     with open(pfad, "rb") as f:
         return hashlib.sha256(f.read()).hexdigest()
+
+
+def ohne_signatur(daten: bytes):
+    """EFI-Datei ohne Secure-Boot-Signatur: (Inhalt, war_signiert). Die Signatur aendert sich bei jedem Signieren,
+    auch wenn das Programm gleich bleibt. Ausgeblendet werden Zeitstempel, Pruefsumme, Verweis und Signaturblock."""
+    try:
+        pe = struct.unpack_from("<I", daten, 0x3C)[0]
+        if daten[:2] != b"MZ" or daten[pe:pe + 4] != b"PE\0\0":
+            return daten, False
+        opt = pe + 24
+        verweis = opt + (112 if struct.unpack_from("<H", daten, opt)[0] == 0x20B else 96) + 4 * 8
+        ort, laenge = struct.unpack_from("<II", daten, verweis)
+        b = bytearray(daten)
+        b[pe + 8:pe + 12] = bytes(4)
+        b[opt + 64:opt + 68] = bytes(4)
+        b[verweis:verweis + 8] = bytes(8)
+        if ort and laenge and ort + laenge <= len(b):
+            del b[ort:ort + laenge]
+        return bytes(b).rstrip(b"\0"), bool(ort and laenge)
+    except struct.error:
+        return daten, False
+
+
+def unveraendert(name: str, alt_pfad: str, neu_pfad: str) -> bool:
+    if datei_hash(alt_pfad) == datei_hash(neu_pfad):
+        return True
+    if not name.upper().endswith(".EFI"):
+        return False
+    with open(alt_pfad, "rb") as a, open(neu_pfad, "rb") as n:
+        # gleich nur, wenn beide signiert oder beide unsigniert sind
+        return ohne_signatur(a.read()) == ohne_signatur(n.read())
 
 
 def manifest_eintrag_packen(pfad: str, groesse: int, crc32: int, version: int) -> bytes:
@@ -269,7 +316,11 @@ def main():
     projekt = args.projekt or os.path.dirname(os.path.abspath(args.neu))
     userprog = os.path.join(projekt, "userprog")
 
+    ausgenommen = nicht_in_programme(projekt)
+
     def ist_programm(name):
+        if os.path.splitext(name)[0] in ausgenommen:
+            return False
         if not os.path.isdir(userprog):
             return True   # kein Projektordner gefunden: nichts filtern
         return os.path.isfile(os.path.join(userprog, os.path.splitext(name)[0] + ".c"))
@@ -315,7 +366,7 @@ def main():
     quellen += [(pfad, quelle, alt_daten.get(pfad, "")) for (pfad, quelle) in daten]
 
     for name, neu_pfad, alt_pfad in quellen:
-        if alt_pfad and os.path.isfile(alt_pfad) and datei_hash(alt_pfad) == datei_hash(neu_pfad):
+        if alt_pfad and os.path.isfile(alt_pfad) and unveraendert(name, alt_pfad, neu_pfad):
             continue   # unveraendert — nicht ins Update aufnehmen
 
         win95os_pfad = name if (ist_linux_teil(name) or name.startswith("WIN95OS\\")) else win95os_pfad_fuer(name)

@@ -3,12 +3,15 @@
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+#include "umzug.h"
 #include "manifest.h"
+#include "config.h"
 #include "vfs.h"
 #include "crc32.h"
 #include "heap.h"
 #include "string.h"
 #include "rtc.h"
+#include "timer.h"
 
 /*
  * Siehe manifest.h fuer die Einordnung.
@@ -46,14 +49,116 @@ int manifest_laden(struct manifest* out) {
     return manifest_laden_von(MANIFEST_PFAD, out);
 }
 
+static void system_ordner_anlegen(void) {
+    vfs_mkdir("C:\\WIN95OS");
+    vfs_mkdir("C:\\WIN95OS\\SYSTEM");
+}
+
+/* Bis v0.3.1 lagen Einstellungen und persoenliche Daten direkt unter C:\WIN95OS. */
+static void pfad_bauen(char* out, int max, const char* ordner, const char* name) {
+    int n = 0;
+    while (*ordner && n < max - 1) out[n++] = *ordner++;
+    while (*name && n < max - 1) out[n++] = *name++;
+    out[n] = 0;
+}
+
+static void nach_system_verlegen(const char* name) {
+    char alt[96], neu[96];
+    pfad_bauen(alt, sizeof(alt), "C:\\WIN95OS\\", name);
+    pfad_bauen(neu, sizeof(neu), "C:\\WIN95OS\\SYSTEM\\", name);
+    umzug_eintrag(neu, alt, 0);
+}
+
+static void umzug_nach_system(void) {
+    static const char* const dateien[] = {
+        "REGISTRY.DAT", "REGGAST.DAT", "NETWORK.CFG", "WLAN.CFG", "BLUETOOTH.CFG", "MOBIL.CFG", "USBCFG.DAT",
+        "KAMERA.CFG", "MONITORE.CFG", "SKALIERUNG.CFG", "ENERGIE.DAT", "DRUCKER.DAT", "DRUCKER.LST", "VIDEOQUELLE.CFG",
+        "WATCHDOG.DAT", "SPRACHE.CFG", "TASTATUR.CFG", "ZEIT.CFG", "TOENE.DAT", "BSCHIRM.DAT", "FREIGABE.CFG",
+        "DATEIFREIGABE.CFG", "UPDATE.CFG", "UPDATE.LAUF", "95GET.CFG", "QUELLEN.CFG", "FAVORIT.DAT", "COOKIES.DAT",
+        "VERLAUF.DAT", "DOWNLOADS.DAT", "BESUCHT.DAT", "ZOOM.DAT", "BITMAPSCHRIFT.DAT", "LSTORE.DAT",
+        "PAPIERKORB.DAT", "MINES.DAT", "EXPLORER.DAT" };
+    static const char* const ordner[] = { "TLS", "QUELLEN", "WEBDATEN" };
+    for (unsigned i = 0; i < sizeof(dateien) / sizeof(dateien[0]); i++) nach_system_verlegen(dateien[i]);
+    for (unsigned i = 0; i < sizeof(ordner) / sizeof(ordner[0]); i++) nach_system_verlegen(ordner[i]);
+    if (vfs_exists("C:\\WIN95OS\\BROWSER.MP4")) vfs_delete("C:\\WIN95OS\\BROWSER.MP4");   /* Zwischendatei */
+
+    /* Highscores portabler Spiele (<Name>.HI): erst sammeln, dann verschieben */
+    static char hi[32][64];
+    int anzahl = 0;
+    int dh = vfs_opendir("C:\\WIN95OS");
+    if (dh >= 0) {
+        struct vfs_dirent e;
+        while (anzahl < 32 && vfs_readdir(dh, &e) == 0) {
+            int n = (int)strlen(e.name);
+            if ((e.attributes & VFS_ATTR_DIRECTORY) || n < 4 || n >= 64) continue;
+            if (e.name[n - 3] != '.' || (e.name[n - 2] | 32) != 'h' || (e.name[n - 1] | 32) != 'i') continue;
+            memcpy(hi[anzahl++], e.name, (uint32_t)n + 1);
+        }
+        vfs_closedir(dh);
+    }
+    for (int i = 0; i < anzahl; i++) nach_system_verlegen(hi[i]);
+    /* Markierungen eines Highscores, dessen alte Datei schon weg ist (Abbruch kurz vor dem Ende): wegraeumen */
+    anzahl = 0;
+    dh = vfs_opendir("C:\\WIN95OS\\SYSTEM");
+    if (dh >= 0) {
+        struct vfs_dirent e;
+        while (anzahl < 32 && vfs_readdir(dh, &e) == 0) {
+            int n = (int)strlen(e.name), e_len = 0;
+            if (n > 6 && n < 64 && strcmp(e.name + n - 3, ".OK") == 0) e_len = 3;
+            else if (n > 7 && n < 64 && strcmp(e.name + n - 4, ".UMZ") == 0) e_len = 4;
+            if (!e_len || e.name[n - e_len - 3] != '.' || (e.name[n - e_len - 2] | 32) != 'h' ||
+                (e.name[n - e_len - 1] | 32) != 'i') continue;
+            memcpy(hi[anzahl], e.name, (uint32_t)(n - e_len));
+            hi[anzahl++][n - e_len] = 0;
+        }
+        vfs_closedir(dh);
+    }
+    for (int i = 0; i < anzahl; i++) nach_system_verlegen(hi[i]);
+
+    /* SYSTEM.DAT (Konten) wird KOPIERT: ein zurueckgespielter aelterer Kernel findet sie sonst nicht. Nur einmal
+     * (UMZUG.OK), damit eine spaeter geloeschte SYSTEM.DAT nicht mit altem Stand wiederkommt. */
+    if (vfs_exists("C:\\WIN95OS\\SYSTEM\\UMZUG.OK")) return;
+    if (umzug_eintrag("C:\\WIN95OS\\SYSTEM\\SYSTEM.DAT", "C:\\WIN95OS\\SYSTEM.DAT", 1) >= 0 &&
+        vfs_exists("C:\\WIN95OS\\SYSTEM.DAT")) vfs_create("C:\\WIN95OS\\SYSTEM\\UMZUG.OK");
+}
+
+void system_ordner_umziehen(void) {
+    static const char* const cfg[] = { "NETWORK.CFG", "SKALIERUNG.CFG", "SPRACHE.CFG", "TASTATUR.CFG",
+                                       "UPDATE.CFG", "USBCFG.DAT", "BLUETOOTH.CFG", "WLAN.CFG" };
+    system_ordner_anlegen();
+    umzug_nach_system();
+    if (!vfs_exists("C:\\SYSTEM")) return;
+    int unseres = 0;
+    if (vfs_exists("C:\\SYSTEM\\MANIFEST.DAT")) {
+        unseres = 1;
+        if (!vfs_exists(MANIFEST_PFAD)) vfs_verschieben("C:\\SYSTEM\\MANIFEST.DAT", MANIFEST_PFAD);
+        else vfs_delete("C:\\SYSTEM\\MANIFEST.DAT");
+    }
+    if (vfs_exists("C:\\SYSTEM\\SICHERUNG")) {
+        unseres = 1;
+        if (!vfs_exists(MANIFEST_SICHERUNG_ORDNER)) vfs_verschieben("C:\\SYSTEM\\SICHERUNG", MANIFEST_SICHERUNG_ORDNER);
+    }
+    if (vfs_exists("C:\\SYSTEM\\UPDATE_NETZ_TMP.DAT")) { unseres = 1; vfs_delete("C:\\SYSTEM\\UPDATE_NETZ_TMP.DAT"); }
+    for (unsigned i = 0; i < sizeof(cfg) / sizeof(cfg[0]); i++) {
+        char alt[64], neu[64];
+        int a = 0, n = 0;
+        for (const char* t = "C:\\SYSTEM\\"; *t; t++) alt[a++] = *t;
+        for (const char* t = "C:\\WIN95OS\\SYSTEM\\"; *t; t++) neu[n++] = *t;
+        for (const char* t = cfg[i]; *t; t++) { alt[a++] = *t; neu[n++] = *t; }
+        alt[a] = 0; neu[n] = 0;
+        if (vfs_exists(alt)) { unseres = 1; config_datei_verlegen(neu, alt); }
+    }
+    if (unseres) vfs_delete("C:\\SYSTEM");   /* gelingt nur, wenn der Ordner leer ist */
+}
+
 int manifest_speichern(struct manifest* m) {
     if (m->eintrag_anzahl > MANIFEST_MAX_EINTRAEGE) return -1;
 
-    /* C:\SYSTEM\ existiert vermutlich schon (SYSTEM.DAT liegt dort),
+    /* C:\WIN95OS\SYSTEM\ existiert vermutlich schon,
      * aber sicherheitshalber anlegen — vfs_mkdir() auf einen
      * existierenden Ordner ist ein harmloser Fehlschlag, kein Grund
      * zum Abbrechen. */
-    vfs_mkdir("C:\\SYSTEM");
+    system_ordner_anlegen();
 
     m->eigener_hash = manifest_eigenen_hash_berechnen(m);
 
@@ -86,6 +191,7 @@ static int datei_crc_streamen(int fd, uint32_t* out_crc, uint32_t* out_bytes) {
     for (;;) {
         int n = vfs_read(fd, puffer, STUECK);
         if (n <= 0) break;
+        timer_lebenszeichen();   /* grosse Dateien lesen dauert: kein Haenger */
         crc = crc32_weiter(crc, puffer, (uint32_t)n);
         gesamt += (uint32_t)n;
     }
@@ -144,7 +250,7 @@ static int ordner_durchsuchen(struct manifest* out, const char* voller_pfad,
          * aufnehmen — waere sonst zirkulaer (das Manifest muesste
          * sich selbst beschreiben, dessen Hash aendert sich aber mit
          * jedem neuen Eintrag). */
-        if (strcmp(neuer_relativer_pfad, "SYSTEM\\MANIFEST.DAT") == 0) continue;
+        if (strcmp(neuer_relativer_pfad, "WIN95OS\\SYSTEM\\MANIFEST.DAT") == 0) continue;
 
         if (out->eintrag_anzahl >= MANIFEST_MAX_EINTRAEGE) {
             vfs_closedir(dh);
@@ -302,7 +408,8 @@ static int zusaetzliche_durchsuchen(const struct manifest* m, const char* voller
              * Nutzerdateien, siehe manifest.h. Jede andere
              * Ordnerstruktur (auch selbst angelegte) wird normal
              * durchsucht, genau wie bei ordner_durchsuchen(). */
-            if (strcmp(neuer_relativer_pfad, "SYSTEM\\SICHERUNG") == 0) continue;
+            if (strcmp(neuer_relativer_pfad, "WIN95OS\\SYSTEM\\DATEISICHERUNG") == 0) continue;
+            if (strcmp(neuer_relativer_pfad, "WIN95OS\\SICHERUNG") == 0) continue;
             if (zusaetzliche_durchsuchen(m, neuer_voller_pfad, neuer_relativer_pfad, tiefe + 1,
                                          out_ergebnisse, max_ergebnisse, gefunden) != 0) {
                 vfs_closedir(dh);
@@ -313,7 +420,7 @@ static int zusaetzliche_durchsuchen(const struct manifest* m, const char* voller
 
         /* Manifest selbst ist keine "zusaetzliche" Datei — dasselbe
          * Ausklammern wie in ordner_durchsuchen(). */
-        if (strcmp(neuer_relativer_pfad, "SYSTEM\\MANIFEST.DAT") == 0) continue;
+        if (strcmp(neuer_relativer_pfad, "WIN95OS\\SYSTEM\\MANIFEST.DAT") == 0) continue;
 
         if (pfad_im_manifest(m, neuer_relativer_pfad)) continue;
 
@@ -428,7 +535,7 @@ int manifest_datei_kopieren(const char* quelle, const char* ziel) {
 }
 
 int manifest_sicherung_erstellen(const struct manifest* m) {
-    vfs_mkdir("C:\\SYSTEM");                    /* existiert vermutlich schon */
+    system_ordner_anlegen();
     vfs_mkdir(MANIFEST_SICHERUNG_ORDNER);       /* existiert vielleicht schon */
 
     struct rtc_time jetzt;

@@ -163,7 +163,7 @@ static char browser_vorwaerts[BROWSER_VERLAUF_MAX][BROWSER_URL_MAX];
 static int browser_vorwaerts_anzahl = 0;
 
 #define BROWSER_FAVORITEN_MAX 32
-#define BROWSER_FAVORITEN_PFAD "C:\\WIN95OS\\FAVORIT.DAT"
+#define BROWSER_FAVORITEN_PFAD "C:\\WIN95OS\\SYSTEM\\FAVORIT.DAT"
 static char browser_favoriten[BROWSER_FAVORITEN_MAX][VFS_MAX_PATH];
 static int browser_favoriten_anzahl = 0;
 static int browser_favoriten_geladen = 0;   /* erst beim ersten Bedarf von der Platte lesen */
@@ -1420,7 +1420,7 @@ static void browser_netz_tick(void) {
  * C:\WIN95OS\BROWSER.MP4 (bis 48 MB), danach oeffnet die Hauptschleife den Player. Das ist KEIN Streaming: der Start wartet auf den
  * ganzen Download. Unterstuetzt wird, was der Videoplayer kann (MP4 mit H.264 + AAC, auch fragmentiert). */
 #define BROWSER_VIDEO_MAX (48u * 1024u * 1024u)
-#define BROWSER_VIDEO_PFAD "C:\\WIN95OS\\BROWSER.MP4"
+#define BROWSER_VIDEO_PFAD "C:\\WIN95OS\\SYSTEM\\BROWSER.MP4"
 static char browser_video_url[BROWSER_URL_MAX];
 static volatile int browser_video_fertig = 0, browser_video_ergebnis = 0, browser_video_laeuft = 0, browser_video_wartet = 0;
 static int browser_video_gen_auftrag = 0;   /* <video>, das im Seitenfenster abgespielt wird (Zeiger gilt nur fuer die aktuelle Seite) */
@@ -1497,7 +1497,7 @@ static void browser_video_task_entry(void) {
         else if (ant.body_abgeschnitten) erg = -5;
         else if (ant.body_len == 0) erg = -3;
         else {
-            vfs_mkdir("C:\\WIN95OS");
+            vfs_mkdir("C:\\WIN95OS"); vfs_mkdir("C:\\WIN95OS\\SYSTEM");
             vfs_delete(BROWSER_VIDEO_PFAD);
             int ok = 0;
             if (vfs_create(BROWSER_VIDEO_PFAD) == 0) {
@@ -3916,7 +3916,7 @@ static void browser_quelle_dialog(void) {
  * Je besuchter Seite (ohne #Fragment) ein 32-Bit-Hashwert (FNV-1a) in einer Tabelle mit offener Adressierung; gespeichert in C:\WIN95OS\BESUCHT.DAT.
  * Kein privater Modus, keine Beschraenkung der :visited-Eigenschaften auf Farben (anders als in Chromium). Zwei Adressen mit gleichem Hashwert
  * (Wahrscheinlichkeit ~1:4 Mrd.) gelten als gleich. Ist die Tabelle zu drei Vierteln voll, wird sie geleert. */
-#define BROWSER_BESUCHT_PFAD "C:\\WIN95OS\\BESUCHT.DAT"
+#define BROWSER_BESUCHT_PFAD "C:\\WIN95OS\\SYSTEM\\BESUCHT.DAT"
 #define BR_BESUCHT_N 4096
 static uint32_t br_besucht[BR_BESUCHT_N]; static int br_besucht_n, br_besucht_geladen;
 static uint32_t br_url_hash(const char* u) {
@@ -3944,7 +3944,7 @@ static void br_besucht_eintragen(const char* url) {
     if (br_besucht_n >= BR_BESUCHT_N * 3 / 4) { memset(br_besucht, 0, sizeof br_besucht); br_besucht_n = 0; }
     uint32_t i = h & (BR_BESUCHT_N - 1); while (br_besucht[i]) i = (i + 1) & (BR_BESUCHT_N - 1);
     br_besucht[i] = h; br_besucht_n++;
-    vfs_mkdir("C:\\WIN95OS"); vfs_delete(BROWSER_BESUCHT_PFAD);
+    vfs_mkdir("C:\\WIN95OS"); vfs_mkdir("C:\\WIN95OS\\SYSTEM"); vfs_delete(BROWSER_BESUCHT_PFAD);
     if (vfs_create(BROWSER_BESUCHT_PFAD) != 0) return;
     int fd = vfs_open(BROWSER_BESUCHT_PFAD); if (fd < 0) return;
     vfs_write(fd, br_besucht, sizeof br_besucht); vfs_close(fd);
@@ -3965,7 +3965,7 @@ static int br_besucht_fn(struct dom_node* a) {
 }
 
 static void browser_favoriten_speichern(void) {
-    vfs_mkdir("C:\\WIN95OS");
+    vfs_mkdir("C:\\WIN95OS"); vfs_mkdir("C:\\WIN95OS\\SYSTEM");
     vfs_delete(BROWSER_FAVORITEN_PFAD);
     if (vfs_create(BROWSER_FAVORITEN_PFAD) != 0) return;
 
@@ -4072,7 +4072,7 @@ static void browser_aufbau_ereignis(int id, int type, int p1, int p2) {
 /* ─── Zoom (Strg+Plus / Strg+Minus / Strg+0, Strg+Mausrad, Menue Ansicht, Anzeige "125 %" in der Statuszeile) ───
  * Wie in Chromium: je Website (Hostname) gemerkt, Stufen wie dort. Umgesetzt ueber die Groesse des CSS-Pixels (cssval.c),
  * daher scharfe Schrift. Gespeichert in C:\WIN95OS\ZOOM.DAT (Hostname-Hashwert + Prozent). */
-#define BR_ZOOM_PFAD "C:\\WIN95OS\\ZOOM.DAT"
+#define BR_ZOOM_PFAD "C:\\WIN95OS\\SYSTEM\\ZOOM.DAT"
 #define BR_ZOOM_MAX 256
 static const int br_zoom_stufen[] = { 25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500 };
 #define BR_ZOOM_STUFEN ((int)(sizeof br_zoom_stufen / sizeof br_zoom_stufen[0]))
@@ -4770,7 +4770,7 @@ static void browser_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h
     br_kal_zeichnen((int32_t)x, (int32_t)y, w);
     fb_fill_rect(x, status_y, w, BROWSER_STATUSZEILE_HOEHE, WG_HINTERGRUND);
     fb_draw_hline(x, status_y, w, 0x00808080);
-    if (browser_details_text()[0]) wg_text(x + (int32_t)w - 96, status_y + 2, browser_js_details ? "<< Details" : "Details >>", 1);
+    if (browser_details_text()[0]) wg_knopf(x + (int32_t)w - 98, status_y, 96, BROWSER_STATUSZEILE_HOEHE, browser_js_details ? "<< Details" : "Details >>", 0, 1);
     if (dl_aktiv()) wg_text(x + (int32_t)w - 196, status_y + 2, "Abbrechen", 1);
     {   /* Zoom ungleich 100 %: Anzeige; Klick stellt 100 % ein */
         int32_t zx = br_zoom_anzeige_x((int32_t)w);
@@ -5404,7 +5404,7 @@ static void browser_event(int id, int type, int p1, int p2) {
 #define BROWSER_MENU_ZOOM_100 17
 #define BROWSER_MENU_BITMAP 18
 #define BROWSER_MENU_UNICODE 19
-#define BR_BITMAP_PFAD "C:\\WIN95OS\\BITMAPSCHRIFT.DAT"   /* vorhanden = Ansicht > eingebaute Bitmap-Schrift */
+#define BR_BITMAP_PFAD "C:\\WIN95OS\\SYSTEM\\BITMAPSCHRIFT.DAT"   /* vorhanden = Ansicht > eingebaute Bitmap-Schrift */
 #define BROWSER_MENU_ABOUT_BASIS 50   /* + 0 Verlauf, 1 Downloads, 2 Favoriten, 3 Berechtigungen, 4 Passkeys, 5 Speicher, 6 Einstellungen */
 #define BROWSER_MENU_DEVTOOLS 58
 #define BROWSER_MENU_FAVORIT_BASIS 100   /* + Index in browser_favoriten[] */

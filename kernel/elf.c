@@ -19,6 +19,10 @@
 #include "string.h"
 #include "console.h"
 #include "../include/boot_info.h"
+#include "programme.h"
+
+#define ELF_FENSTER_ANFANG 0x400000ULL
+#define ELF_FENSTER_ENDE   0x600000ULL
 
 /* Extern: BootInfo-Pointer (wird in kernel.c gesetzt) — fuer den
  * Abgesicherten/Offline-Modus-Check unten (Bootmanager-Schritt 5). */
@@ -512,6 +516,22 @@ static int elf_lauf(const char* path, const char* name, int speicher) {
         return ELF_ERR_INVALID;
     }
 
+    /* Passt das Programm in sein Fenster? Nur 0x400000..0x5FFFFF bekommt je Programm eigene Seiten; alles ausserhalb
+     * wuerde in den Kernel-Adressraum geschrieben. Geprueft, BEVOR eine Seite belegt wird. */
+    for (int i = 0; i < header.e_phnum; i++) {
+        struct elf64_phdr ph;
+        q_seek(fd, header.e_phoff + i * header.e_phentsize, VFS_SEEK_SET);
+        if (q_read(fd, &ph, sizeof(ph)) != (int)sizeof(ph)) { q_close(fd); return ELF_ERR_TOO_SHORT; }
+        if (ph.p_type != PT_LOAD || ph.p_memsz == 0) continue;
+        if (ph.p_vaddr < ELF_FENSTER_ANFANG || ph.p_memsz > ELF_FENSTER_ENDE - ELF_FENSTER_ANFANG ||
+            ph.p_vaddr > ELF_FENSTER_ENDE - ph.p_memsz || ph.p_filesz > ph.p_memsz) {
+            console_printf("ELF: %s passt nicht in das Programmfenster 0x400000..0x5FFFFF - abgelehnt\n", path);
+            q_close(fd);
+            programm_hinweis_open("Programm", "Das Programm liess sich nicht starten.", elf_fehlertext(ELF_ERR_ZU_GROSS), path);
+            return ELF_ERR_ZU_GROSS;
+        }
+    }
+
     /* 4. Neuen Adressraum erstellen */
     uint64_t* pml4 = userspace_create_address_space();
     if (!pml4) {
@@ -617,6 +637,7 @@ const char* elf_fehlertext(int code) {
         case ELF_ERR_PE32:        return "32-Bit-Windows-Programm: die Windows-Schicht fuehrt nur x64 aus.";
         case ELF_ERR_PE_ANDERS:   return "Windows-Datei (DLL/andere Architektur): nicht startbar.";
         case ELF_ERR_WINDOWS:     return "Windows-Programm liess sich nicht laden (Konsolenprotokoll).";
+        case ELF_ERR_ZU_GROSS:    return "Programm zu gross (Daten ueber 0x600000).";
         case ELF_ERR_DOTNET:      return "Dieses Programm braucht die .NET-Laufzeit, die nicht installiert ist. Sie gehoert nach C:\\Program Files\\dotnet und ist als ZIP-Datei von dotnet.microsoft.com erhaeltlich (.NET 8, Runtime, Windows x64).";
         default:                  return "Unbekannter Fehler.";
     }

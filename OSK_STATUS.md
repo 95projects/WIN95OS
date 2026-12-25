@@ -3,7 +3,7 @@
 Overlay des Fenstermanagers im Stil einer 90er-Tastatur aus `wg_knopf`-Tasten. Kein Fenster: sie nimmt nie den Eingabefokus, Tasten gehen an das Fenster, das vorher den Fokus hatte. Sie liegt ueber den Fenstern und wirkt auch bei Anmeldung/Ersteinrichtung (Modal-Sperre). Tasten laufen ueber `keyboard_taste(code, down, 1)`: Layout (alle 19), Tot-Tasten, Feststelltaste, Strg-Kombinationen wie bei PS/2/USB. Beschriftung folgt dem gewaehlten Layout und den gehaltenen Umschalt-/AltGr-Tasten.
 
 ## Wann sichtbar
-- "Komplett deaktivieren" (Systemsteuerung > Tastatur, gespeichert in `C:\SYSTEM\TASTATUR.CFG` als `BILDSCHIRMTASTATUR=AUS`): nie, kein Taskleistensymbol.
+- "Komplett deaktivieren" (Systemsteuerung > Tastatur, gespeichert in `C:\WIN95OS\SYSTEM\TASTATUR.CFG` als `BILDSCHIRMTASTATUR=AUS`): nie, kein Taskleistensymbol.
 - Von Hand eingeblendet (Knopf in der Systemsteuerung, Taskleistensymbol): sichtbar.
 - Von Hand ausgeblendet (X, Symbol, Knopf): verborgen, bis eine Tastatur ein-/ausgesteckt wird.
 - Sonst automatisch: sichtbar genau dann, wenn `keyboard_physisch_da() == 0`.

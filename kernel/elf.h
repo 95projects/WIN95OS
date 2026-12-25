@@ -83,6 +83,7 @@ int elf_task_starten(const char* name, const char* path, uint64_t entry, uint64_
 #define ELF_ERR_PE32        -9   /* 32-Bit-Windows-Programm (PE32): die Windows-Schicht fuehrt nur x64-Programme aus */
 #define ELF_ERR_PE_ANDERS   -10  /* Windows-Datei, die sich nicht starten laesst (DLL, andere Architektur, Teilsystem) */
 #define ELF_ERR_WINDOWS     -11  /* Windows-Programm (PE) liess sich nicht laden / ist beschaedigt */
+#define ELF_ERR_ZU_GROSS    -13  /* Code und feste Daten passen nicht in das Programmfenster 0x400000..0x5FFFFF */
 #define ELF_ERR_DOTNET      -12  /* .NET-Programm (apphost), die .NET-Laufzeit ist nicht installiert */
 #define ELF_ERR_TASK        -7   /* Task-Erstellung fehlgeschlagen (kein freier Slot / kein Kernel-Speicher) */
 

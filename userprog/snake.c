@@ -61,7 +61,9 @@ static void zeichnen(void) {
     gfx_fill_rect(win, 0, 0, KLIENT_B, KOPF, COLOR_GREY);
     sp_beschriftet(win, 8, 8, "Punkte: ", punkte, COLOR_BLACK);
     sp_beschriftet(win, 200, 8, "Rekord: ", rekord, COLOR_BLACK);
-    gfx_draw_text(win, 310, 8, "P=Pause", COLOR_DARK_GREY);
+    wg_fenster_setzen(win);
+    wg_knopf(276, 4, 56, WG_KNOPF_H, "Pause", pause, !vorbei);
+    wg_knopf(336, 4, 44, WG_KNOPF_H, "Neu", 0, 1);
     st_knopf(win, KLIENT_B - ST_KNOPF_B - 4, 4);
     gfx_fill_rect(win, 0, KOPF, KLIENT_B, ZH * Z, rgb(20, 40, 20));
     gfx_fill_rect(win, fx * Z + 3, KOPF + fy * Z + 3, Z - 6, Z - 6, COLOR_RED);
@@ -73,7 +75,7 @@ static void zeichnen(void) {
         gfx_fill_rect(win, 120, KOPF + 150, 240, 70, COLOR_GREY);
         gfx_draw_bevel(win, 120, KOPF + 150, 240, 70, 1);
         sp_mitte(win, 240, KOPF + 162, "Game Over", COLOR_RED);
-        sp_mitte(win, 240, KOPF + 188, "Enter = neues Spiel", COLOR_BLACK);
+        wg_knopf(184, KOPF + 182, 112, 24, "Neues Spiel", 0, 1);
     } else if (pause) {
         sp_mitte(win, 240, KOPF + 190, "PAUSE", COLOR_WHITE);
     }
@@ -82,6 +84,8 @@ static void zeichnen(void) {
 void _start(void) {
     win = win_create("Snake", 140, 60, KLIENT_B + 6, KLIENT_H + 24);
     if (win < 0) sys_exit();
+    {   static const struct menue_eintrag M[] = { { "Neu", 'r', 0, MENUE_AKTIV }, { "Pause", 'p', 0, MENUE_AKTIV } };
+        win_menue(win, M, 2); }
     sp_seed();
     rekord = sp_hi_laden("SNAKE");
     neu();
@@ -90,6 +94,13 @@ void _start(void) {
     struct event e;
     while (laeuft) {
         while (evt_poll(&e)) {
+            if (e.type == EVT_CLICK) {   /* Knopf = dieselbe Taste */
+                int t = 0, x = e.param1, y = e.param2;
+                if (wg_knopf_getroffen(276, 4, 56, WG_KNOPF_H, x, y)) t = 'p';
+                if (wg_knopf_getroffen(336, 4, 44, WG_KNOPF_H, x, y)) t = 'r';
+                if (vorbei && wg_knopf_getroffen(184, KOPF + 182, 112, 24, x, y)) t = 'r';
+                if (t) { e.type = EVT_KEY; e.param1 = t; }
+            }
             if (e.type == EVT_CLOSE) laeuft = 0;
             else if (e.type == EVT_REDRAW) dirty = 1;
             else if (e.type == EVT_CLICK) {

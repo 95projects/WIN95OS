@@ -379,7 +379,7 @@ static int c_geladen = 0;
 static void cfg_laden(void) {
     if (c_geladen) return;
     c_geladen = 1;
-    int fd = vfs_open("C:\\WIN95OS\\VIDEOQUELLE.CFG");
+    int fd = vfs_open("C:\\WIN95OS\\SYSTEM\\VIDEOQUELLE.CFG");
     if (fd >= 0) {
         char* t = (char*)kmalloc(4097);
         if (t) {

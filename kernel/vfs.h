@@ -145,6 +145,8 @@ extern char vfs_pruef_fehler_datei[VFS_MAX_PATH];
 extern int  vfs_pruef_fehler_anzahl;
 int     vfs_dateien_vergleichen(const char* a, const char* b);
 int     vfs_loeschen_baum(const char* pfad);
+/* Zugriffe auf "neu" (und darunter) gehen bis zum Neustart an "alt" (beide "C:\\..."), siehe umzug.c */
+void    vfs_umleitung_setzen(const char* neu, const char* alt);
 /* 1 = eine Kopie scheiterte, weil die Datei groesser als 4 GB und das Ziel FAT32 ist (Aufrufer setzt es vorher auf 0) */
 extern int vfs_zu_gross_fuer_ziel;
 

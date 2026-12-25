@@ -12,7 +12,7 @@
 
 /* Siehe bildschirmschoner.h fuer die Einordnung. */
 
-#define BSCHIRM_DAT_PFAD "C:\\WIN95OS\\BSCHIRM.DAT"
+#define BSCHIRM_DAT_PFAD "C:\\WIN95OS\\SYSTEM\\BSCHIRM.DAT"
 
 #define BS_TICKS_PRO_SEKUNDE 100   /* siehe timer.c: PIT laeuft mit 100 Hz */
 #define BS_FRAME_INTERVALL_TICKS 8 /* ~12 Bilder/s — reicht fuer Sternenfeld/

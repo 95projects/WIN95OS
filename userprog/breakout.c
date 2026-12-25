@@ -105,11 +105,13 @@ static void schritt(void) {
 static void zeichnen(void) {
     gfx_fill_rect(win, 0, 0, KLIENT_B, KLIENT_H, rgb(10, 10, 30));
     gfx_fill_rect(win, 0, 0, KLIENT_B, KOPF - 2, COLOR_GREY);
-    sp_beschriftet(win, 8, 6, "Punkte: ", punkte, COLOR_BLACK);
-    sp_beschriftet(win, 120, 6, "Leben: ", leben, COLOR_BLACK);
-    sp_beschriftet(win, 196, 6, "Stufe: ", stufe, COLOR_BLACK);
-    sp_beschriftet(win, 276, 6, "Rek: ", rekord, COLOR_BLACK);
+    sp_beschriftet(win, 4, 6, "Punkte: ", punkte, COLOR_BLACK);
+    sp_beschriftet(win, 100, 6, "Leben: ", leben, COLOR_BLACK);
+    sp_beschriftet(win, 172, 6, "Stufe: ", stufe, COLOR_BLACK);
+    sp_beschriftet(win, 244, 6, "Rek: ", rekord, COLOR_BLACK);
     st_knopf(win, KLIENT_B - ST_KNOPF_B - 4, 1);
+    wg_knopf(300, 1, 48, WG_KNOPF_H, "Pause", pause, !vorbei);
+    wg_knopf(352, 1, 32, WG_KNOPF_H, "Neu", 0, 1);
     for (int r = 0; r < BZ; r++)
         for (int c = 0; c < BR; c++)
             if (block[r][c]) sp_stein(win, BX0 + c * (BW + 2), BY0 + r * (BHH + 2), BW, BHH, REIHE[r]);
@@ -120,13 +122,15 @@ static void zeichnen(void) {
         gfx_fill_rect(win, 140, 220, 200, 64, COLOR_GREY);
         gfx_draw_bevel(win, 140, 220, 200, 64, 1);
         sp_mitte(win, 240, 232, "Game Over", COLOR_RED);
-        sp_mitte(win, 240, 258, "N = neues Spiel", COLOR_BLACK);
+        wg_knopf(184, 252, 112, 24, "Neues Spiel", 0, 1);
     } else if (pause) sp_mitte(win, 240, 250, "PAUSE", COLOR_WHITE);
 }
 
 void _start(void) {
     win = win_create("Breakout", 150, 50, KLIENT_B + 6, KLIENT_H + 24);
     if (win < 0) sys_exit();
+    {   static const struct menue_eintrag M[] = { { "Neu", 'n', 0, MENUE_AKTIV }, { "Pause", 'p', 0, MENUE_AKTIV } };
+        win_menue(win, M, 2); }
     sp_seed();
     rekord = sp_hi_laden("BREAKOUT");
     neu();
@@ -135,6 +139,13 @@ void _start(void) {
     struct event e;
     while (laeuft) {
         while (evt_poll(&e)) {
+            if (e.type == EVT_CLICK) {   /* Knopf = dieselbe Taste */
+                int t = 0, x = e.param1, y = e.param2;
+                if (wg_knopf_getroffen(300, 1, 48, WG_KNOPF_H, x, y)) t = 'p';
+                if (wg_knopf_getroffen(352, 1, 32, WG_KNOPF_H, x, y)) t = 'n';
+                if (vorbei && wg_knopf_getroffen(184, 252, 112, 24, x, y)) t = 'n';
+                if (t) { e.type = EVT_KEY; e.param1 = t; }
+            }
             if (e.type == EVT_CLOSE) laeuft = 0;
             else if (e.type == EVT_REDRAW) dirty = 1;
             else if (e.type == EVT_MOVE) {

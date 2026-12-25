@@ -192,6 +192,20 @@ int  wg_rollbalken_h_klick(int32_t x, int32_t y, uint32_t w, int gesamt, int sic
                            int* pos, int* zieh_versatz, int32_t mx, int32_t my);
 int  wg_rollbalken_h_ziehen(int32_t x, uint32_t w, int gesamt, int sichtbar, int zieh_versatz, int32_t mx);
 
+/* Haekchenliste mit Bildlaufleiste: beliebig viele Zeilen, Haekchen je Zeile. Koordinaten beim Zeichnen: ox/oy =
+ * Ursprung des Fensterinhalts, lx/ly = Lage darin; Klick, Ziehen und Rad rechnen mit Fensterinhalt-Koordinaten. */
+#define WG_HAKLISTE_H(zeilen) ((zeilen) * WG_ZEILE_H + 4)
+struct wg_hakliste {
+    int erster, zieh;                 /* oberste sichtbare Zeile; zieh: Schiebergriff + 1 (0 = nicht gezogen) */
+    int lx, ly, w, zeilen, anzahl;    /* zuletzt gezeichnet (zeilen 0 = nicht sichtbar) */
+};
+void wg_hakliste_zeichnen(struct wg_hakliste* l, int32_t ox, int32_t oy, int lx, int ly, int w, int zeilen,
+                          int anzahl, const int* gesetzt, void (*text)(int i, char* out, int max));
+/* Rueckgabe: Index der umgeschalteten Zeile, -2 = gerollt, -1 = daneben */
+int  wg_hakliste_klick(struct wg_hakliste* l, int* gesetzt, int32_t mx, int32_t my);
+void wg_hakliste_rad(struct wg_hakliste* l, int rasten);
+int  wg_hakliste_ziehen(struct wg_hakliste* l, int32_t my);   /* 1 = gerollt */
+
 /* ═══ Rahmen mit Beschriftung ═══ */
 void wg_gruppe(int32_t x, int32_t y, uint32_t w, uint32_t h,
                const char* titel);

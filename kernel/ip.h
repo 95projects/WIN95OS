@@ -89,7 +89,7 @@ void ip_zu_string(const uint8_t ip[4], char* puffer);
  * Einrichtung). ip_konfig_laden() setzt bei Erfolg automatisch auch
  * die Laufzeit-Konfiguration (ip_konfig_setzen()) — von kernel.c
  * einmal beim Boot nach ip_init() aufgerufen. */
-#define IP_KONFIG_PFAD "C:\\WIN95OS\\NETWORK.CFG"
+#define IP_KONFIG_PFAD "C:\\WIN95OS\\SYSTEM\\NETWORK.CFG"
 #define IP_KONFIG_PFAD_ALT "C:\\SYSTEM\\NETWORK.CFG"   /* bis 23.10.2026 */
 
 int ip_konfig_laden(void);     /* 0 = geladen (oder bewusst keine Datei -> unkonfiguriert), -1 = Lesefehler */

@@ -14,7 +14,7 @@
  * lesen kann, kann sich als das Geraet ausgeben. Ist C: nicht beschreibbar (Live-Medium), bleibt es im Speicher.
  */
 #define BT_BOND_MAX 8
-#define BT_BOND_PFAD "C:\\WIN95OS\\BLUETOOTH.CFG"
+#define BT_BOND_PFAD "C:\\WIN95OS\\SYSTEM\\BLUETOOTH.CFG"
 #define BT_BOND_PFAD_ALT "C:\\SYSTEM\\BLUETOOTH.CFG"   /* bis 23.10.2026 */
 
 enum { BT_ART_UNBEKANNT = 0, BT_ART_HID = 1, BT_ART_AUDIO = 2, BT_ART_UHR = 3 };

@@ -2,7 +2,7 @@
 
 Zwei Richtungen: Win95OS bindet Freigaben von Windows, Samba und NAS als Laufwerk ein (SMB-Client), und Win95OS gibt selbst einen Ordner frei (fuer ein anderes Win95OS).
 Dateien: `kernel/ntlm.c/.h` (MD4, MD5, SHA-256, HMAC, NTLMv2), `kernel/smb.c/.h` (SMB2-Client), `kernel/netzlw.c/.h` (Verbinden/Trennen, Adressen), `kernel/netzlw_ui.c` (Systemsteuerung > Netzlaufwerke), `kernel/netz_vfs.c` (leitet VFS-Aufrufe an SMB weiter), `kernel/dateifreigabe_ui.c` (Systemsteuerung > Dateifreigabe), `kernel/netzwerkordner.c` (Server), `kernel/tcp.c` (`tcp_eingehend_bereit`), `kernel/shell.c` (`netuse`), `tools/ntlm_test.c` (Rechnertest der Hashes), `kernel/sprache_tab.c` (Englisch).
-Einstellungen: `C:\WIN95OS\DATEIFREIGABE.CFG` (ORDNER, PORT, NURLESEN, AUTOSTART). Netzlaufwerke werden nicht gespeichert.
+Einstellungen: `C:\WIN95OS\SYSTEM\DATEIFREIGABE.CFG` (ORDNER, PORT, NURLESEN, AUTOSTART). Netzlaufwerke werden nicht gespeichert.
 
 ## Netzlaufwerk einbinden
 - Fenster: Systemsteuerung > Netzlaufwerke: Laufwerk, Adresse `\\Server\Freigabe` (SMB) oder `IP[:Port]` (Win95OS), Benutzer, Kennwort. Ohne Benutzer: Gastzugang. Das Kennwort wird nirgends gespeichert.
@@ -40,8 +40,8 @@ Einstellungen: `C:\WIN95OS\DATEIFREIGABE.CFG` (ORDNER, PORT, NURLESEN, AUTOSTART
 - Win95OS-zu-Win95OS gegen den neuen Ordner-Server mit Wurzel, Selbststart der Dateifreigabe, Zugriff ueber echte Hardware-Netzwerkkarten.
 
 ## Verschluesselte Win95OS-Freigabe (HTTPS, 2026-11-14)
-- **Server** (`netzwerkordner.c`, Systemsteuerung > Dateifreigabe): Haekchen "Verschluesselt (HTTPS)" (Vorgabe an, `HTTPS=J` in DATEIFREIGABE.CFG). Laeuft mit der TLS-Identitaet dieser Installation (`C:\WIN95OS\TLS`). "Details >>" zeigt den vollen SHA-256-Fingerabdruck. Die Freigabe laeuft jetzt als eigene Hintergrund-Task (gibt beim Warten aufs Netz die Kernel-Sperre ab).
+- **Server** (`netzwerkordner.c`, Systemsteuerung > Dateifreigabe): Haekchen "Verschluesselt (HTTPS)" (Vorgabe an, `HTTPS=J` in DATEIFREIGABE.CFG). Laeuft mit der TLS-Identitaet dieser Installation (`C:\WIN95OS\SYSTEM\TLS`). "Details >>" zeigt den vollen SHA-256-Fingerabdruck. Die Freigabe laeuft jetzt als eigene Hintergrund-Task (gibt beim Warten aufs Netz die Kernel-Sperre ab).
 - **Browser:** `https://IP:Port/` zeigt den freigegebenen Ordner als Seite (nur lesen), Dateien jeder Groesse werden in Stuecken gesendet (vorher 64-KB-Grenze bei `/lesen`). Inhaltstyp nach Endung. Namen werden in Links kodiert, der Server dekodiert `%XX`.
-- **Client** (Netzlaufwerke, `netuse`): Adresse `https://IP[:Port]`. Beim ersten Mal wird der Fingerabdruck angezeigt; der Nutzer vergleicht ihn mit Details >> am anderen Rechner und bestaetigt. Bestaetigte Fingerabdruecke: `C:\WIN95OS\TLS\BEKANNT.CFG`. Ist er spaeter ein anderer, warnt Win95OS; jede Anfrage mit abweichendem Fingerabdruck scheitert (`http.c` `http_pin_*`, `tls_verbinden_pin`). Shell: `netuse X: https://IP:Port` zeigt ihn, `netuse X: https://IP:Port <erste 16 Hexzeichen>` bestaetigt.
+- **Client** (Netzlaufwerke, `netuse`): Adresse `https://IP[:Port]`. Beim ersten Mal wird der Fingerabdruck angezeigt; der Nutzer vergleicht ihn mit Details >> am anderen Rechner und bestaetigt. Bestaetigte Fingerabdruecke: `C:\WIN95OS\SYSTEM\TLS\BEKANNT.CFG`. Ist er spaeter ein anderer, warnt Win95OS; jede Anfrage mit abweichendem Fingerabdruck scheitert (`http.c` `http_pin_*`, `tls_verbinden_pin`). Shell: `netuse X: https://IP:Port` zeigt ihn, `netuse X: https://IP:Port <erste 16 Hexzeichen>` bestaetigt.
 - **Grenzen:** kein Kennwort (wer die Adresse kennt, kann lesen; Schreiben nur ohne "Nur lesen"). Browser warnen beim ersten Aufruf, weil das Zertifikat selbst ausgestellt ist.
 - **Getestet in QEMU:** curl auf die Freigabe (HTML-Seite, Name mit Leerzeichen, 3 MB in 1,6 s, Fingerabdruck = Anzeige), Netzlaufwerk gegen einen HTTPS-Testserver (Bestaetigen, `type`, `dir`), Zertifikatswechsel (Anfrage scheitert, Warnung beim Neuverbinden).

@@ -82,6 +82,17 @@ Software → **Package source...**. How to set up a package source is described 
 Systemsteuerung → Software → **Paketquelle...**. Wie man eine Paketquelle anlegt, steht
 in [PAKETQUELLE.md](../PAKETQUELLE.md).
 
+**Testing in QEMU:** copy the program straight into the image while QEMU is not
+running (package `mtools`), then start QEMU as described in
+[INSTALL.md](../INSTALL.md):
+
+**In QEMU testen:** Das Programm direkt ins Image kopieren, solange QEMU nicht läuft
+(Paket `mtools`), dann QEMU starten wie in [INSTALL.md](../INSTALL.md) beschrieben:
+
+```
+mcopy -o -i win95os.img@@1M build/MEINPROG.ELF ::/Programme/
+```
+
 ## Structure of a program / Aufbau eines Programms
 
 A program has no `main()`; it starts in `_start()` and ends with `sys_exit()`. There is

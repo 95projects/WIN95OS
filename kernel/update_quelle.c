@@ -107,7 +107,7 @@ int update_quelle_lokal_einrichten(struct update_quelle* out, const char* ordner
 
 #define UPDATE_QUELLE_NETZWERK_MAX_URL 96
 #define UPDATE_QUELLE_NETZWERK_DATEI_MAX (40u * 1024u * 1024u)   /* 40 MB — kernel.bin war 7,4 MB, ist inzwischen ~15 MB (frueher 12 MB Grenze: ein Kernel-Update ueber das Netz schlug fehl); eine groessere Datei wird als abgeschnitten abgelehnt, nie halb installiert */
-#define UPDATE_QUELLE_NETZWERK_TEMP_MANIFEST "C:\\SYSTEM\\UPDATE_NETZ_TMP.DAT"
+#define UPDATE_QUELLE_NETZWERK_TEMP_MANIFEST "C:\\WIN95OS\\SYSTEM\\UPDATE_NETZ_TMP.DAT"
 
 /* Nur EINE Netzwerk-Quelle gleichzeitig aktiv — dieselbe Begruendung
  * wie bei lokal_ordner_pfad oben. */
@@ -174,7 +174,7 @@ static int netzwerk_manifest_laden(void* kontext, struct manifest* out) {
      * parallele Implementierung der eigener_hash-Pruefung: die aus
      * manifest.c wird hier unveraendert wiederverwendet. */
     vfs_delete(UPDATE_QUELLE_NETZWERK_TEMP_MANIFEST);
-    if (!vfs_exists("C:\\SYSTEM")) vfs_mkdir("C:\\SYSTEM");   /* Dez 2026: fehlt auf dem Live-Medium -> Netz-Katalog/-Update schlug dort immer fehl */
+    if (!vfs_exists("C:\\WIN95OS\\SYSTEM")) { vfs_mkdir("C:\\WIN95OS"); vfs_mkdir("C:\\WIN95OS\\SYSTEM"); }   /* Dez 2026: fehlt auf dem Live-Medium -> Netz-Katalog/-Update schlug dort immer fehl */
     int erg = -1;
     if (vfs_create(UPDATE_QUELLE_NETZWERK_TEMP_MANIFEST) == 0) {
         int fd = vfs_open(UPDATE_QUELLE_NETZWERK_TEMP_MANIFEST);

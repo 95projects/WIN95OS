@@ -21,6 +21,7 @@
  * Tasten (alle auch als Knoepfe, userlib/leiste.h):
  *   Strg+R  Raum betreten/verlassen (in der Eingabe auch Eingabetaste)    Strg+K  Kamera an/aus
  *   Strg+M  Mikrofon senden an/aus                                        Strg+L  Wiedergabe stumm/laut
+ *   Strg+U  Kamera umschalten (hinten/vorne)
  *   Tab     naechstes Eingabefeld                                         J / N   Fingerabdruck uebernehmen / ablehnen
  *   Im Raum gelten R, K, M, L auch ohne Strg.
  */
@@ -465,6 +466,28 @@ static void kam_stop(void) {
     kamera_schliessen(); kam_an = 0;
     tile_hat[0] = 0; tile_neu[0] = 1; dirty = 1;
 }
+/* ───────── Zwei Kameras ───────── */
+static int kam_rolle, kam_zwei;
+static void kam_lesen(void) {
+    struct kam_info a;
+    if (kamera_rolle_info(kam_rolle, &a) != 0 && kamera_rolle_info(1 - kam_rolle, &a) == 0) kam_rolle = 1 - kam_rolle;
+    kam_name[0] = 0; kam_zwei = 0;
+    if (kamera_rolle_info(kam_rolle, &a) == 0) { kamera_waehlen(kam_rolle); kam_zwei = a.anzahl > 1; kamera_info(kam_name, sizeof kam_name); }
+    modi_laden();
+}
+static void kam_wechseln(void) {
+    struct kam_info a;
+    if (kamera_rolle_info(1 - kam_rolle, &a) != 0) { melde("Es ist nur eine Kamera angeschlossen."); return; }
+    int lief = kam_an;
+    if (mik_quelle == 1) mik_zu();             /* das Mikrofon gehoert zur alten Kamera */
+    kam_stop();
+    kam_rolle = 1 - kam_rolle;
+    kam_lesen();
+    if (lief) kam_start();
+    if (zustand != S_AUS && mik_an) mik_auf();
+    melde(kam_rolle ? "Kamera vorne." : "Kamera hinten.");
+}
+
 static void kam_poll(void) {
     if (!kam_an) return;
     int r = kamera_bild(raw, (int)RAW_GR, meta);
@@ -609,16 +632,20 @@ static int an_raum(void) { return zustand != S_AUS; }
 static int an_kam(void) { return kam_an; }
 static int an_mik(void) { return mik_an; }
 static int an_stumm(void) { return stumm; }
+static int aktiv_wechsel(void) { return kam_zwei; }
 static lk_t K[] = {
     { "Raum betreten", 'r', MOD_STRG, an_raum, 0 },
     LK_TRENNER,
     { "Kamera", 'k', MOD_STRG, an_kam, 0 },
     { "Mikrofon", 'm', MOD_STRG, an_mik, 0 },
     { "Stumm", 'l', MOD_STRG, an_stumm, 0 },
+    { "Umschalten", 'u', MOD_STRG, 0, aktiv_wechsel },
 };
 
 static int kachel_x(int s) { return GAP + (s & 1) * (TW + GAP); }
 static int kachel_y(int s) { return LH + GAP + (s >> 1) * (TH + GAP); }
+
+#define FELD_Y(i) ((i) == 0 ? 16 : (i) == 1 ? 124 : 168)
 
 static void zeichnen(int voll) {
     wg_fenster_setzen(win);
@@ -651,11 +678,17 @@ static void zeichnen(int voll) {
         gfx_fill_rect(win, fx, y0, TW, TH, COLOR_GREY);
         static const char* titel[3] = { "Server (Adresse oder Adresse:Port)", "Raumname", "Dein Name" };
         for (int i = 0; i < 3; i++) {
-            wg_text(fx, y0 + i * 52, titel[i], 0);
+            wg_text(fx, y0 + FELD_Y(i) - 16, titel[i], 0);
             feld[i].aktiv = (i == feld_i) && dlg == D_KEIN;
-            wg_textfeld_zeichnen(&feld[i], fx, y0 + i * 52 + 16, TW - 8);
+            wg_textfeld_zeichnen(&feld[i], fx, y0 + FELD_Y(i), TW - 8);
         }
-        wg_text(fx, y0 + 160, "Eingabetaste oder Strg+R: Raum betreten", 1);
+        /* Unter dem Feld "Server": dass es einen eigenen Server braucht und wo er liegt */
+        wg_text(fx, y0 + 40, "Der Server ist ein eigenes Programm fuer", 1);
+        wg_text(fx, y0 + 53, "einen Rechner mit Python 3. Einen", 1);
+        wg_text(fx, y0 + 66, "oeffentlichen Server gibt es nicht.", 1);
+        wg_text(fx, y0 + 79, "Anleitung: github.com/95projects/WIN95OS", 1);
+        wg_text(fx, y0 + 92, "Ordner konferenz", 1);
+        wg_text(fx, y0 + 196, "Eingabetaste oder Strg+R: Raum betreten", 1);
         int uy = LH + 2 * GAP + TH;
         gfx_fill_rect(win, 0, uy, KB, TH + GAP, COLOR_GREY);
         if (dlg == D_KEIN) {
@@ -748,6 +781,7 @@ static void taste(int c, int mod) {
         else if (c == 'k') kamera_umschalten();
         else if (c == 'm') mik_umschalten();
         else if (c == 'l') { stumm = !stumm; }
+        else if (c == 'u') kam_wechseln();
         return;
     }
     if (zustand == S_AUS) {
@@ -760,6 +794,7 @@ static void taste(int c, int mod) {
     else if (c == 'k') kamera_umschalten();
     else if (c == 'm') mik_umschalten();
     else if (c == 'l') stumm = !stumm;
+    else if (c == 'u') kam_wechseln();
 }
 
 static void klick(int x, int y) {
@@ -773,7 +808,7 @@ static void klick(int x, int y) {
     }
     if (zustand == S_AUS) {
         int fx = kachel_x(1), y0 = LH + GAP;
-        for (int i = 0; i < 3; i++) if (wg_textfeld_getroffen(fx, y0 + i * 52 + 16, TW - 8, x, y)) { feld_i = i; dirty = 1; }
+        for (int i = 0; i < 3; i++) if (wg_textfeld_getroffen(fx, y0 + FELD_Y(i), TW - 8, x, y)) { feld_i = i; dirty = 1; }
     }
 }
 
@@ -796,8 +831,9 @@ void _start(void) {
     kopie(feld[0].text, "", 128);
     daten_laden();
     if (!feld[2].text[0]) { kopie(feld[2].text, "Win95OS", 128); feld[2].laenge = (uint32_t)slen(feld[2].text); feld[2].cursor = feld[2].laenge; }
-    kam_name[0] = 0; kamera_info(kam_name, sizeof kam_name);
-    modi_laden();
+    {   struct kam_info a;                       /* Standardkamera (Systemsteuerung) */
+        if (kamera_rolle_info(0, &a) == 0 || kamera_rolle_info(1, &a) == 0) kam_rolle = a.standard; }
+    kam_lesen();
     struct event e;
     int laeuft = 1;
     while (laeuft) {

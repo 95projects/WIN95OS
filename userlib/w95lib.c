@@ -98,6 +98,8 @@ static inline uint64_t syscall3(uint64_t num, uint64_t a1, uint64_t a2, uint64_t
 #define SYS_KAM_BILD 167
 #define SYS_KAM_SCHLIESSEN 168
 #define SYS_KAM_TON_INFO 170
+#define SYS_KAMERA 251
+#define SYS_WIN_MENU 252
 #define SYS_KAM_TON_OEFFNEN 171
 #define SYS_KAM_TON_LESEN 172
 #define SYS_KAM_TON_SCHLIESSEN 173
@@ -279,6 +281,10 @@ void win_set_title(int win_id, const char* title) {
 
 void win_capture_rightclick(int win_id) {
     syscall1(SYS_WIN_CAPTURE_RKLICK, (uint64_t)win_id);
+}
+
+void win_menue(int win_id, const struct menue_eintrag* e, int n) {
+    syscall3(SYS_WIN_MENU, (uint64_t)win_id, (uint64_t)e, (uint64_t)n);
 }
 
 void win_nativ(int win_id) {
@@ -731,6 +737,13 @@ int kamera_ton_info(void) { return (int)(int64_t)syscall(SYS_KAM_TON_INFO, 0, 0,
 int kamera_ton_oeffnen(int rate, int kanaele) { return (int)(int64_t)syscall2(SYS_KAM_TON_OEFFNEN, (uint64_t)rate, (uint64_t)kanaele); }
 int kamera_ton_lesen(void* buf, int max) { return (int)(int64_t)syscall2(SYS_KAM_TON_LESEN, (uint64_t)buf, (uint64_t)max); }
 void kamera_ton_schliessen(void) { syscall(SYS_KAM_TON_SCHLIESSEN, 0, 0, 0, 0, 0); }
+static int kamera_op(int op, uint64_t a, uint64_t b) { return (int)(int64_t)syscall3(SYS_KAMERA, (uint64_t)op, a, b); }
+int kamera_rolle_info(int rolle, struct kam_info* i) { return kamera_op(0, (uint64_t)rolle, (uint64_t)i); }
+int kamera_waehlen(int rolle) { return kamera_op(1, (uint64_t)rolle, 0); }
+int kamera_vertauschen(void) { return kamera_op(2, 0, 0); }
+int kamera_spiegeln_merken(int rolle, int an) { return kamera_op(3, (uint64_t)rolle, (uint64_t)an); }
+int kamera_standard_setzen(int rolle) { return kamera_op(4, (uint64_t)rolle, 0); }
+int kamera_ton_oeffnen_von(int andere, int rate) { return kamera_op(5, (uint64_t)andere, (uint64_t)rate); }
 /* Systemweite Zwischenablage (Text) + Anbindung der Textfelder (widgets.c) */
 #define SYS_ZW_SETZEN 220
 #define SYS_ZW_LESEN  221

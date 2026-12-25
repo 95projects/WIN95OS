@@ -15,6 +15,8 @@
  * Buchstaben: K Koenig, D Dame, T Turm, L Laeufer, S Springer, B Bauer.
  */
 #include "spiel.h"
+#include "widgets.h"
+#include "framebuffer_user.h"
 #include "spielton.h"
 
 #define ZELLE 52
@@ -383,10 +385,7 @@ static void glyphe(int x, int y, int t, int skal, uint32_t f) {
 static int feld_x(int sq) { return RAND + (sq & 7) * ZELLE; }
 static int feld_y(int sq) { return (sq >> 3) * ZELLE; }
 
-static void taste(int x, int y, int w, const char* t) {
-    sp_stein(win, x, y, w, 24, COLOR_GREY);
-    gfx_draw_text(win, x + 8, y + 4, t, COLOR_BLACK);
-}
+static void taste(int x, int y, int w, const char* t) { wg_fenster_setzen(win); wg_knopf(x, y, (uint32_t)w, 24, t, 0, 1); }
 
 static void zeichnen(void) {
     gfx_fill_rect(win, 0, 0, KLIENT_B, KLIENT_H, COLOR_GREY);
@@ -480,6 +479,8 @@ static void klick(int x, int y) {
 void _start(void) {
     win = win_create("Schach", 100, 30, KLIENT_B + 6, KLIENT_H + 24);
     if (win < 0) sys_exit();
+    {   static const struct menue_eintrag M[] = { { "Neu", 'n', 0, MENUE_AKTIV }, { "Zug zurueck", 'u', 0, MENUE_AKTIV }, { "Spielstaerke", 'l', 0, MENUE_AKTIV } };
+        win_menue(win, M, 3); }
     sp_seed();
     neues_spiel();
     int dirty = 1, laeuft = 1;

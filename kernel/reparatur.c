@@ -4,6 +4,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 #include "reparatur.h"
+#include "wiederherstellung.h"
 #include "installer.h"
 #include "installer_boot.h"
 #include "scandisk.h"
@@ -15,12 +16,13 @@
 #include "framebuffer.h"
 #include "string.h"
 #include "serial.h"
+#include "sprache.h"
 #include "timer.h"
 
 /* ═══ Zustand ═══ */
 
 #define REP_W 580
-#define REP_H 360
+#define REP_H 430
 #define REP_MAX_SYS 6
 #define REP_MAX_ZEILEN 18
 #define REP_ZEILE_LEN 64
@@ -46,10 +48,13 @@ struct rep_system {
     char lw;               /* Laufwerksbuchstabe, unter dem das System eingehaengt ist */
     int  selbst;           /* 1 = dieses Fenster hat es eingehaengt (und haengt es wieder aus) */
     char bez[72];
+    char efi;              /* Laufwerk mit \EFI dieses Systems (== lw ausser bei "EFI + exFAT"; 0 = nicht gefunden) */
+    int  efi_selbst;
 };
 
 static int  rep_win = -1;
 static int  rep_von_start = 0;
+static int  rep_tab = 1;              /* 0 = Dieses System, 1 = Andere Installation */
 static enum rep_zustand rep_z = REP_SUCHE;
 static enum rep_aktion rep_akt = RA_NICHTS;
 static struct rep_system rep_sys[REP_MAX_SYS];
@@ -94,6 +99,7 @@ static void zeile_roh(const char* s, int n) {
 
 /* Eine Zeile, bei Bedarf an Leerzeichen umbrochen (Fensterbreite). */
 static void zeile(const char* s) {
+    s = tr(s);      /* vor dem Umbrechen uebersetzen - einzelne Zeilenstuecke findet die Tabelle nicht */
     while (*s) {
         int n = (int)strlen(s);
         if (n <= REP_UMBRUCH) { zeile_roh(s, n); return; }
@@ -108,13 +114,17 @@ static void zeile(const char* s) {
 
 static void zeile2(const char* a, const char* b) {
     char t[160];
-    int p = ta(t, 0, sizeof(t), a);
+    int p = ta(t, 0, sizeof(t), tr(a));
     ta(t, p, sizeof(t), b);
     zeile(t);
 }
 
+/* "EFI + exFAT": System auf paar_sys, \EFI auf paar_efi (0 = EFI-Partition nicht gefunden) */
+static char paar_sys, paar_efi;
+
 static void pf(char* out, char lw, const char* rest) {
     int p = 0;
+    if (lw == paar_sys && rest[0] == 'E' && rest[1] == 'F' && rest[2] == 'I') lw = paar_efi ? paar_efi : '?';
     out[p++] = lw; out[p++] = ':'; out[p++] = '\\';
     out[p] = 0;
     ta(out, p, VFS_MAX_PATH, rest);
@@ -159,6 +169,7 @@ static char freien_buchstaben(void) {
 static void aushaengen_alle(void) {
     for (int i = 0; i < rep_sys_n; i++) {
         if (rep_sys[i].selbst) vfs_laufwerk_aushaengen(rep_sys[i].lw);
+        if (rep_sys[i].efi && rep_sys[i].efi != rep_sys[i].lw && rep_sys[i].efi_selbst) vfs_laufwerk_aushaengen(rep_sys[i].efi);
     }
     rep_sys_n = 0;
 }
@@ -219,6 +230,29 @@ static void partition_probieren(const struct installer_platte* pl, int partnr, u
     rep_sys_n++;
 }
 
+static int hat(char lw, const char* rest) { char t[VFS_MAX_PATH]; paar_sys = 0; pf(t, lw, rest); return vfs_exists(t); }
+
+/* Installationsart "EFI + exFAT": die exFAT-Partition (KERNEL.BIN, ohne \EFI\WIN95OS) und die EFI-Partition desselben
+ * Datentraegers (mit \EFI\WIN95OS, ohne KERNEL.BIN) sind EIN System. */
+static void paare_bilden(void) {
+    for (int i = 0; i < rep_sys_n; i++) rep_sys[i].efi = rep_sys[i].lw;
+    for (int i = 0; i < rep_sys_n; i++) {
+        struct rep_system* s = &rep_sys[i];
+        if (!vfs_laufwerk_exfat(s->lw) || !hat(s->lw, "KERNEL.BIN") || hat(s->lw, "EFI\\WIN95OS")) continue;
+        s->efi = 0;
+        for (int k = 0; k < rep_sys_n; k++) {
+            struct rep_system* e = &rep_sys[k];
+            if (k == i || vfs_laufwerk_ata_drive(e->lw) != vfs_laufwerk_ata_drive(s->lw)) continue;
+            if (hat(e->lw, "KERNEL.BIN") || !hat(e->lw, "EFI\\WIN95OS")) continue;
+            s->efi = e->lw; s->efi_selbst = e->selbst;
+            for (int m = k; m + 1 < rep_sys_n; m++) rep_sys[m] = rep_sys[m + 1];
+            rep_sys_n--;
+            if (k < i) i--;
+            break;
+        }
+    }
+}
+
 static void suche_ausfuehren(void) {
     aushaengen_alle();
     installer_platten_ermitteln(&rep_uebersicht);
@@ -235,6 +269,7 @@ static void suche_ausfuehren(void) {
             partition_probieren(pl, 0, 0, pl->sektoren);
         }
     }
+    paare_bilden();
     for (int i = 0; i < rep_sys_n; i++) rep_sys_ptr[i] = rep_sys[i].bez;
     wg_liste_init(&rep_liste, rep_sys_ptr, rep_sys_n);
     rep_gewaehlt = -1;
@@ -311,7 +346,7 @@ static void akt_log(char lw) {
 
 static void pruefung_melden(char lw) {
     struct installer_pruefung pr;
-    installer_kopie_pruefen(lw, &pr);
+    installer_kopie_pruefen_getrennt(lw, paar_efi ? paar_efi : '?', &pr);
     if (pr.abweichung) {
         zeile2("Pruefsumme stimmt NICHT: ", pr.datei);
         zeile("Die Datei auf dem Ziel weicht von der Pruefsumme ab.");
@@ -326,7 +361,13 @@ static void pruefung_melden(char lw) {
 
 static void boot_entry_teil(char lw) {
     int fb_kopiert = 0, fb_konflikt = 0;
-    if (installer_bootfaehig_machen(lw, &fb_kopiert, &fb_konflikt) != 0) {
+    (void)lw;
+    if (!paar_efi) {
+        zeile("Die EFI-Partition dieses Systems wurde nicht gefunden.");
+        zeile("Bootloader und Bootmanager wurden nicht geschrieben.");
+        return;
+    }
+    if (installer_bootfaehig_machen(paar_efi, &fb_kopiert, &fb_konflikt) != 0) {
         zeile("FEHLER: Bootloader/Bootmanager konnten nicht kopiert werden");
         zeile("oder die Markierung SETBOOT.REQ konnte nicht angelegt werden.");
         return;
@@ -391,27 +432,31 @@ static void summe_zurueck(const char* von, const char* nach) {
     else if (vfs_exists(nach)) vfs_delete(nach);
 }
 
+static struct wh_gen rep_gen[2];
+static int rep_gen_n, rep_gen_wahl;
+
 static void akt_sicherung(char lw) {
     erg_start("Sicherung zurueckspielen");
     if (!schreiben_ok()) return;
     char von[VFS_MAX_PATH], nach[VFS_MAX_PATH];
-    pf(von, lw, "WIN95OS\\SICHERUNG\\KERNEL.BIN");
-    if (!vfs_exists(von)) {
-        zeile("Es gibt keine Sicherung (\\WIN95OS\\SICHERUNG\\KERNEL.BIN).");
+    if (rep_gen_wahl >= rep_gen_n) {
+        zeile("Es gibt keine Sicherung (\\WIN95OS\\SICHERUNG).");
         zeile("Es wurde nichts veraendert.");
         return;
     }
+    const struct wh_gen* g = &rep_gen[rep_gen_wahl];
+    wh_gen_pfad(lw, g, "KERNEL.BIN", von);
     pf(nach, lw, "KERNEL.BIN");
     if (kopiere(von, nach) != 0) { zeile("FEHLER: Kernel konnte nicht zurueckgespielt werden!"); return; }
     zeile("Kernel zurueckgespielt.");
     char v2[VFS_MAX_PATH], n2[VFS_MAX_PATH];
-    pf(v2, lw, "WIN95OS\\SICHERUNG\\KERNEL.SUM"); pf(n2, lw, "KERNEL.SUM");
+    wh_gen_pfad(lw, g, "KERNEL.SUM", v2); pf(n2, lw, "KERNEL.SUM");
     summe_zurueck(v2, n2);
-    pf(v2, lw, "WIN95OS\\SICHERUNG\\BOOTX64.EFI"); pf(n2, lw, "EFI\\WIN95OS\\BOOTX64.EFI");
+    wh_gen_pfad(lw, g, "BOOTX64.EFI", v2); pf(n2, lw, "EFI\\WIN95OS\\BOOTX64.EFI");
     if (vfs_exists(v2)) {
         if (kopiere(v2, n2) == 0) zeile("Bootloader zurueckgespielt.");
         else zeile("FEHLER: Bootloader konnte nicht zurueckgespielt werden!");
-        pf(v2, lw, "WIN95OS\\SICHERUNG\\BOOTX64.SUM"); pf(n2, lw, "EFI\\WIN95OS\\BOOTX64.SUM");
+        wh_gen_pfad(lw, g, "BOOTX64.SUM", v2); pf(n2, lw, "EFI\\WIN95OS\\BOOTX64.SUM");
         summe_zurueck(v2, n2);
     } else {
         zeile("Die Sicherung enthaelt keinen Bootloader; er wurde nicht angefasst.");
@@ -526,6 +571,8 @@ static void akt_einstell(char lw) {
         "EFI\\WIN95OS\\ANZEIGE.CFG", "EFI\\WIN95OS\\BOOTMGR.CFG", "EFI\\WIN95OS\\BOOTEINTR.CFG",
         "WIN95OS\\USBCFG.DAT", "WIN95OS\\NETWORK.CFG", "WIN95OS\\UPDATE.CFG", "SYSTEM\\USBCFG.DAT", "SYSTEM\\NETWORK.CFG", "SYSTEM\\UPDATE.CFG", "WIN95OS\\TOENE.DAT",
         "WIN95OS\\BSCHIRM.DAT",
+        "WIN95OS\\SYSTEM\\USBCFG.DAT", "WIN95OS\\SYSTEM\\NETWORK.CFG", "WIN95OS\\SYSTEM\\UPDATE.CFG",
+        "WIN95OS\\SYSTEM\\TOENE.DAT", "WIN95OS\\SYSTEM\\BSCHIRM.DAT",
     };
     char t[VFS_MAX_PATH];
     pf(t, lw, "WIN95OS");
@@ -604,7 +651,9 @@ static void beschreibung(enum rep_aktion a, char lw) {
     case RA_SICHERUNG:
         ta(rep_titel, 0, sizeof(rep_titel), "Sicherung zurueckspielen");
         zeile2("Auf Laufwerk ", l);
-        zeile("KERNEL.BIN und, falls gesichert, BOOTX64.EFI werden durch die Dateien aus \\WIN95OS\\SICHERUNG ersetzt (angelegt in der Systemsteuerung unter Wiederherstellung).");
+        zeile("KERNEL.BIN und, falls gesichert, BOOTX64.EFI werden durch den angehakten Sicherungsstand ersetzt (angelegt in der Systemsteuerung unter Wiederherstellung).");
+        rep_gen_n = wh_generationen(lw, rep_gen, 2);
+        rep_gen_wahl = 0;
         zeile("Die dabei ersetzten Dateien werden NICHT zusaetzlich gesichert.");
         break;
     case RA_PROGRAMME:
@@ -626,6 +675,7 @@ static void beschreibung(enum rep_aktion a, char lw) {
 
 static void aktion_ausfuehren(void) {
     char lw = rep_sys[rep_gewaehlt].lw;
+    paar_sys = lw; paar_efi = rep_sys[rep_gewaehlt].efi;
     rep_z = REP_ERGEBNIS;
     switch (rep_akt) {
     case RA_LOG: akt_log(lw); break;
@@ -643,7 +693,7 @@ static void aktion_ausfuehren(void) {
 }
 
 void reparatur_tick(void) {
-    if (rep_win < 0) return;
+    if (rep_win < 0 || rep_tab != 1) return;
     if (rep_z == REP_SUCHE) { suche_ausfuehren(); wm_mark_dirty(); }
     else if (rep_z == REP_ARBEIT) aktion_ausfuehren();
 }
@@ -678,18 +728,28 @@ static const char* haken_text(int i) {
     return puf[slot];
 }
 
-static void rep_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
-    (void)id;
-    fb_fill_rect(x, y, w, h, WG_HINTERGRUND);
+#define REITER_H 30
+#define REP_Y_STAND 200
+static const char* stand_text(int i) {
+    static char t[2][64];
+    int n = 0;
+    for (const char* a = rep_gen[i].datum[0] ? rep_gen[i].datum : "?"; *a; a++) t[i][n++] = *a;
+    if (rep_gen[i].version[0]) { t[i][n++] = ','; t[i][n++] = ' '; t[i][n++] = 'v'; for (const char* a = rep_gen[i].version; *a; a++) t[i][n++] = *a; }
+    t[i][n] = 0;
+    return t[i];
+}
+#define REITER_B 200
+
+static void seite_anderes(uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
     int32_t by = (int32_t)h - 12 - WG_KNOPF_H;
 
     switch (rep_z) {
     case REP_SUCHE:
-        wg_text(x + 12, y + 12, "Win95OS Reparatur", 0);
+        wg_text(x + 12, y + 12, "Andere Installation", 0);
         wg_text(x + 12, y + 36, "Suche installierte Systeme auf den anderen Platten...", 1);
         break;
     case REP_LISTE:
-        wg_text(x + 12, y + 8, "Win95OS Reparatur", 0);
+        wg_text(x + 12, y + 8, "Andere Installation", 0);
         if (rep_sys_n == 0) {
             wg_text(x + 12, y + 32, "Kein installiertes Win95OS auf den anderen Platten gefunden.", 1);
             wg_text(x + 12, y + 48, "(Gesucht: FAT32/exFAT mit KERNEL.BIN oder EFI\\WIN95OS. Das Start-", 1);
@@ -703,14 +763,14 @@ static void rep_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
         wg_knopf(x + w - 12 - 120, y + by, 120, WG_KNOPF_H, "Schliessen", 0, 1);
         break;
     case REP_AKTION:
-        wg_text(x + 12, y + 8, "Reparatur von:", 0);
+        wg_text(x + 12, y + 8, "Wiederherstellung von:", 0);
         wg_text(x + 12, y + 26, rep_sys[rep_gewaehlt].bez, 1);
         wg_text(x + 12, y + 46, "Aktion waehlen. Vor Aenderungen wird gezeigt, was passiert.", 1);
         for (int i = 0; i < 7; i++) {
             int32_t kx, ky; knopf_pos(i, &kx, &ky);
             wg_knopf(x + kx, y + ky, KNOPF_B, WG_KNOPF_H, rep_knoepfe[i].text, 0, 1);
         }
-        wg_text(x + 12, y + 74 + 4 * (WG_KNOPF_H + 10) + 6, "Konten und Passwoerter aendert die Reparatur nie.", 1);
+        wg_text(x + 12, y + 74 + 4 * (WG_KNOPF_H + 10) + 6, "Konten und Passwoerter aendert die Wiederherstellung nie.", 1);
         wg_knopf(x + 12, y + by, 120, WG_KNOPF_H, "Zurueck", 0, 1);
         break;
     case REP_PLISTE: {
@@ -726,6 +786,9 @@ static void rep_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
     case REP_BESTAETIGEN:
         wg_text(x + 12, y + 8, rep_titel, 0);
         for (int i = 0; i < rep_erg_n; i++) wg_text(x + 12, y + 32 + i * 14, rep_erg[i],0);
+        if (rep_akt == RA_SICHERUNG)
+            for (int k = 0; k < rep_gen_n; k++)
+                wg_haekchen(x + 12, y + REP_Y_STAND + k * 22, stand_text(k), k == rep_gen_wahl, 1);
         wg_knopf(x + 12, y + by, 140, WG_KNOPF_H, "Ausfuehren", 0, 1);
         wg_knopf(x + 164, y + by, 140, WG_KNOPF_H, "Abbrechen", 0, 1);
         break;
@@ -758,6 +821,19 @@ static void rep_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
     }
 }
 
+/* Vom Startmenue des Live-Mediums aus gibt es nur die zweite Seite ("Dieses System" waere das Medium selbst). */
+static void rep_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
+    (void)id;
+    fb_fill_rect(x, y, w, h, WG_HINTERGRUND);
+    if (!rep_von_start) {
+        wg_knopf(x + 12, y + 6, REITER_B, WG_KNOPF_H, "Dieses System", rep_tab == 0, 1);
+        wg_knopf(x + 12 + REITER_B, y + 6, REITER_B, WG_KNOPF_H, "Andere Installation", rep_tab == 1, 1);
+        y += REITER_H + 6; h -= REITER_H + 6;
+    }
+    if (rep_tab == 0) wh_seite_zeichnen(x + 12, y + 4, w - 24, h - 4);
+    else seite_anderes(x, y, w, h);
+}
+
 static void rep_schliessen(int id) {
     aushaengen_alle();
     wm_destroy_window(id);
@@ -772,15 +848,21 @@ static void rep_schliessen(int id) {
 
 static void rep_event(int id, int type, int p1, int p2) {
     if (type == WM_EVENT_CLOSE) { rep_schliessen(id); return; }
-    if (type == WM_EVENT_SCROLL && rep_z == REP_LISTE) { wg_liste_rollen(&rep_liste, p1); wm_mark_dirty(); return; }
-    if (type == WM_EVENT_SCROLL && rep_z == REP_PLISTE) { wg_liste_rollen(&pg_liste, p1); wm_mark_dirty(); return; }
+    if (type == WM_EVENT_SCROLL && rep_tab == 1 && rep_z == REP_LISTE) { wg_liste_rollen(&rep_liste, p1); wm_mark_dirty(); return; }
+    if (type == WM_EVENT_SCROLL && rep_tab == 1 && rep_z == REP_PLISTE) { wg_liste_rollen(&pg_liste, p1); wm_mark_dirty(); return; }
     if (type != WM_EVENT_CLICK) return;
 
     int32_t ox, oy; wm_client_offset(id, &ox, &oy);
     int32_t rx = p1 - ox, ry = p2 - oy;
     int32_t cx, cy; uint32_t cw, ch; wm_get_client_rect(id, &cx, &cy, &cw, &ch);
-    int32_t by = (int32_t)ch - 12 - WG_KNOPF_H;
     wm_mark_dirty();
+    if (!rep_von_start) {
+        if (wg_knopf_getroffen(12, 6, REITER_B, WG_KNOPF_H, rx, ry)) { rep_tab = 0; return; }
+        if (wg_knopf_getroffen(12 + REITER_B, 6, REITER_B, WG_KNOPF_H, rx, ry)) { rep_tab = 1; return; }
+        ry -= REITER_H + 6; ch -= REITER_H + 6;
+    }
+    if (rep_tab == 0) { wh_seite_klick(rx - 12, ry - 4); return; }
+    int32_t by = (int32_t)ch - 12 - WG_KNOPF_H;
 
     switch (rep_z) {
     case REP_LISTE:
@@ -837,6 +919,9 @@ static void rep_event(int id, int type, int p1, int p2) {
         } else if (wg_knopf_getroffen((int32_t)cw - 12 - 120, by, 120, WG_KNOPF_H, rx, ry)) { rep_akt = RA_NICHTS; rep_z = REP_AKTION; }
         break;
     case REP_BESTAETIGEN:
+        if (rep_akt == RA_SICHERUNG)
+            for (int i = 0; i < rep_gen_n; i++)
+                if (wg_haekchen_getroffen(12, REP_Y_STAND + i * 22, stand_text(i), rx, ry)) { rep_gen_wahl = i; return; }
         if (wg_knopf_getroffen(12, by, 140, WG_KNOPF_H, rx, ry)) rep_z = REP_ARBEIT;
         else if (wg_knopf_getroffen(164, by, 140, WG_KNOPF_H, rx, ry)) { rep_akt = RA_NICHTS; rep_z = REP_AKTION; }
         break;
@@ -861,14 +946,15 @@ static void rep_event(int id, int type, int p1, int p2) {
     }
 }
 
-void reparatur_open(int von_startauswahl) {
-    if (rep_win >= 0) { wm_focus_window(rep_win); return; }
+static void fenster_open(int von_startauswahl, int tab) {
+    if (rep_win >= 0) { rep_tab = tab; wm_focus_window(rep_win); wm_mark_dirty(); return; }
     uint32_t fw = fb_get_width(), fh = fb_get_height();
     int32_t px = fw > REP_W ? (int32_t)((fw - REP_W) / 2) : 10;
     int32_t py = fh > REP_H ? (int32_t)((fh - REP_H) / 2) : 10;
-    rep_win = wm_create_window("Win95OS Reparatur", px, py, REP_W, REP_H, WF_NO_MIN_MAX);
+    rep_win = wm_create_window("Wiederherstellung", px, py, REP_W, REP_H, WF_NO_MIN_MAX);
     if (rep_win < 0) return;
     rep_von_start = von_startauswahl;
+    rep_tab = tab;
     rep_z = REP_SUCHE;
     rep_akt = RA_NICHTS;
     rep_sys_n = 0;
@@ -878,4 +964,5 @@ void reparatur_open(int von_startauswahl) {
     if (von_startauswahl) wm_modal_setzen(rep_win);
 }
 
-void reparatur_applet_open(void) { reparatur_open(0); }
+void reparatur_open(int von_startauswahl) { fenster_open(von_startauswahl, 1); }
+void wiederherstellung_fenster_open(void) { fenster_open(0, 0); }

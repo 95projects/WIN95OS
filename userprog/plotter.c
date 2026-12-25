@@ -12,6 +12,8 @@
  * Pfeile oder Maus ziehen = verschieben, + / - = zoomen, R = Ansicht zuruecksetzen.
  */
 #include "spiel.h"
+#include "widgets.h"
+#include "framebuffer_user.h"
 #include "ausdruck.h"
 
 #define PW 640
@@ -116,10 +118,14 @@ static void zeichne_panel(void) {
         }
     }
     char st[96]; int n = 0;
-    const char* h = "Pfeile/Ziehen: verschieben  +/-: Zoom  R: zurueck";
+    const char* h = "Ziehen: verschieben";
     while (h[n]) { st[n] = h[n]; n++; }
     st[n] = 0;
-    gfx_draw_text(win, 8, FELD_Y + 4 * FELD_H + 2, st, COLOR_DARK_GREY);
+    gfx_draw_text(win, 232, FELD_Y + 4 * FELD_H + 4, st, COLOR_DARK_GREY);
+    wg_fenster_setzen(win);
+    wg_knopf(8, FELD_Y + 4 * FELD_H, 64, WG_KNOPF_H, "Zoom +", 0, 1);
+    wg_knopf(76, FELD_Y + 4 * FELD_H, 64, WG_KNOPF_H, "Zoom -", 0, 1);
+    wg_knopf(144, FELD_Y + 4 * FELD_H, 72, WG_KNOPF_H, "Zurueck", 0, 1);
     if (maus_x >= 0 && maus_x < PW && maus_y >= 0 && maus_y < PH) {
         double x = cx + (maus_x - PW / 2.0) / sx, y = cy - (maus_y - PH / 2.0) / sy;
         char a[24], b[24], u[64];
@@ -171,7 +177,12 @@ void _start(void) {
             else if (e.type == EVT_KEY) taste(e.param1);
             else if (e.type == EVT_CLICK) {
                 int x = e.param1, y = e.param2;
-                if (y >= 0 && y < PH) { aktiv = -1; ziehen = 1; zx0 = x; zy0 = y; zcx0 = cx; zcy0 = cy; dirty = 1; }
+                int t = 0, b = FELD_Y + 4 * FELD_H;
+                if (wg_knopf_getroffen(8, b, 64, WG_KNOPF_H, x, y)) t = '+';
+                if (wg_knopf_getroffen(76, b, 64, WG_KNOPF_H, x, y)) t = '-';
+                if (wg_knopf_getroffen(144, b, 72, WG_KNOPF_H, x, y)) t = 'r';
+                if (t) { aktiv = -1; taste(t); }
+                else if (y >= 0 && y < PH) { aktiv = -1; ziehen = 1; zx0 = x; zy0 = y; zcx0 = cx; zcy0 = cy; dirty = 1; }
                 else if (y >= FELD_Y && y < FELD_Y + 4 * FELD_H) { aktiv = (y - FELD_Y) / FELD_H; ziehen = 0; dirty = 1; }
             } else if (e.type == EVT_MOVE) {
                 int x = e.param1, y = e.param2;

@@ -18,7 +18,7 @@
 #define NP 16
 #define INBOX_N 12
 #define PDU_MAX 400
-#define CFG_PFAD "C:\\WIN95OS\\MOBIL.CFG"
+#define CFG_PFAD "C:\\WIN95OS\\SYSTEM\\MOBIL.CFG"
 
 enum { P_NICHTS = 0, P_CLCC, P_CMGL, P_CPINR, P_PIN, P_ANRUF, P_CMGD, P_DET_IMEI, P_DET_IMSI, P_DET_ICCID, P_DET_NUM, P_GENERISCH };
 struct pend { int id, art, arg; };
@@ -80,7 +80,7 @@ static void cfg_speichern(void) {
         for (const char* c = v[i]; *c; c++) buf[n++] = *c;
         buf[n++] = '\n';
     }
-    vfs_mkdir("C:\\WIN95OS");
+    vfs_mkdir("C:\\WIN95OS"); vfs_mkdir("C:\\WIN95OS\\SYSTEM");
     if (vfs_exists(CFG_PFAD)) vfs_delete(CFG_PFAD);
     if (vfs_create(CFG_PFAD) != 0) return;
     int fd = vfs_open(CFG_PFAD);

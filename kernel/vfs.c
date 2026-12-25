@@ -505,7 +505,45 @@ static int netzlaufwerk_ermitteln(const char* path, int* idx_out) {
  * Sicherungs-Code muss davon nichts wissen. */
 void vfs_esp_umleitung_setzen(char buchstabe) { esp_umleitung = buchstabe; }
 char vfs_esp_umleitung(void) { return esp_umleitung; }
+/* Umleitungen fuer Dateien, deren Umzug noch nicht gelungen ist (umzug.c): Zugriffe auf den neuen Ort gehen an den
+ * alten. Nur C:, nur bis zum naechsten Start. */
+#define UMLEITUNG_MAX 96
+static struct { char neu[96], alt[96]; } umleitungen[UMLEITUNG_MAX];
+static int umleitung_anzahl;
+
+void vfs_umleitung_setzen(const char* neu, const char* alt) {
+    if (umleitung_anzahl >= UMLEITUNG_MAX || strlen(neu) >= 96 || strlen(alt) >= 96) return;
+    for (int i = 0; i < umleitung_anzahl; i++) if (strcmp(umleitungen[i].neu, neu) == 0) return;
+    memcpy(umleitungen[umleitung_anzahl].neu, neu, strlen(neu) + 1);
+    memcpy(umleitungen[umleitung_anzahl].alt, alt, strlen(alt) + 1);
+    umleitung_anzahl++;
+}
+
+/* Passt "path" auf eine Umleitung (gleich oder darunter)? Dann steht der alte Ort in puffer. */
+static int umleitung_anwenden(const char* path, char* puffer) {
+    const char* p = path;
+    if (p[0] && p[1] == ':') { if (p[0] != 'C' && p[0] != 'c') return 0; p += 2; }
+    for (int i = 0; i < umleitung_anzahl; i++) {
+        const char* m = umleitungen[i].neu + 2;   /* ohne "C:" */
+        int k = 0;
+        for (; m[k] && p[k]; k++) {
+            char x = m[k], y = p[k];
+            if (x >= 'a' && x <= 'z') x -= 32;
+            if (y >= 'a' && y <= 'z') y -= 32;
+            if (x != y) break;
+        }
+        if (m[k] || (p[k] && p[k] != '\\' && p[k] != '/')) continue;
+        int n = 0;
+        for (const char* a = umleitungen[i].alt; *a && n < VFS_MAX_PATH - 1; a++) puffer[n++] = *a;
+        for (const char* r = p + k; *r && n < VFS_MAX_PATH - 1; r++) puffer[n++] = *r;
+        puffer[n] = 0;
+        return 1;
+    }
+    return 0;
+}
+
 static const char* esp_pfad(const char* path, char* puffer) {
+    if (path && umleitung_anzahl && umleitung_anwenden(path, puffer)) return puffer;
     if (!esp_umleitung || !path) return path;
     const char* p = path;
     if (p[0] && p[1] == ':') { if (p[0] != 'C' && p[0] != 'c') return path; p += 2; }

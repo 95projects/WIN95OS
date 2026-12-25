@@ -183,6 +183,11 @@ void gui_sekundentakt(void);   /* Hauptschleife, 1x pro Sekunde: REDRAW an Progr
 #define SYS_UHR_AKTION     247 /* uhr_aktion(art 1 Zeit stellen / 2 Zeit lesen / 3 Wecker lesen / 4 Stoppuhr lesen / 5 verbinden / 6 trennen) -> 0 */
 #define SYS_UHR_SENDEN     248 /* uhr_senden(art 1 Meldung (daten = Text, zahl = wichtig) / 2 Wecker (daten = Liste, zahl = Anzahl)) -> 0 */
 #define SYS_UHR_DETAILS    249 /* uhr_details(zeile, buf, max) -> 1 Zeile da, 0 Ende */
+#define SYS_KAMERA         251 /* kamera(op, arg1, arg2): zwei Kameras - 0 info(rolle, struct kam_info*), 1 waehlen(rolle), 2 vertauschen,
+                               * 3 spiegeln(rolle, an), 4 standard(rolle), 5 ton_oeffnen(andere 0/1, rate) */
 #define SYS_ANRUFTON       250 /* anrufton_status(struct anrufton_status*, groesse) */
+
+/* Fensterleiste (Menues) eines .ELF-Programms: arg1 = Fenster, arg2 = struct w95_menue_eintrag[], arg3 = Anzahl */
+#define SYS_WIN_MENU 252
 
 #endif /* SYSCALL_GUI_H */

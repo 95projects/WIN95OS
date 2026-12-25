@@ -35,7 +35,7 @@ void monitor_punkt_klammern(int32_t* x, int32_t* y);   /* Punkt in den naechstge
 int  monitore_haupt_setzen(int phys);           /* Bildschirm phys (Nummer in Bootloader-Reihenfolge) wird Hauptbildschirm; 0 = ok */
 int  monitore_haupt_lesen(void);                /* Nummer des Hauptbildschirms (Bootloader-Reihenfolge) */
 int  monitor_platz_nummer(int platz);           /* Nummer (Bootloader-Reihenfolge) des Bildschirms an Platz platz im Desktop */
-int  monitore_haupt_speichern(int phys);        /* in C:\\WIN95OS\\MONITORE.CFG; 0 = ok */
+int  monitore_haupt_speichern(int phys);        /* in C:\\WIN95OS\\SYSTEM\\MONITORE.CFG; 0 = ok */
 void monitore_haupt_laden(void);                /* beim Start: gespeicherten Hauptbildschirm anwenden */
 
 #endif

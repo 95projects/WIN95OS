@@ -9,7 +9,8 @@
 #include <stdint.h>
 
 /*
- * Win95OS - Videoplayer: spielt H.264-Videos aus MP4-Dateien (.MP4 .M4V .MOV).
+ * Win95OS - Videoplayer: spielt H.264-Videos aus MP4-Dateien (.MP4 .M4V .MOV), WebM/MKV
+ * und AVI mit MJPEG-Bild und PCM-Ton (wie das Programm Kamera sie schreibt).
  * Decoder: h264.c, Container: mp4.c. Laeuft als eigene Hintergrund-Task (wie die Medienwiedergabe),
  * damit die Oberflaeche waehrend der Wiedergabe bedienbar bleibt.
  */

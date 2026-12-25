@@ -18,6 +18,8 @@
  * gpedit.elf selbst wird nie gesperrt.
  */
 #include "w95lib.h"
+#include "widgets.h"
+#include "framebuffer_user.h"
 
 #define W_KLIENT 640
 #define H_KLIENT 480
@@ -31,8 +33,8 @@
 #define LISTE_Z 16
 #define LISTE_ZEILEN 6
 #define COL_C 400
-#define COL_B 500
-#define COL_K 580
+#define COL_B 484
+#define COL_K 562
 #define MAX_PROG 40
 #define NAME_MAX 64
 
@@ -79,6 +81,8 @@ static const struct { const char* name; int bereich; const char* titel; const ch
 
 static int win;
 static int dirty = 1;
+#define RL_LX (W_KLIENT - WG_ROLLBALKEN_B - 2)
+static int rl_zieh = 0;                   /* Schiebergriff + 1 */
 static int rl_oben = 0;                   /* erste sichtbare Richtlinie (Regelliste scrollt) */
 static int sel = 0, spalte = 0;           /* Richtlinie, Spalte (0 Computer, 1 Benutzer, 2 Konto) */
 static int fokus = 0;                     /* 0 Richtlinien, 1 Programmliste */
@@ -280,21 +284,14 @@ static void dtext(int x, int y, const char* t, uint32_t f) {
 }
 
 /* ── Zeichnen ── */
-static void knopf(int x, int y, int w, const char* t, int aktiv) {
-    gfx_fill_rect(win, x, y, w, 22, COLOR_GREY);
-    gfx_draw_bevel(win, x, y, w, 22, 1);
-    gfx_draw_text(win, x + (w - slen(t) * 8) / 2, y + 3, t, aktiv ? COLOR_BLACK : COLOR_DARK_GREY);
-}
+static void knopf(int x, int y, int w, const char* t, int aktiv) { wg_fenster_setzen(win); wg_knopf(x, y, (uint32_t)w, 22, t, 0, aktiv); }
 static const struct { const char* t; int x, w; } TOOL[] = {
     { "Umschalten", 4, 96 }, { "Alle aufheben", 103, 112 }, { "Neu laden", 218, 88 },
 };
 #define N_TOOL 3
 static void haken(int x, int y, int ein, int fokus_marke) {
-    gfx_fill_rect(win, x, y, 14, 14, COLOR_WHITE);
-    gfx_draw_bevel(win, x, y, 14, 14, 0);
-    if (ein) { gfx_draw_line(win, x + 3, y + 7, x + 6, y + 10, COLOR_BLACK); gfx_draw_line(win, x + 6, y + 10, x + 11, y + 3, COLOR_BLACK);
-               gfx_draw_line(win, x + 3, y + 8, x + 6, y + 11, COLOR_BLACK); gfx_draw_line(win, x + 6, y + 11, x + 11, y + 4, COLOR_BLACK); }
-    if (fokus_marke) gfx_draw_rect(win, x - 2, y - 2, 18, 18, COLOR_NAVY);
+    wg_fenster_setzen(win); wg_haekchen(x, y, "", ein, 1);
+    if (fokus_marke) gfx_draw_rect(win, x - 2, y - 2, 17, 17, COLOR_NAVY);
 }
 static void zahl_feld(int x, int y, uint32_t v, int fokus_marke, int art) {
     char t[16]; int n = 0;
@@ -330,12 +327,10 @@ static void dialog_zeichnen(void) {
     }
     if (dlg_zahl != 2) {
         gfx_draw_text(win, x + 12, y + 74, "Gilt fuer:", COLOR_BLACK);
-        gfx_draw_rect(win, x + 100, y + 74, 14, 14, COLOR_BLACK); if (dlg_sp == 0) gfx_fill_rect(win, x + 103, y + 77, 8, 8, COLOR_BLACK);
-        gfx_draw_text(win, x + 120, y + 74, "Computer", COLOR_BLACK);
-        gfx_draw_rect(win, x + 210, y + 74, 14, 14, COLOR_BLACK); if (dlg_sp == 1) gfx_fill_rect(win, x + 213, y + 77, 8, 8, COLOR_BLACK);
-        gfx_draw_text(win, x + 230, y + 74, "Benutzer", COLOR_BLACK);
-        gfx_draw_rect(win, x + 300, y + 74, 14, 14, sp_gueltig(2) ? COLOR_BLACK : COLOR_DARK_GREY); if (dlg_sp == 2) gfx_fill_rect(win, x + 303, y + 77, 8, 8, COLOR_BLACK);
-        gfx_draw_text(win, x + 320, y + 74, "Konto", sp_gueltig(2) ? COLOR_BLACK : COLOR_DARK_GREY);
+        wg_fenster_setzen(win);
+        wg_punkt(x + 100, y + 74, "Computer", dlg_sp == 0, 1);
+        wg_punkt(x + 210, y + 74, "Benutzer", dlg_sp == 1, 1);
+        wg_punkt(x + 300, y + 74, "Konto", dlg_sp == 2, sp_gueltig(2));
     }
     knopf(x + w - 12 - 96 - 8 - 80, y + h - 32, 80, "OK", 1);
     knopf(x + w - 12 - 96, y + h - 32, 96, "Abbrechen", 1);
@@ -371,12 +366,8 @@ static void zeichnen(void) {
         }
     }
 
-    {   /* Laufleiste der Regelliste (Klick oben/unten blaettert, Mausrad und Pfeiltasten scrollen) */
-        int lh = RL_ZEILEN * Z_H, lx = W_KLIENT - 12, ly = Y_ZEILEN - 2;
-        gfx_fill_rect(win, lx, ly, 10, lh, COLOR_DARK_GREY);
-        int dh = lh * RL_ZEILEN / N_RL, dy = (lh - dh) * rl_oben / (N_RL - RL_ZEILEN);
-        gfx_fill_rect(win, lx, ly + dy, 10, dh, COLOR_GREY); gfx_draw_bevel(win, lx, ly + dy, 10, dh, 1);
-    }
+    wg_fenster_setzen(win);   /* Laufleiste der Regelliste (Pfeile, Ziehen, Mausrad) */
+    wg_rollbalken_zeichnen(RL_LX, Y_ZEILEN - 2, RL_ZEILEN * Z_H, N_RL, RL_ZEILEN, rl_oben);
     for (int i = 0; i < N_LS; i++) {
         int x = 4 + i * (LTAB_W + 2);
         gfx_fill_rect(win, x, Y_LTAB, LTAB_W, 24, COLOR_GREY);
@@ -435,12 +426,12 @@ static void klick(int x, int y) {
         if (x >= 541 && x < 637) { dlg_konto_start(); return; }
         return;
     }
-    if (y >= Y_ZEILEN - 2 && y < Y_ZEILEN - 2 + RL_ZEILEN * Z_H && x >= W_KLIENT - 14) {
-        int mitte = Y_ZEILEN - 2 + RL_ZEILEN * Z_H / 2;
-        rl_oben += (y < mitte) ? -RL_ZEILEN / 2 : RL_ZEILEN / 2;
-        if (rl_oben < 0) rl_oben = 0;
-        if (rl_oben > N_RL - RL_ZEILEN) rl_oben = N_RL - RL_ZEILEN;
-        return;
+    {
+        int pos = rl_oben, versatz = -1;
+        if (wg_rollbalken_klick(RL_LX, Y_ZEILEN - 2, RL_ZEILEN * Z_H, N_RL, RL_ZEILEN, 1, &pos, &versatz, x, y)) {
+            rl_oben = pos; rl_zieh = versatz >= 0 ? versatz + 1 : 0;
+            return;
+        }
     }
     if (y >= Y_ZEILEN - 2 && y < Y_ZEILEN - 2 + RL_ZEILEN * Z_H) {
         int i = rl_oben + (y - (Y_ZEILEN - 2)) / Z_H; fokus = 0; sel = i;
@@ -504,6 +495,10 @@ void _start(void) {
             else if (e.type == EVT_REDRAW) dirty = 1;
             else if (e.type == EVT_KEY) { taste(e.param1); dirty = 1; }
             else if (e.type == EVT_CLICK) { klick(e.param1, e.param2); dirty = 1; }
+            else if (e.type == EVT_MOVE && rl_zieh) {
+                if (!mouse_left_held()) rl_zieh = 0;
+                else { rl_oben = wg_rollbalken_ziehen(Y_ZEILEN - 2, RL_ZEILEN * Z_H, N_RL, RL_ZEILEN, rl_zieh - 1, e.param2); zeichnen(); }
+            }
             else if (e.type == EVT_SCROLL && !dlg) {
                 rl_oben += e.param1 > 0 ? 3 : -3;
                 if (rl_oben < 0) rl_oben = 0;

@@ -21,9 +21,9 @@
 
 ## Pairing and keys / Kopplung und Schlüssel
 
-Pairing is started only by the user in Control Panel → Bluetooth. The pairing key is stored in `C:\WIN95OS\BLUETOOTH.CFG` **unencrypted**: whoever can read that file can read the key. Keys are not written to any log and are not shown anywhere. The device address is shown only behind "Details >>".
+Pairing is started only by the user in Control Panel → Bluetooth. The pairing key is stored in `C:\WIN95OS\SYSTEM\BLUETOOTH.CFG` **unencrypted**: whoever can read that file can read the key. Keys are not written to any log and are not shown anywhere. The device address is shown only behind "Details >>".
 
-Gekoppelt wird nur, wenn der Nutzer es in Systemsteuerung → Bluetooth anstößt. Der Kopplungsschlüssel liegt **unverschlüsselt** in `C:\WIN95OS\BLUETOOTH.CFG`: wer die Datei lesen kann, kann den Schlüssel lesen. Schlüssel kommen in kein Log und werden nirgends angezeigt. Die Geräteadresse steht nur hinter „Details >>“.
+Gekoppelt wird nur, wenn der Nutzer es in Systemsteuerung → Bluetooth anstößt. Der Kopplungsschlüssel liegt **unverschlüsselt** in `C:\WIN95OS\SYSTEM\BLUETOOTH.CFG`: wer die Datei lesen kann, kann den Schlüssel lesen. Schlüssel kommen in kein Log und werden nirgends angezeigt. Die Geräteadresse steht nur hinter „Details >>“.
 
 ## What is tested / Was getestet ist
 

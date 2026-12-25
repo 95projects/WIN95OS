@@ -7,6 +7,7 @@
 #include "haenger.h"
 #include "wlan80211.h"
 #include "wm.h"
+#include "version.h"
 #include "mobilfunk.h"
 #include "symbole.h"
 #include "monitore.h"
@@ -578,6 +579,28 @@ void wm_set_menubar(int id, struct wm_menubar* bar,
     windows[id].on_menu = callback;
 }
 
+static struct wm_menubar einfach_bar = {
+    .menu_count = 2,
+    .menus = {
+        { .title = "Datei", .item_count = 1, .items = { { "Schliessen", 1, 1, 0 } } },
+        { .title = "?",     .item_count = 1, .items = { { "Info", 2, 1, 0 } } },
+    }
+};
+static void einfach_klick(int id, int punkt) {
+    if (id < 0 || id >= WM_MAX_WINDOWS) return;
+    if (punkt == 1) { if (windows[id].on_event) windows[id].on_event(id, WM_EVENT_CLOSE, 0, 0); return; }
+    if (punkt == 2) {
+        static char titel[64];
+        int i = 0; while (windows[id].title[i] && i < 63) { titel[i] = windows[id].title[i]; i++; } titel[i] = 0;
+        programm_hinweis_open(titel, "Programm unter Win95OS.", "Version " WIN95OS_VERSION, 0);
+    }
+}
+void wm_menubar_einfach(int id) {
+    if (id < 0 || id >= WM_MAX_WINDOWS || windows[id].menubar) return;
+    wm_set_menubar(id, &einfach_bar, einfach_klick);
+    windows[id].height += WM_MENUBAR_H;
+}
+
 int wm_menu_is_open(void) { return menu_open_win >= 0; }
 
 void wm_menu_close(void) {
@@ -591,6 +614,7 @@ void wm_menu_close(void) {
 
 /* Breite eines Menütitels in der Leiste */
 static uint32_t menu_title_width(const char* titel) {
+    if (titel) titel = tr(titel);          /* Breite des gezeigten (uebersetzten) Titels */
     uint32_t n = 0;
     while (titel && titel[n]) n++;
     return n * FONT_WIDTH + 2 * MENU_PAD_X;
