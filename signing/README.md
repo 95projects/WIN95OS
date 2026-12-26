@@ -94,12 +94,10 @@ werden.
 ## State / Stand
 
 Signing and booting with Secure Boot switched on have been tested in QEMU (OVMF with
-the own certificate enrolled), not yet on real firmware. On the first real attempt,
-check closely whether the firmware accepts the signed image.
+the own certificate enrolled) and on real hardware.
 
-Signieren und Starten mit eingeschaltetem Secure Boot sind in QEMU getestet (OVMF mit
-eingetragenem eigenem Zertifikat), auf echter Firmware noch nicht. Beim ersten echten
-Versuch genau hinschauen, ob die Firmware das signierte Image annimmt.
+Signieren und Starten mit eingeschaltetem Secure Boot sind in QEMU (OVMF mit
+eingetragenem eigenem Zertifikat) und auf echter Hardware getestet.
 
 ## Signed updates (2026-11-14) / Signierte Updates (2026-11-14)
 

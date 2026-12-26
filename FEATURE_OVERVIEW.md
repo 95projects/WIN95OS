@@ -97,7 +97,7 @@ schon etwas, bleibt die alte Datei liegen. `SYSTEM.DAT` (Konten) wird kopiert, d
 - **Update-Mechanismus**: austauschbare Quelle (lokaler Ordner **und** Netzwerk/HTTP), Änderungsliste vor jeder Aktion, Re-Verifikation nach dem Kopieren, eigener „Updates"-Deaktivieren-Schalter; erneuert nach dem Einspielen von KERNEL.BIN/BOOTX64.EFI (und BOOTMGR.EFI) die Prüfsummen (.SUM) selbst, damit beim nächsten Start keine Prüfsummen-Warnung kommt; erneuert nach dem Einspielen von KERNEL.BIN/BOOTX64.EFI und BOOTMGR.EFI die Prüfsummen selbst (kein Prüfsummen-Dialog beim nächsten Start); vor dem Einspielen von Kernel/Startdateien erscheint eine Warnung (sagt nur, was passieren kann). Der Loader prüft beim Start auch BOOTMGR.EFI gegen BOOTMGR.SUM
 - Sicherung/Backup: mehrere datierte Sicherungen verwaltbar, gezielte Datei-Wiederherstellung aus einer beliebigen oder der jüngsten Sicherung
 - **Eigenes Treibersystem (`C:\TREIBER`)**: eigenes 80-Byte-Header-Format + CRC32 + eigene Relocation-Tabelle, Klasse 1 (Eingabe) und Klasse 2 (Blockgerät) vollständig, **jetzt mit Unterordner-Unterstützung**, Ein-Boot-Only-Sicherheitsschalter (verhindert Boot-Loop bei defektem Treiber), eigenes SDK (`treiber-sdk/`) zum Bauen/Testen außerhalb des Kernels
-- Secure Boot: eigenes Zertifikat + Authenticode-Signierung als Build-Schritt (gegen echte Firmware noch nicht getestet)
+- Secure Boot: eigenes Zertifikat + Authenticode-Signierung als Build-Schritt (auf echter Hardware getestet)
 - Bootmanager: Secure-Boot-Blockade beim Chainload wird mit Klartext erklaert (Details auf Tastendruck D)
 
 ## Installer
@@ -109,7 +109,7 @@ schon etwas, bleibt die alte Datei liegen. `SYSTEM.DAT` (Konten) wird kopiert, d
 
 ## Was fehlt / bekannte Grenzen
 
-- **Keine reale Hardware-Bestätigung** für: WLAN (RTL8822BE/MT7922/WPA2), Secure Boot gegen echte Firmware, Drucker (weder USB noch IPP-Server in der Sandbox erreichbar), Laptop-Deckelschalter-Fix
+- **Keine reale Hardware-Bestätigung** für: WLAN (RTL8822BE/MT7922/WPA2), Drucker (weder USB noch IPP-Server in der Sandbox erreichbar), Laptop-Deckelschalter-Fix
 - Kein mDNS/Auto-Erkennung für Netzwerkdrucker, kein TLS/IPPS beim Drucken
 - Bildschirmfoto: Win+S, Druck-Taste oder Startmenue, Auswahlrechteck aufziehen, speichert BMP im Bilderordner des Benutzers (C:\BENUTZER\<Name>\EIGENE\BILDER) und legt es in die Zwischenablage (BILDSCHIRMFOTO_STATUS.md)
 - Browser: Formularfelder (Eingabe-/Suchzeilen, Auswahl, Haekchen; GET/POST) ja; JavaScript mit QuickJS (ES2023, Klassen/Promises/async/Module/Regex/Gleitkomma, DOM und Ereignisse, externe Skripte; siehe BROWSER_STATUS.md Nachtrag 8) plus fetch/XMLHttpRequest, Cookies (dauerhaft, `HttpOnly`/`Secure`/Domain/Pfad, kein SameSite) und dauerhaftem localStorage (Nachtrag 9) - Canvas 2D und SVG (eigener Vektorkern mit Mustern, Markern, Masken, Filtern, Text auf Pfad, SMIL-Animation und foreignObject; siehe BROWSER_STATUS.md Nachtrag Canvas/SVG und SVG-Runde) - WebGL 1.0 und 2.0 (Software-Rasterizer, eigener GLSL-Interpreter; siehe BROWSER_STATUS.md Abschnitt WebGL 2.0) - WebGPU (navigator.gpu: Compute, Texturen, Sampler, Render-Pipelines mit Software-Rasterizer, Passes, Bundles, 4x MSAA, Canvas-Kontext `webgpu`, Okklusions-/Zeitstempel-Abfragen, Alpha-to-Coverage; eigener WGSL-Compiler/Interpreter ohne JIT, mehrkernig; siehe Abschnitte WebGPU Stufe A, B und C) - aber ohne Shadow DOM, WebSocket: Seiten wie Google-/Gmail-Anmeldung bleiben nicht zugesagt; keine Bilder in WebP/AVIF/progressivem JPEG (Platzhalter mit alt-Text), SVG und data:-Bilder gehen

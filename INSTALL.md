@@ -51,8 +51,8 @@ two ways:
 - **Enroll the certificate:** download `win95os_signing.cer` from the
   release and add it once to the firmware's Secure Boot database
   ("db"), usually under "Secure Boot" → "Key Management". Secure Boot
-  stays on. Note: this has so far only been tested in QEMU, not on
-  real firmware.
+  stays on. Tested on real hardware; the menu names differ between
+  firmware versions.
 - **Disable Secure Boot** in the firmware settings.
 
 Without one of the two, the firmware refuses to start Win95OS.
@@ -63,8 +63,8 @@ Wege:
 - **Zertifikat eintragen:** `win95os_signing.cer` aus dem Release
   herunterladen und einmalig in die Secure-Boot-Datenbank („db“) der
   Firmware eintragen, meist unter „Secure Boot“ → „Key Management“.
-  Secure Boot bleibt an. Hinweis: Das ist bisher nur in QEMU
-  getestet, nicht auf echter Firmware.
+  Secure Boot bleibt an. Auf echter Hardware getestet; die Namen der
+  Menüs unterscheiden sich je nach Firmware.
 - **Secure Boot abschalten** in den Firmware-Einstellungen.
 
 Ohne einen der beiden Wege verweigert die Firmware den Start.
@@ -270,16 +270,14 @@ starten.
 
 The Win95OS boot manager searches all drives for known boot loaders,
 including the Windows Boot Manager, and offers them in its menu. This
-has so far only been tested with a simulated boot loader, not with a
-real Windows. If Windows does not appear, it can always be started
-through the firmware boot menu (F8/F11/F12/Esc) or by changing the
+has been tested with a real Windows on real hardware. If Windows does
+not appear on your PC, it can always be started through the firmware boot menu (F8/F11/F12/Esc) or by changing the
 boot order in the firmware settings.
 
 Der Win95OS-Bootmanager sucht auf allen Laufwerken nach bekannten
 Bootladern, auch nach dem Windows Boot Manager, und bietet sie in
-seinem Menü an. Das ist bisher nur mit einem simulierten Bootlader
-getestet, nicht mit einem echten Windows. Erscheint Windows nicht,
-lässt es sich immer über das Bootmenü der Firmware (F8/F11/F12/Esc)
+seinem Menü an. Das ist mit einem echten Windows auf echter Hardware
+getestet. Erscheint Windows auf deinem PC nicht, lässt es sich immer über das Bootmenü der Firmware (F8/F11/F12/Esc)
 oder über die Bootreihenfolge in den Firmware-Einstellungen starten.
 
 ---
