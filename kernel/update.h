@@ -32,6 +32,12 @@ struct update_eintrag {
  * 2. Sonst nur "neuer", wenn die Version (Bauzeitpunkt) groesser ist als die der installierten Datei: aus dem System-Manifest
  *    oder aus STAND.DAT. Version 1 im Manifest ist kein Datum. Ohne beides zaehlt die Aenderungszeit der Datei auf dem
  *    Laufwerk: sie liegt nie vor dem Bau der Datei, eine aeltere Fassung wird so nie als neuer angeboten. */
+/* Der Loader am Firmware-Standardpfad (installer_boot.c). Vor v0.3.3 lag dort der Bootmanager. Die Datei wird nur
+ * angefasst, wenn sie nachweislich von Win95OS stammt. In struct update_eintrag: update_version 0 = Zeile fuer
+ * diese Datei, installierte_version 1 = dort liegt noch der Bootmanager. */
+#define UPDATE_BOOTKOPIE "EFI\\BOOT\\BOOTX64.EFI"
+#define UPDATE_LADER     "EFI\\WIN95OS\\BOOTX64.EFI"
+
 #define UPDATE_STAND_PFAD "C:\\WIN95OS\\STAND.DAT"   /* tools/erstelle_stand.py, gleiches Format wie das Manifest */
 #define UPDATE_NUR_IM_RELEASE "NUR_IM_RELEASE\\"       /* Eintrag ohne Datei: diese Fassung gibt es nur im Release */
 #define UPDATE_RELEASE_URL "github.com/95projects/WIN95OS/releases"

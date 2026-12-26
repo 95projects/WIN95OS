@@ -6,10 +6,9 @@
 #ifndef KEYBOARD_H
 #define KEYBOARD_H
 
-/* Pfeiltasten als Steuerzeichen (frei: 0x1C-0x1F = FS/GS/RS/US). Sie
- * werden NUR an Programmfenster (ELF) zugestellt; Kernel-Fenster
- * ignorieren sie (wm_handle_key), damit kein Editor/Shell Muell
- * einfuegt. Programme: KEY_HOCH usw. in w95lib.h. */
+/* Pfeiltasten als Steuerzeichen (frei: 0x1C-0x1F = FS/GS/RS/US). Kernel-Fenster
+ * bekommen sie nur, wenn sie damit umgehen: wm_cursortasten() (Editor, WordPad) oder
+ * ein aktives Textfeld (wm_handle_key). Programme: KEY_HOCH usw. in w95lib.h. */
 #define KEY_CODE_HOCH    0x1C
 #define KEY_CODE_RUNTER  0x1D
 #define KEY_CODE_LINKS   0x1E

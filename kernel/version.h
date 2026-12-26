@@ -17,7 +17,7 @@
  * Code im Gleichschritt halten zu muessen.
  */
 /* Ab 0.3.0 (Dez 2026) entspricht die Nummer der Release-Nummer auf GitHub (davor intern 0.21.1). */
-#define WIN95OS_VERSION "0.3.2"
+#define WIN95OS_VERSION "0.3.3"
 #define WIN95OS_PHASE   "Phase 9: Browser mit JavaScript, Video, Bluetooth"
 
 #endif /* VERSION_H */

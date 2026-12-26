@@ -37,22 +37,12 @@
  * EFI\WIN95OS\BOOTMGR.EFI statt direkt auf BOOTX64.EFI) und loescht die
  * Datei wieder. Ein Neustart nach der Installation ist ohnehin noetig.
  *
- * Rueckfallebene (ebenfalls Abschnitt 7): zusaetzlich wird versucht, den
- * firmware-weiten Standardpfad EFI\BOOT\BOOTX64.EFI auf der Ziel-ESP zu
- * belegen — aber NUR, wenn dort noch nichts liegt. Seit
- * Bootmanager-Schritt 6 landet dort der INHALT von BOOTMGR.EFI (der
- * Dateiname EFI\BOOT\BOOTX64.EFI selbst ist ein UEFI-Firmware-Standard
- * und bleibt deshalb erzwungenermassen so benannt, auch wenn dort jetzt
- * der Bootmanager statt des Kernel-Bootloaders liegt) — so faellt eine
- * Firmware ohne funktionierendes NVRAM ebenfalls zuerst auf das
- * Bootmanager-Menue zurueck, nicht direkt auf den Kernel. Liegt dort
- * bereits etwas (z.B. eine vorhandene Windows-Installation im
- * Dual-Boot), wird NICHTS ueberschrieben; dieses Modul meldet den
- * Konflikt nur zurueck (out_fallback_konflikt). Die Abwaegung "sichern
- * und den Nutzer fragen" aus dem Plan gehoert nicht in dieses
- * Low-Level-Modul, sondern in den interaktiven Assistenten (Schritt 3) —
- * der kennt den Nutzerkontext, dieses Modul kennt nur die beteiligten
- * Dateien.
+ * Rueckfallebene: zusaetzlich kommt der Loader (BOOTX64.EFI) an den
+ * firmware-weiten Standardpfad EFI\BOOT\BOOTX64.EFI - aber nur, wenn dort
+ * nichts oder ein eigenes Startprogramm liegt (vor v0.3.3 lag dort der
+ * Bootmanager). Der Loader verarbeitet dort auch SETBOOT.REQ. Ein fremdes
+ * Programm (z.B. Windows) wird NICHT ueberschrieben; gemeldet wird nur der
+ * Konflikt (out_fallback_konflikt).
  *
  * Ein voellig eigenes Boot-Menu ist laut Plan explizit ausserhalb von
  * Phase 9 — inzwischen aber als eigenstaendiges BOOTMGR.EFI entstanden
@@ -72,6 +62,15 @@
  * EFI\BOOT\ nicht angelegt werden konnte) laesst den Rueckgabewert
  * trotzdem auf 0 — der primaere Weg ist schon geglueckt, das ist kein
  * Grund, den ganzen Schritt als gescheitert zu melden. */
+/* Wessen Startprogramm liegt dort? Geprueft wird ein Namenszug in der Datei (UTF-16); ein Windows- oder anderer
+ * fremder Lader traegt keinen davon. */
+#define WIN95OS_EFI_FREMD    0   /* fremd, unlesbar oder nicht vorhanden */
+#define WIN95OS_EFI_MANAGER  1
+#define WIN95OS_EFI_LADER    2
+int win95os_efi_art(const char* pfad);
+/* 1 = dieser Loader setzt beim SETBOOT.REQ den Eintrag "Win95OS" an die erste Stelle (seit v0.3.3). */
+int win95os_lader_setzt_reihenfolge(const char* pfad);
+
 int installer_bootfaehig_machen(char ziel_laufwerk, int* out_fallback_kopiert,
                                  int* out_fallback_konflikt);
 

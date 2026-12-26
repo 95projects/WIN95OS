@@ -745,6 +745,7 @@ static void paint_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h) 
 
 /* ─── Ereignisse ─── */
 
+static void paint_drucken(void);
 static void paint_event(int id, int type, int p1, int p2) {
     paint_waehle(id);
     if (type == WM_EVENT_CLOSE) {
@@ -754,6 +755,7 @@ static void paint_event(int id, int type, int p1, int p2) {
     }
 
     if (type == WM_EVENT_KEY) {
+        if (keyboard_ctrl_gehalten() && (p1 == 'p' || p1 == 'P')) { paint_drucken(); return; }   /* Strg+P, wie in der Hilfe genannt */
         if (paint_aktuelles_werkzeug == PAINT_TEXT && paint_text_aktiv) {
             char c = (char)p1;
             if (c == '\n') {

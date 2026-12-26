@@ -222,7 +222,7 @@ int wm_create_window(const char* title, int32_t x, int32_t y,
     win->z_order = next_z++;
     win->on_paint = 0;
     win->on_event = 0;
-    win->menubar = 0; win->on_menu = 0; win->knoepfe = 0;
+    win->menubar = 0; win->on_menu = 0; win->knoepfe = 0; win->cursortasten = 0;
     win->task_id = task_current_id();   /* fuer wm_destroy_windows_for_task() —
                                           * das Programm, das gerade
                                           * wm_create_window() aufruft, ist
@@ -722,6 +722,8 @@ static uint32_t menue_gesamt_h(struct window* win) {
     if (!win->menubar) return 0;
     return WM_MENUBAR_H + knopfleiste_gehe(win, 0, 0, 0, 0, 0);
 }
+
+void wm_cursortasten(int id) { if (id >= 0 && id < WM_MAX_WINDOWS) windows[id].cursortasten = 1; }
 
 void wm_menubar_knoepfe(int id, int an) {
     if (id < 0 || id >= WM_MAX_WINDOWS || !windows[id].menubar) return;
@@ -3269,12 +3271,15 @@ extern void linux_anzeige_tick(void);
 void wm_handle_key(char c) {
     if (focused_window >= 0 && linux_anzeige_ist(focused_window)) return;   /* Linux-Anzeige bekommt rohe Tastencodes (linux_anzeige_roh) */
     if (bildschirmfoto_aktiv()) { bildschirmfoto_taste(c); return; }
-    /* Pfeiltasten nur an Programmfenster (siehe keyboard.h) */
-    if ((((unsigned char)c >= 0x1C && (unsigned char)c <= 0x1F) ||
-         ((unsigned char)c >= KEY_CODE_F1 && (unsigned char)c <= KEY_CODE_F12) ||
-         (unsigned char)c == 0x01 || (unsigned char)c == 0x02 ||
-         (unsigned char)c == 0x03 || (unsigned char)c == 0x7F) &&
-        !(focused_window >= 0 && (gui_ist_programmfenster(focused_window) || browser_ist_fenster(focused_window) || linux_tty_aktiv(focused_window) || linux_anzeige_ist(focused_window)))) return;
+    /* Pfeile, Pos1/Ende, Einfg, Entf und F-Tasten nur an Fenster, die damit umgehen (siehe keyboard.h). Fenster mit
+     * aktivem Textfeld bekommen alle ausser den F-Tasten: wg_textfeld_taste() verarbeitet sie. */
+    {
+        unsigned char u = (unsigned char)c;
+        int marke = (u >= 0x1C && u <= 0x1F) || u == KEY_CODE_POS1 || u == KEY_CODE_ENDE || u == KEY_CODE_EINFG || u == KEY_CODE_ENTF;
+        if ((marke || (u >= KEY_CODE_F1 && u <= KEY_CODE_F12)) &&
+            !(focused_window >= 0 && (windows[focused_window].cursortasten || gui_ist_programmfenster(focused_window) || browser_ist_fenster(focused_window) || linux_tty_aktiv(focused_window) || linux_anzeige_ist(focused_window) ||
+                                      (marke && wg_textfeld_aktiv_in(focused_window))))) return;
+    }
     if (focused_window >= 0 && windows[focused_window].on_event) {
         int mods = 0;
         if (gui_ist_programmfenster(focused_window) || linux_anzeige_ist(focused_window)) mods = keyboard_letzte_mods();

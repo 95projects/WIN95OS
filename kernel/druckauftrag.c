@@ -104,6 +104,35 @@ static void fit_zeile(const struct fit* f, int dy, uint8_t* row, int farbe) {
     }
 }
 
+/* Querformat fuer Raster und JPEG: diese Formate beschreiben das Blatt immer so, wie es eingezogen wird (hochkant, PWG 5102.4) --
+ * drehen muss der Absender. Ein quer liegendes Seitenbild druckten Drucker als leeres Blatt.
+ * f ist fuer das QUERE Blatt eingerichtet (f->pw > f->ph); hier entsteht Zeile y des hochkanten Blatts (f->ph Pixel breit,
+ * f->pw Zeilen), Inhalt 90 Grad gegen den Uhrzeigersinn gedreht (wie IPP "landscape"). */
+static void fit_zeile_gedreht(const struct fit* f, int y, uint8_t* row, int farbe) {
+    int bpp = farbe ? 3 : 1;
+    memset(row, 255, (size_t)f->ph * (size_t)bpp);
+    int x = f->pw - 1 - y - f->x0;                   /* Spalte im Bild auf dem queren Blatt */
+    if (x < 0 || x >= f->dw) return;
+    int ix = f->xi[x], ix1 = ix + 1 < f->w ? ix + 1 : ix, wx = f->xw[x];
+    for (int dy = f->y0; dy < f->y0 + f->ch && dy < f->ph; dy++) {
+        int64_t sy = ((int64_t)(2 * (dy - f->y0) + 1) * f->sh * 32768) / f->ch - 32768; if (sy < 0) sy = 0;
+        int iy = (int)(sy >> 16); if (iy > f->sh - 1) iy = f->sh - 1;
+        int iy1 = iy + 1 < f->sh ? iy + 1 : iy; int wy = (int)((sy & 0xFFFF) >> 8);
+        const uint32_t* r0 = f->px + (size_t)iy * (size_t)f->w; const uint32_t* r1 = f->px + (size_t)iy1 * (size_t)f->w;
+        uint32_t a = r0[ix], b = r0[ix1], d = r1[ix], e = r1[ix1];
+        int c3[3];
+        for (int k = 0; k < 3; k++) {
+            int sft = 16 - 8 * k;
+            int pa = (int)((a >> sft) & 255), pb = (int)((b >> sft) & 255), pd = (int)((d >> sft) & 255), pe = (int)((e >> sft) & 255);
+            int top = (pa * (256 - wx) + pb * wx) >> 8, bot = (pd * (256 - wx) + pe * wx) >> 8;
+            c3[k] = (top * (256 - wy) + bot * wy) >> 8;
+        }
+        uint8_t* o = row + (size_t)dy * (size_t)bpp;
+        if (farbe) { o[0] = (uint8_t)c3[0]; o[1] = (uint8_t)c3[1]; o[2] = (uint8_t)c3[2]; }
+        else o[0] = (uint8_t)((c3[0] * 77 + c3[1] * 150 + c3[2] * 29) >> 8);
+    }
+}
+
 /* ─── PDF ─── */
 int druck_pdf_erzeugen(int seiten, int w, int h, druck_seite_fn fn, void* ctx, uint8_t** pdf, uint32_t* n) {
     *pdf = 0; *n = 0;
@@ -186,19 +215,21 @@ static void pwg_zeile(struct pwg* c, const uint8_t* row, int pw, int bpp, int re
         i = j;
     }
 }
-static int raster_seite(struct pwg* c, const uint32_t* px, int w, int sh, int dpi, int pw, int ph, int farbe) {
+/* pw x ph: das Blatt in Leserichtung (quer: pw > ph); geschrieben wird es immer hochkant */
+static int raster_seite(struct pwg* c, const uint32_t* px, int w, int sh, int dpi, int pw, int ph, int farbe, int quer) {
     int bpp = farbe ? 3 : 1;
+    int ob = quer ? ph : pw, oh = quer ? pw : ph;              /* Ausgabe: Breite, Hoehe */
     struct fit f;
-    uint8_t* row = (uint8_t*)kmalloc((size_t)pw * (size_t)bpp);
-    uint8_t* prev = (uint8_t*)kmalloc((size_t)pw * (size_t)bpp);
+    uint8_t* row = (uint8_t*)kmalloc((size_t)ob * (size_t)bpp);
+    uint8_t* prev = (uint8_t*)kmalloc((size_t)ob * (size_t)bpp);
     if (!row || !prev || fit_init(&f, px, w, sh, dpi, pw, ph) != 0) { if (row) kfree(row); if (prev) kfree(prev); return -1; }
     int rep = 0;
-    for (int dy = 0; dy < ph && !c->fehler; dy++) {
-        fit_zeile(&f, dy, row, farbe);
-        if (rep > 0 && rep < 256 && memcmp(row, prev, (size_t)pw * (size_t)bpp) == 0) rep++;
-        else { if (rep > 0) pwg_zeile(c, prev, pw, bpp, rep); memcpy(prev, row, (size_t)pw * (size_t)bpp); rep = 1; }
+    for (int dy = 0; dy < oh && !c->fehler; dy++) {
+        if (quer) fit_zeile_gedreht(&f, dy, row, farbe); else fit_zeile(&f, dy, row, farbe);
+        if (rep > 0 && rep < 256 && memcmp(row, prev, (size_t)ob * (size_t)bpp) == 0) rep++;
+        else { if (rep > 0) pwg_zeile(c, prev, ob, bpp, rep); memcpy(prev, row, (size_t)ob * (size_t)bpp); rep = 1; }
     }
-    if (rep > 0) pwg_zeile(c, prev, pw, bpp, rep);
+    if (rep > 0) pwg_zeile(c, prev, ob, bpp, rep);
     kfree(row); kfree(prev); fit_frei(&f);
     return c->fehler ? -1 : 0;
 }
@@ -218,8 +249,10 @@ static int raster_erzeugen(int urf, int seiten, int w, int h, druck_seite_fn fn,
     for (int s = 0; s < seiten && !c.fehler; s++) {
         int sh = fn(ctx, s, px, w, h);
         if (sh <= 0) break;
-        if (urf) urf_kopf(&c, dpi, pw, ph, farbe, o.duplex, o.qualitaet); else pwg_kopf(&c, dpi, pw, ph, ptw, pth, pname, farbe, o.duplex, o.quer);
-        if (raster_seite(&c, px, w, sh, dpi, pw, ph, farbe) != 0) break;
+        int ob = o.quer ? ph : pw, oh = o.quer ? pw : ph;          /* Kopf: immer das hochkante Blatt */
+        if (urf) urf_kopf(&c, dpi, ob, oh, farbe, o.duplex, o.qualitaet);
+        else pwg_kopf(&c, dpi, ob, oh, o.quer ? pth : ptw, o.quer ? ptw : pth, pname, farbe, o.duplex, 0);
+        if (raster_seite(&c, px, w, sh, dpi, pw, ph, farbe, o.quer) != 0) break;
         ist++;
     }
     kfree(px);
@@ -236,8 +269,8 @@ int druck_urf_erzeugen(int seiten, int w, int h, druck_seite_fn fn, void* ctx, i
 }
 
 /* ─── JPEG: eine Seite (nr) als ganzes Papierblatt ─── */
-struct jz { struct fit f; int farbe; };
-static void jz_zeile(void* c, int y, uint8_t* z) { struct jz* j = (struct jz*)c; fit_zeile(&j->f, y, z, j->farbe); }
+struct jz { struct fit f; int farbe; int quer; };
+static void jz_zeile(void* c, int y, uint8_t* z) { struct jz* j = (struct jz*)c; if (j->quer) fit_zeile_gedreht(&j->f, y, z, j->farbe); else fit_zeile(&j->f, y, z, j->farbe); }
 static int druck_jpeg_seite(int nr, int w, int h, druck_seite_fn fn, void* ctx, int dpi, int farbe, uint8_t** buf, uint32_t* n) {
     *buf = 0; *n = 0;
     struct druck_opt o; opt_holen(&o);
@@ -247,9 +280,9 @@ static int druck_jpeg_seite(int nr, int w, int h, druck_seite_fn fn, void* ctx, 
     if (!px) return -1;
     int sh = fn(ctx, nr, px, w, h);
     if (sh <= 0) { kfree(px); return -2; }
-    struct jz j; j.farbe = farbe;
+    struct jz j; j.farbe = farbe; j.quer = o.quer;
     if (fit_init(&j.f, px, w, sh, dpi, pw, ph) != 0) { kfree(px); return -1; }
-    int r = jpeg_kodieren(pw, ph, !farbe, dpi, jz_zeile, &j, buf, n);
+    int r = jpeg_kodieren(o.quer ? ph : pw, o.quer ? pw : ph, !farbe, dpi, jz_zeile, &j, buf, n);
     fit_frei(&j.f); kfree(px);
     return r;
 }
@@ -394,7 +427,9 @@ static int ipp_bilder_senden(struct netdev* dev, const struct dv_drucker* d, con
     struct druck_opt oo = *o;
     for (int ver = 0; ver < nk; ver++) {
         int fm = kand[ver], r = -1;
-        ipp_optionen_setzen(&oo);
+        struct druck_opt oa = oo;
+        if (fm != DV_FORMAT_PDF) oa.quer = 0;     /* Raster/JPEG sind schon gedreht: dem Drucker "hochkant" sagen */
+        ipp_optionen_setzen(&oa);
         if (fm == DV_FORMAT_PWG || fm == DV_FORMAT_URF) {
             uint8_t* buf; uint32_t n;
             if (raster_erzeugen(fm == DV_FORMAT_URF, seiten, w, h, fn, ctx, dpi, farbe, &buf, &n) != 0) { ipp_optionen_setzen(0); dm(m, max, "Zu wenig Arbeitsspeicher fuer den Druckauftrag (Raster)."); return -1; }
@@ -494,14 +529,18 @@ int druck_job_vorschau(const struct druck_job* j, int nr, const struct druck_opt
     if (sh <= 0) { kfree(px); return -1; }
     int pb, ph100; druck_papier_mass(o->papier, &pb, &ph100, 0);
     if (o->quer) { int t = pb; pb = ph100; ph100 = t; }
-    int dpi = (int)((int64_t)bw * 2540 / pb); if (dpi < 20) dpi = 20;
+    /* doppelt so fein rechnen und je 2x2 Punkte mitteln: Schrift und duenne Linien bleiben in der Vorschau erkennbar */
+    int dpi = (int)((int64_t)bw * 2 * 2540 / pb); if (dpi < 40) dpi = 40;
     struct fit f; int farbe = o->farbe ? 1 : 0;
-    uint8_t* row = (uint8_t*)kmalloc((size_t)bw * 3);
-    if (!row || fit_init(&f, px, j->w, sh, dpi, bw, bh) != 0) { if (row) kfree(row); kfree(px); return -1; }
+    uint8_t* row = (uint8_t*)kmalloc((size_t)bw * 2 * 3 * 2);
+    if (!row || fit_init(&f, px, j->w, sh, dpi, bw * 2, bh * 2) != 0) { if (row) kfree(row); kfree(px); return -1; }
     for (int y = 0; y < bh; y++) {
-        fit_zeile(&f, y, row, 1);
+        uint8_t* z0 = row; uint8_t* z1 = row + (size_t)bw * 2 * 3;
+        fit_zeile(&f, 2 * y, z0, 1); fit_zeile(&f, 2 * y + 1, z1, 1);
         for (int x = 0; x < bw; x++) {
-            uint32_t r = row[x * 3], g = row[x * 3 + 1], b = row[x * 3 + 2];
+            uint32_t c3[3];
+            for (int k = 0; k < 3; k++) c3[k] = ((uint32_t)z0[x * 6 + k] + z0[x * 6 + 3 + k] + z1[x * 6 + k] + z1[x * 6 + 3 + k]) / 4;
+            uint32_t r = c3[0], g = c3[1], b = c3[2];
             if (!farbe) { uint32_t l = (r * 77 + g * 150 + b * 29) >> 8; r = g = b = l; }
             out[y * bw + x] = (r << 16) | (g << 8) | b;
         }
@@ -512,31 +551,33 @@ int druck_job_vorschau(const struct druck_job* j, int nr, const struct druck_opt
 
 /* ═══ Text (Editor, WordPad, Testseite): Seitenlayout mit TrueType-Schrift ═══
  * Der Text wird mit Zeilenumbruch auf Seiten verteilt und in Druckerauflosung gezeichnet (Liberation Mono beim Editor, Liberation Sans
- * bei WordPad). WordPads Formatierung kommt mit: Fett, Kursiv, Gross (1,5-fache Groesse) je Zeichen und Links/Zentriert/Rechts je Absatz.
+ * bei WordPad). WordPads Formatierung kommt mit: Fett, Kursiv, Unterstrichen, Schriftgroesse je Zeichen und Links/Zentriert/Rechts je Absatz.
  * Faellt die Schrift aus, bleibt die 8x16-Bitmap-Schrift. */
 #define TA_FETT 1
 #define TA_KURSIV 2
-#define TA_GROSS 4
+#define TA_UNTER 4
 struct dz { int s, l, ab, hz, seite, y, b16; };           /* eine Zeile: Start, Laenge, Absatz, Hoehe, Seite, y auf der Seite, Breite in 1/16 px */
 struct druck_txt {
     char* t; int n;
     uint8_t* at;                    /* Zeichen-Attribute je Byte (0 = keine) */
+    uint8_t* pt;                    /* Schriftgroesse in Punkt je Byte (0 = keine) */
     uint8_t* ausr;                  /* Ausrichtung je Absatz: 0 links, 1 zentriert, 2 rechts */
     int nabs;
     struct dz* z; int zn;
     int dpi, px, mono, proportional, seiten;
 };
 static int ta(const struct druck_txt* d, int i) { return d->at ? d->at[i] : 0; }
-static int ta_px(const struct druck_txt* d, int a) { return (a & TA_GROSS) ? d->px * 3 / 2 : d->px; }
+/* Groesse in Pixeln fuer das Zeichen ab Byte i (d->px = 11 Punkt) */
+static int ta_px(const struct druck_txt* d, int i) { return d->pt && i < d->n && d->pt[i] ? d->dpi * d->pt[i] / 72 : d->px; }
 static int ta_adv(const struct druck_txt* d, int idx, int* l) {
     int a = ta(d, idx);
     uint32_t cp = txt_zeichen_l(d->t, idx, 0, l);
-    return txt_adv16_fett(cp, ta_px(d, a), d->mono, (a & TA_FETT) ? 1 : 0);
+    return txt_adv16_fett(cp, ta_px(d, idx), d->mono, (a & TA_FETT) ? 1 : 0);
 }
 /* Breite (1/16 px) und groesste Schrifthoehe einer Zeile */
 static void ta_zeile(const struct druck_txt* d, int s, int l, int* b16, int* maxpx) {
-    int w = 0, mp = d->px;
-    for (int k = s; k < s + l; ) { int cl = 1; w += ta_adv(d, k, &cl); if (cl < 1) cl = 1; int p = ta_px(d, ta(d, k)); if (p > mp) mp = p; k += cl; }
+    int w = 0, mp = l > 0 ? 0 : ta_px(d, s);
+    for (int k = s; k < s + l; ) { int cl = 1; w += ta_adv(d, k, &cl); if (cl < 1) cl = 1; int p = ta_px(d, k); if (p > mp) mp = p; k += cl; }
     *b16 = w; *maxpx = mp;
 }
 static int txt_umbrechen(struct druck_txt* d, int breite_px, int hseite) {
@@ -603,10 +644,13 @@ static int druck_txt_seite(void* c, int nr, uint32_t* px, int w, int h) {
         /* Laeufe gleicher Attribute */
         for (int k = L->s; k < L->s + L->l; ) {
             int at = ta(d, k), e = k, w16 = 0;
-            while (e < L->s + L->l && ta(d, e) == at) { int cl = 1; w16 += ta_adv(d, e, &cl); if (cl < 1) cl = 1; e += cl; }
-            int pxe = ta_px(d, at);
+            int pxe = ta_px(d, k);
+            while (e < L->s + L->l && ta(d, e) == at && ta_px(d, e) == pxe) { int cl = 1; w16 += ta_adv(d, e, &cl); if (cl < 1) cl = 1; e += cl; }
             int ytop = L->y + L->hz - pxe * 5 / 4;
             txt_zeichnen(&cv, x16 / 16, ytop, d->t, k, e - k, pxe, d->mono, (at & TA_FETT) ? 1 : 0, (at & TA_KURSIV) ? 1 : 0, 0, 0, 1, 0x00000000);
+            if (at & TA_UNTER)
+                for (int uy = ytop + pxe, ux = x16 / 16; uy < ytop + pxe + 1 + pxe / 16; uy++)
+                    for (ux = x16 / 16; ux < (x16 + w16) / 16; ux++) cv_misch(&cv, ux, uy, 0, 255);
             x16 += w16; k = e;
         }
     }
@@ -641,12 +685,13 @@ static void txt_frei(void* c) {
     if (!d) return;
     if (d->z) kfree(d->z);
     if (d->at) kfree(d->at);
+    if (d->pt) kfree(d->pt);
     if (d->ausr) kfree(d->ausr);
     if (d->t) kfree(d->t);
     kfree(d);
 }
-/* attrib (je Byte) und ausricht (je Absatz, nabs Eintraege) duerfen 0 sein */
-int druck_job_text_fmt(struct druck_job* j, const char* titel, const char* text, int len, const uint8_t* attrib, const uint8_t* ausricht, int nabs, int proportional) {
+/* attrib, groesse (je Byte) und ausricht (je Absatz, nabs Eintraege) duerfen 0 sein */
+int druck_job_text_fmt(struct druck_job* j, const char* titel, const char* text, int len, const uint8_t* attrib, const uint8_t* groesse, const uint8_t* ausricht, int nabs, int proportional) {
     memset(j, 0, sizeof *j);
     txt_systemschriften_laden();
     struct druck_txt* d = (struct druck_txt*)kmalloc(sizeof *d);
@@ -656,6 +701,7 @@ int druck_job_text_fmt(struct druck_job* j, const char* titel, const char* text,
     if (!d->t) { kfree(d); return -1; }
     memcpy(d->t, text, (size_t)len); d->t[len] = 0; d->n = len; d->proportional = proportional;
     if (attrib && len > 0) { d->at = (uint8_t*)kmalloc((size_t)len); if (!d->at) { txt_frei(d); return -1; } memcpy(d->at, attrib, (size_t)len); }
+    if (groesse && len > 0) { d->pt = (uint8_t*)kmalloc((size_t)len); if (!d->pt) { txt_frei(d); return -1; } memcpy(d->pt, groesse, (size_t)len); }
     if (ausricht && nabs > 0) { d->ausr = (uint8_t*)kmalloc((size_t)nabs); if (!d->ausr) { txt_frei(d); return -1; } memcpy(d->ausr, ausricht, (size_t)nabs); d->nabs = nabs; }
     d->mono = 1;
     if (proportional) { int id = txt_system_familie("arial", 5); if (id >= WF_ID_BASIS) d->mono = id; }
@@ -667,7 +713,7 @@ int druck_job_text_fmt(struct druck_job* j, const char* titel, const char* text,
     return 0;
 }
 int druck_job_text(struct druck_job* j, const char* titel, const char* text, int len, int proportional) {
-    return druck_job_text_fmt(j, titel, text, len, 0, 0, 0, proportional);
+    return druck_job_text_fmt(j, titel, text, len, 0, 0, 0, 0, proportional);
 }
 void druck_job_frei(struct druck_job* j) { if (j->frei) j->frei(j->ctx); memset(j, 0, sizeof *j); }
 int druck_text(const char* text, int len, int proportional, char* m, int max) {

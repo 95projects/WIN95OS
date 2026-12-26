@@ -14,6 +14,7 @@
 #include "string.h"
 #include "heap.h"
 #include "ip.h"
+#include "sprache.h"
 static void dd_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h);
 static void ed_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h);
 static void su_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h);
@@ -35,10 +36,12 @@ static const char* const QUAL_NAME[4] = { "Standard", "Entwurf", "Normal", "Hoch
 /* ═══════════════════════════════════════════
  * Druckdialog
  * ═══════════════════════════════════════════ */
-#define DD_W 540
-#define DD_H 430
-#define DD_VB 190
-#define DD_VH 264
+/* Der Dialog richtet sich nach dem Bildschirm; die Vorschau nimmt den Platz, den das Fenster hergibt (auch beim Maximieren) */
+#define DD_LINKS 316          /* linke Spalte mit den Einstellungen */
+#define DD_W_MAX 800
+#define DD_H_MAX 700
+#define DD_W_MIN 540
+#define DD_H_MIN 430
 /* Mehrere Druckdialoge gleichzeitig: jeder hat seinen eigenen Auftrag, seine Auswahl und seine Vorschau. Die dd_*-Namen
  * zeigen auf die Instanz "dd", die jede Rueckruffunktion zuerst anhand der Fensternummer waehlt. */
 #define DD_MAX 4
@@ -51,8 +54,9 @@ struct ddi {
     int bereich;
     struct wg_textfeld von, bis;
     int vseite;
-    uint32_t vor[DD_VB * DD_VH];
+    uint32_t* vor;            /* Vorschaubild (kmalloc, vb x vh) */
     int vb, vh, vor_ok;
+    int gw, gh;               /* Groesse der Vorschau-Gruppe, fuer die das Bild gerechnet wurde */
     char meldung[160];
     int fokus;
 };
@@ -77,6 +81,8 @@ static struct ddi* dd = &dds[0];
 #define dd_vb (dd->vb)
 #define dd_vh (dd->vh)
 #define dd_vor_ok (dd->vor_ok)
+#define dd_gw (dd->gw)
+#define dd_gh (dd->gh)
 #define dd_meldung (dd->meldung)
 #define dd_fokus (dd->fokus)
 static struct druck_opt dd_merk;            /* zuletzt benutzte Auswahl (Papier, Farbe, Duplex) */
@@ -101,14 +107,45 @@ static void dd_ziel_name(int pos, char* o, int m) {
     kp(o, m, d ? d->name : "?");
     if (d && dd_ziele[pos] == dv_standard()) ap(o, m, " (Standard)");
 }
+/* Vorschau-Gruppe zu einer Fenster-Innenflaeche cw x ch */
+static void dd_gruppe(int cw, int ch, int* gw, int* gh) {
+    *gw = cw - DD_LINKS - 8; if (*gw < 216) *gw = 216;
+    *gh = ch - 4 - 8; if (*gh < 332) *gh = 332;
+}
 static void dd_vorschau_neu(void) {
+    int32_t cx, cy; uint32_t cw, ch; wm_get_client_rect(dd_win, &cx, &cy, &cw, &ch);
+    dd_gruppe((int)cw, (int)ch, &dd_gw, &dd_gh);
+    int mb = dd_gw - 24, mh = dd_gh - 68;                  /* Platz fuer das Blatt (unten: Seitenknoepfe) */
+    if (mb > 900) mb = 900;
+    if (mh > 900) mh = 900;
     int pb, ph; druck_papier_mass(dd_o.papier, &pb, &ph, 0);
     if (dd_o.quer) { int t = pb; pb = ph; ph = t; }
-    int bw = DD_VB, bh = (int)((int64_t)bw * ph / pb);
-    if (bh > DD_VH) { bh = DD_VH; bw = (int)((int64_t)bh * pb / ph); }
-    dd_vb = bw; dd_vh = bh;
+    int bw = mb, bh = (int)((int64_t)bw * ph / pb);
+    if (bh > mh) { bh = mh; bw = (int)((int64_t)bh * pb / ph); }
+    if (dd_vor) { kfree(dd_vor); dd_vor = 0; }
+    dd_vor_ok = 0; dd_vb = bw; dd_vh = bh;
+    dd_vor = (uint32_t*)kmalloc((size_t)bw * (size_t)bh * 4);
+    if (!dd_vor) { dd_vb = dd_vh = 0; return; }
     dd_vor_ok = druck_job_vorschau(&dd_job, dd_vseite, &dd_o, dd_vor, bw, bh) == 0;
     if (!dd_vor_ok) for (int i = 0; i < bw * bh; i++) dd_vor[i] = 0x00FFFFFF;
+}
+/* Meldung in der linken Spalte umbrechen (erst uebersetzen, dann teilen) */
+static void dd_text_umbrochen(int x, int y, const char* t, int breite) {
+    const char* s = tr(t);
+    for (int z = 0; z < 4 && s && *s; z++) {
+        char zeile[120]; int n = 0, schnitt = 0;
+        while (s[n] && n < (int)sizeof zeile - 1) {
+            zeile[n] = s[n]; zeile[n + 1] = 0;
+            if ((int)wg_text_breite(zeile) > breite) break;
+            if (s[n] == ' ') schnitt = n;
+            n++;
+        }
+        if (s[n] && schnitt) n = schnitt;
+        if (n == 0) break;
+        zeile[n] = 0;
+        wg_text(x, y + z * 16, zeile, 0);
+        s += n; while (*s == ' ') s++;
+    }
 }
 static void dd_relayout(void) {
     if (dd_job.relayout) {
@@ -121,6 +158,7 @@ static void dd_relayout(void) {
 }
 static void dd_schliessen(void) {
     if (dd_win >= 0) { int w = dd_win; dd_win = -1; wm_destroy_window(w); }
+    if (dd_vor) { kfree(dd_vor); dd_vor = 0; }
     if (dd_aktiv) { dd_merk = dd_o; dd_merk_da = 1; druck_job_frei(&dd_job); dd_aktiv = 0; }
 }
 static void dd_paint_i(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
@@ -153,21 +191,26 @@ static void dd_paint_i(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
     wg_knopf(X + 18, Y + 270, 280, 24, t, 0, 1);
     t[0] = 0; ap(t, sizeof t, "Qualitaet: "); ap(t, sizeof t, QUAL_NAME[dd_o.qualitaet == 3 ? 1 : dd_o.qualitaet == 4 ? 2 : dd_o.qualitaet == 5 ? 3 : 0]);
     wg_knopf(X + 18, Y + 300, 280, 24, t, 0, 1);
-    /* Vorschau */
-    wg_gruppe(X + 316, Y + 4, 216, 332, "Vorschau");
-    int px0 = X + 316 + (216 - dd_vb) / 2, py0 = Y + 24 + (DD_VH - dd_vh) / 2;
-    fb_fill_rect((uint32_t)(px0 + 3), (uint32_t)(py0 + 3), (uint32_t)dd_vb, (uint32_t)dd_vh, 0x00808080);
-    if (dd_vb > 0) fb_blit_rgb(px0, py0, dd_vor, (uint32_t)dd_vb, (uint32_t)dd_vh);
-    fb_draw_rect((uint32_t)px0, (uint32_t)py0, (uint32_t)dd_vb, (uint32_t)dd_vh, 0x00000000);
-    if (!dd_vor_ok) wg_text(px0 + 8, py0 + dd_vh / 2 - 8, "keine Vorschau", 1);
-    wg_knopf(X + 330, Y + 296, 30, 24, "<", 0, dd_vseite > 0);
+    /* Vorschau: waechst mit dem Fenster */
+    int gw, gh; dd_gruppe((int)w, (int)h, &gw, &gh);
+    if (gw != dd_gw || gh != dd_gh) dd_vorschau_neu();     /* Fenstergroesse geaendert (Maximieren) */
+    int gx = X + DD_LINKS, ny = Y + 4 + gh - 32;
+    wg_gruppe(gx, Y + 4, gw, gh, "Vorschau");
+    int px0 = gx + (gw - dd_vb) / 2, py0 = Y + 24 + (gh - 68 - dd_vh) / 2;
+    if (dd_vor && dd_vb > 0) {
+        fb_fill_rect((uint32_t)(px0 + 3), (uint32_t)(py0 + 3), (uint32_t)dd_vb, (uint32_t)dd_vh, 0x00808080);
+        fb_blit_rgb(px0, py0, dd_vor, (uint32_t)dd_vb, (uint32_t)dd_vh);
+        fb_draw_rect((uint32_t)px0, (uint32_t)py0, (uint32_t)dd_vb, (uint32_t)dd_vh, 0x00000000);
+    }
+    if (!dd_vor_ok) wg_text(gx + 16, Y + 4 + gh / 2 - 8, "keine Vorschau", 1);
+    wg_knopf(gx + 14, ny, 30, 24, "<", 0, dd_vseite > 0);
     t[0] = 0; ap(t, sizeof t, "Seite "); az(t, sizeof t, dd_vseite + 1); ap(t, sizeof t, " von "); az(t, sizeof t, dd_job.seiten);
-    wg_text(X + 374, Y + 302, t, 0);
-    wg_knopf(X + 490, Y + 296, 30, 24, ">", 0, dd_vseite + 1 < dd_job.seiten);
-    if (dd_meldung[0]) wg_text(X + 8, Y + 340, dd_meldung, 0);
-    wg_knopf(X + 8, (int)y + (int)h - 34, 120, WG_KNOPF_H, "Drucken", 0, dd_nz > 0);
-    wg_knopf(X + 136, (int)y + (int)h - 34, 100, WG_KNOPF_H, "Abbrechen", 0, 1);
-    wg_knopf(X + 244, (int)y + (int)h - 34, 140, WG_KNOPF_H, "Drucker...", 0, 1);
+    wg_text(gx + 58, ny + 6, t, 0);
+    wg_knopf(gx + gw - 42, ny, 30, 24, ">", 0, dd_vseite + 1 < dd_job.seiten);
+    if (dd_meldung[0]) dd_text_umbrochen(X + 8, Y + 338, dd_meldung, DD_LINKS - 20);
+    wg_knopf(X + 8, (int)y + (int)h - 34, 94, WG_KNOPF_H, "Drucken", 0, dd_nz > 0);
+    wg_knopf(X + 108, (int)y + (int)h - 34, 94, WG_KNOPF_H, "Abbrechen", 0, 1);
+    wg_knopf(X + 208, (int)y + (int)h - 34, 100, WG_KNOPF_H, "Drucker...", 0, 1);
 }
 static void dd_bereich_lesen(struct druck_opt* o) {
     o->von = o->bis = 0;
@@ -207,9 +250,9 @@ static void dd_event(int id, int type, int p1, int p2) {
     int32_t cx, cy; uint32_t cw, ch; wm_get_client_rect(id, &cx, &cy, &cw, &ch);
     dd_meldung[0] = 0; dd_fokus = 0; dd_von.aktiv = dd_bis.aktiv = 0;
     int by = (int)ch - 34;
-    if (kn(8, by, 120, WG_KNOPF_H, rx, ry) && dd_nz > 0) { dd_drucken(); return; }
-    if (kn(136, by, 100, WG_KNOPF_H, rx, ry)) { dd_schliessen(); return; }
-    if (kn(244, by, 140, WG_KNOPF_H, rx, ry)) { programm_drucker_open(); wm_mark_dirty(); return; }
+    if (kn(8, by, 94, WG_KNOPF_H, rx, ry) && dd_nz > 0) { dd_drucken(); return; }
+    if (kn(108, by, 94, WG_KNOPF_H, rx, ry)) { dd_schliessen(); return; }
+    if (kn(208, by, 100, WG_KNOPF_H, rx, ry)) { programm_drucker_open(); wm_mark_dirty(); return; }
     if (kn(18, 24, 280, 24, rx, ry) && dd_nz > 0) { dd_zpos = (dd_zpos + 1) % dd_nz; wm_mark_dirty(); return; }
     if (wg_punkt_getroffen(18, 82, "Alle Seiten", rx, ry)) { dd_bereich = 0; wm_mark_dirty(); return; }
     if (wg_punkt_getroffen(18, 106, "Seiten", rx, ry)) { dd_bereich = 1; dd_fokus = 1; dd_von.aktiv = 1; wm_mark_dirty(); return; }
@@ -227,8 +270,9 @@ static void dd_event(int id, int type, int p1, int p2) {
         int q = dd_o.qualitaet == 3 ? 1 : dd_o.qualitaet == 4 ? 2 : dd_o.qualitaet == 5 ? 3 : 0;
         q = (q + 1) & 3; dd_o.qualitaet = q == 0 ? 0 : q + 2; wm_mark_dirty(); return;
     }
-    if (kn(330, 296, 30, 24, rx, ry) && dd_vseite > 0) { dd_vseite--; dd_vorschau_neu(); wm_mark_dirty(); return; }
-    if (kn(490, 296, 30, 24, rx, ry) && dd_vseite + 1 < dd_job.seiten) { dd_vseite++; dd_vorschau_neu(); wm_mark_dirty(); return; }
+    int ny = 4 + dd_gh - 32;
+    if (kn(DD_LINKS + 14, ny, 30, 24, rx, ry) && dd_vseite > 0) { dd_vseite--; dd_vorschau_neu(); wm_mark_dirty(); return; }
+    if (kn(DD_LINKS + dd_gw - 42, ny, 30, 24, rx, ry) && dd_vseite + 1 < dd_job.seiten) { dd_vseite++; dd_vorschau_neu(); wm_mark_dirty(); return; }
 }
 void druckdialog_oeffnen(const struct druck_job* job) {
     dv_laden();
@@ -251,16 +295,23 @@ void druckdialog_oeffnen(const struct druck_job* job) {
     for (int i = 0; i < dd_nz; i++) if (dd_ziele[i] == dv_standard()) dd_zpos = i;
     if (dv_standard() < 0) for (int i = 0; i < dd_nz; i++) if (dd_ziele[i] == DV_ZIEL_USB) dd_zpos = i;
     char titel[80]; titel[0] = 0; ap(titel, sizeof titel, "Drucken"); if (dd_job.titel[0]) { ap(titel, sizeof titel, " - "); ap(titel, sizeof titel, dd_job.titel); }
-    dd_win = wm_create_window(titel, 160 + 24 * (int)(dd - dds), 70 + 24 * (int)(dd - dds), DD_W, DD_H, 0);
+    int sb = (int)fb_get_width(), sh = (int)fb_get_height();
+    int fw = sb - 40; if (fw > DD_W_MAX) fw = DD_W_MAX; if (fw < DD_W_MIN) fw = DD_W_MIN;
+    int fh = sh - 60; if (fh > DD_H_MAX) fh = DD_H_MAX; if (fh < DD_H_MIN) fh = DD_H_MIN;
+    int fx = (sb - fw) / 2 + 24 * (int)(dd - dds), fy = (sh - 40 - fh) / 2 + 12 * (int)(dd - dds);
+    if (fx < 0) fx = 0;
+    if (fy < 0) fy = 0;
+    dd_gw = dd_gh = 0;
+    dd_win = wm_create_window(titel, fx, fy, fw, fh, 0);
     if (dd_win < 0) { druck_job_frei(&dd_job); dd_aktiv = 0; return; }
     wm_set_paint_callback(dd_win, dd_paint);
     wm_set_event_callback(dd_win, dd_event);
     dd_relayout();
     if (dd_nz == 0) kp(dd_meldung, sizeof dd_meldung, "Es ist kein Drucker eingerichtet. Mit \"Drucker...\" einen suchen oder hinzufuegen.");
 }
-void druckdialog_text_fmt(const char* titel, const char* text, int len, const uint8_t* attrib, const uint8_t* ausricht, int nabs) {
+void druckdialog_text_fmt(const char* titel, const char* text, int len, const uint8_t* attrib, const uint8_t* groesse, const uint8_t* ausricht, int nabs) {
     struct druck_job j;
-    if (druck_job_text_fmt(&j, titel, text, len, attrib, ausricht, nabs, 1) != 0) { programm_hinweis_open("Drucken", "Zu wenig Arbeitsspeicher fuer den Druckauftrag.", 0, 0); return; }
+    if (druck_job_text_fmt(&j, titel, text, len, attrib, groesse, ausricht, nabs, 1) != 0) { programm_hinweis_open("Drucken", "Zu wenig Arbeitsspeicher fuer den Druckauftrag.", 0, 0); return; }
     druckdialog_oeffnen(&j);
 }
 void druckdialog_text(const char* titel, const char* text, int len, int proportional) {

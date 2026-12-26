@@ -1711,7 +1711,7 @@ static enum ex_art explorer_zuordnung(const char* name) {
     if (explorer_endet_auf(name, ".PKG")) return EXA_PKG;
     if (explorer_endet_auf(name, ".DEB")) return EXA_DEB;
     if (explorer_endet_auf(name, ".BAT") || explorer_endet_auf(name, ".CMD")) return EXA_BATCH;
-    if (explorer_endet_auf(name, ".WPD")) return EXA_WORDPAD;
+    if (explorer_endet_auf(name, ".WPD") || explorer_endet_auf(name, ".RTF")) return EXA_WORDPAD;
     if (explorer_endet_auf(name, ".INI") || explorer_endet_auf(name, ".CFG")) return EXA_EINST_TEXT;   /* Text, aber Einstellungen */
     if (explorer_endet_auf(name, ".LOG") ||
         explorer_endet_auf(name, ".MD")  ||
@@ -1892,7 +1892,7 @@ void explorer_datei_oeffnen(const char* voller_pfad, const char* name) {
         batch_datei_im_fenster(voller_pfad);                            /* Batchdatei in der Eingabeaufforderung */
         break;
     case EXA_WORDPAD:
-        programm_wordpad_open_pfad(voller_pfad);                        /* WordPad-Dokument */
+        programm_wordpad_open_pfad(voller_pfad);                        /* WordPad-Dokument (.WPD, .RTF) */
         break;
     case EXA_REG:
         explorer_mit_programm_oeffnen("REGEDIT.ELF", voller_pfad);      /* Registrierungsdatei: Editor fragt, ob sie uebernommen werden soll */

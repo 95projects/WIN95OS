@@ -43,7 +43,7 @@ struct druck_job {
 int  druck_job_senden(const struct druck_job* j, const struct druck_opt* o, int ziel, char* m, int max);
 int  druck_job_vorschau(const struct druck_job* j, int nr, const struct druck_opt* o, uint32_t* out, int bw, int bh);
 /* wie druck_job_text, mit Zeichen-Attributen (1 fett, 2 kursiv, 4 gross; je Byte) und Absatz-Ausrichtung (0 links, 1 Mitte, 2 rechts) */
-int  druck_job_text_fmt(struct druck_job* j, const char* titel, const char* text, int len, const uint8_t* attrib, const uint8_t* ausricht, int nabs, int proportional);
+int  druck_job_text_fmt(struct druck_job* j, const char* titel, const char* text, int len, const uint8_t* attrib, const uint8_t* groesse, const uint8_t* ausricht, int nabs, int proportional);
 int  druck_job_text(struct druck_job* j, const char* titel, const char* text, int len, int proportional);
 void druck_job_frei(struct druck_job* j);
 #endif

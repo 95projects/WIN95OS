@@ -49,6 +49,8 @@ static uint32_t textbreite(const char* t) {
     return n * FONT_WIDTH;
 }
 
+uint32_t wg_text_breite(const char* t) { return textbreite(t); }
+
 void wg_text(int32_t x, int32_t y, const char* text, int grau) {
     text_an(x, y, text, grau ? WG_TEXT_GRAU : WG_TEXT);
 }
@@ -305,6 +307,11 @@ static void tf_anmelden(struct wg_textfeld* f, int32_t x, int32_t y, uint32_t w)
     for (int i = 0; i < g_tf_n; i++) if (g_tf[i].f == f && g_tf[i].fenster == g_reg_fenster) { g_tf[i].x = x; g_tf[i].y = y; g_tf[i].w = w; return; }
     if (g_tf_n >= WG_TF_MAX) { for (int i = 1; i < g_tf_n; i++) g_tf[i - 1] = g_tf[i]; g_tf_n--; }
     g_tf[g_tf_n].f = f; g_tf[g_tf_n].fenster = g_reg_fenster; g_tf[g_tf_n].x = x; g_tf[g_tf_n].y = y; g_tf[g_tf_n].w = w; g_tf_n++;
+}
+/* Hat das Fenster ein gezeichnetes Textfeld, das gerade die Eingabe hat? (wm: dann bekommt es auch Pfeile, Pos1/Ende, Entf) */
+int wg_textfeld_aktiv_in(int fenster) {
+    for (int i = 0; i < g_tf_n; i++) if (g_tf[i].fenster == fenster && g_tf[i].f->aktiv) return 1;
+    return 0;
 }
 void wg_textfeld_fenster_vergessen(int fenster) {
     { int n = 0; for (int i = 0; i < g_mf_n; i++) { if (g_mf[i].fenster == fenster) continue; g_mf[n++] = g_mf[i]; } g_mf_n = n; g_mf_zug = -1; }

@@ -162,6 +162,7 @@ struct window {
     struct wm_menubar*  menubar;
     wm_menu_callback_t  on_menu;
     uint8_t             knoepfe;   /* 1 = Knopfleiste unter der Menueleiste (jeder Menuepunkt auch als Knopf) */
+    uint8_t cursortasten;   /* 1 = Pfeile, Pos1/Ende, Entf, F-Tasten auch an dieses Kernelfenster */
 
     /* Intern */
     int      id;
@@ -244,6 +245,8 @@ struct window* wm_get_window(int id);
 /* Schaltet die Knopfleiste ein: unter der Menueleiste erscheint jeder Menuepunkt zusaetzlich als Knopf
  * (die Fenstermenues bleiben unveraendert). Das Fenster waechst um die Leistenhoehe. */
 void wm_menubar_knoepfe(int id, int an);
+/* Fenster moechte Pfeiltasten, Pos1/Ende, Entf und Funktionstasten (sonst gehen die nur an eigene Programme). */
+void wm_cursortasten(int id);
 
 /* Menueleiste "Datei > Schliessen" und "? > Info" fuer Fenster ohne eigene Befehle; das Fenster waechst um die Leiste. */
 void wm_menubar_einfach(int id);

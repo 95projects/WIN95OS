@@ -125,6 +125,7 @@ void wg_textfeld_alles(struct wg_textfeld* f);
  * mx/my = Koordinaten wie beim Zeichnen. art 0 = Druck, 1 = Bewegung bei gedrueckter Taste, 2 = Loslassen. 1 = ein Textfeld war betroffen. */
 int  wg_textfeld_maus(int fenster, int32_t mx, int32_t my, int art);
 void wg_textfeld_fenster_vergessen(int fenster);
+int  wg_textfeld_aktiv_in(int fenster);
 /* Eigene Eingabeflaeche (z.B. Editor-Textbereich): beim Zeichnen anmelden. Druck, Ziehen und Loslassen in der Flaeche rufen cb(ctx, art, mx, my)
  * (art 0 Druck, 1 Ziehen, 2 Loslassen; Koordinaten wie beim Zeichnen). Gilt fuer das Fenster aus wg_reg_fenster. */
 void wg_maus_flaeche(int32_t x, int32_t y, int32_t w, int32_t h, void (*cb)(int ctx, int art, int32_t mx, int32_t my), int ctx);
@@ -211,6 +212,7 @@ void wg_gruppe(int32_t x, int32_t y, uint32_t w, uint32_t h,
                const char* titel);
 
 /* ═══ Beschriftung ═══ */
+uint32_t wg_text_breite(const char* t);   /* Breite des uebersetzten Texts in Pixeln */
 void wg_text(int32_t x, int32_t y, const char* text, int grau);
 
 #endif /* WIDGETS_H */

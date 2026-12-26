@@ -882,3 +882,12 @@ Nur im GUI-Modus, der Textmodus ist unveraendert.
 
 ## Stand v0.3.2 (23.12.2026)
 - "Unbekanntes System" hat ein eigenes gelbes Fragezeichen als Bild (GUI).
+
+## Standardpfad und Boot-Reihenfolge (v0.3.3, 25.12.2026)
+
+- `EFI\BOOT\BOOTX64.EFI` traegt auf installierten Systemen den **Loader**, nicht mehr den Bootmanager. Ein fremdes Programm dort wird nicht angefasst.
+- Bei `SETBOOT.REQ` steht der Eintrag "Win95OS" (`EFI\WIN95OS\BOOTMGR.EFI`) danach an erster Stelle der `BootOrder`.
+- Bestehende Installationen: das Update bietet "Loader statt Bootmanager" als eigene Zeile an und legt `SETBOOT.REQ` an.
+  Der erste Start danach geht ggf. direkt in Win95OS; ab dem zweiten erscheint der Bootmanager.
+- Startet eine Firmware ohne nutzbares NVRAM immer den Standardpfad, erscheint dort kein Bootmanager mehr (er bleibt ueber den Eintrag "Win95OS" erreichbar, falls vorhanden).
+- In QEMU geprueft; auf echter Hardware noch nicht.

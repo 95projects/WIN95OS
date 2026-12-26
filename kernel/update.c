@@ -6,6 +6,7 @@
 #include "config.h"
 #include "../boot/pruefsumme.h"
 #include "update.h"
+#include "installer_boot.h"
 #include "crc32.h"
 #include "vfs.h"
 #include "heap.h"
@@ -102,6 +103,79 @@ static int datei_crc(const char* pfad, uint32_t* crc) {
     return n < 0 ? -1 : 0;
 }
 
+/* ─── Loader am Firmware-Standardpfad (EFI\BOOT\BOOTX64.EFI) ─── */
+#define BOOTKOPIE_ZIEL   "C:\\" UPDATE_BOOTKOPIE
+#define BOOTKOPIE_QUELLE "C:\\" UPDATE_LADER
+
+/* 0 = nichts zu tun, 1 = dort liegt ein veralteter Loader, 2 = dort liegt noch der Bootmanager. */
+static int bootkopie_stand(const struct manifest* update) {
+    if (!vfs_exists(BOOTKOPIE_ZIEL) || !vfs_exists(BOOTKOPIE_QUELLE)) return 0;
+    int art = win95os_efi_art(BOOTKOPIE_ZIEL);
+    if (art == WIN95OS_EFI_FREMD) return 0;
+    const struct manifest_eintrag* u = update ? eintrag_finden(update, UPDATE_LADER) : 0;
+    /* Den Bootmanager ersetzt nur ein Loader, der Win95OS danach auch an die erste Stelle der Firmware setzt. */
+    if (art == WIN95OS_EFI_MANAGER) return (u || win95os_lader_setzt_reihenfolge(BOOTKOPIE_QUELLE)) ? 2 : 0;
+    uint32_t kopie = 0, quelle = 0;
+    if (datei_crc(BOOTKOPIE_ZIEL, &kopie) != 0 || datei_crc(BOOTKOPIE_QUELLE, &quelle) != 0) return 0;
+    return (kopie != quelle || (u && u->crc32 != kopie)) ? 1 : 0;
+}
+
+/* Installierten Loader an den Standardpfad schreiben (erst daneben, pruefen, dann tauschen). 0 = ok. Lag dort der
+ * Bootmanager, bekommt der Loader den Auftrag SETBOOT.REQ: Eintrag "Win95OS" (Bootmanager) an die erste Stelle. */
+static int bootkopie_erneuern(struct manifest* sm) {
+    int art = win95os_efi_art(BOOTKOPIE_ZIEL);
+    if (art == WIN95OS_EFI_FREMD || win95os_efi_art(BOOTKOPIE_QUELLE) != WIN95OS_EFI_LADER) return -1;
+    if (art == WIN95OS_EFI_MANAGER) {
+        /* Erst der Auftrag, dann der Tausch: ohne Auftrag stuende der Bootmanager danach nicht mehr vorn. */
+        static const char auftrag[] = "C:\\EFI\\WIN95OS\\SETBOOT.REQ";
+        if (!win95os_lader_setzt_reihenfolge(BOOTKOPIE_QUELLE)) return -1;
+        if (!vfs_exists(auftrag) && vfs_create(auftrag) != 0) return -1;
+    }
+    static const char neu[] = "C:\\EFI\\BOOT\\~UPDNEU.TMP";
+    static const char alt[] = "C:\\EFI\\BOOT\\~UPDALT.TMP";
+    struct vfs_dirent d;
+    uint32_t soll = 0, ist = 0;
+    if (vfs_stat(BOOTKOPIE_QUELLE, &d) != 0 || datei_crc(BOOTKOPIE_QUELLE, &soll) != 0) return -1;
+    uint8_t* puffer = (uint8_t*)kmalloc(64 * 1024);
+    if (!puffer) return -1;
+    vfs_delete(neu);
+    int ok = 0, q = vfs_open(BOOTKOPIE_QUELLE);
+    if (q >= 0 && vfs_create(neu) == 0) {
+        int z = vfs_open(neu);
+        if (z >= 0) {
+            int n; ok = 1;
+            while ((n = vfs_read(q, puffer, 64 * 1024)) > 0)
+                if (vfs_write(z, puffer, (size_t)n) != n) { ok = 0; break; }
+            if (n < 0) ok = 0;
+            vfs_close(z);
+        }
+    }
+    if (q >= 0) vfs_close(q);
+    kfree(puffer);
+    if (!ok || datei_crc(neu, &ist) != 0 || ist != soll) { vfs_delete(neu); return -1; }
+    vfs_delete(alt);
+    if (vfs_rename(BOOTKOPIE_ZIEL, "~UPDALT.TMP") != 0) { vfs_delete(neu); return -1; }
+    if (vfs_rename(neu, "BOOTX64.EFI") != 0) { vfs_rename(alt, "BOOTX64.EFI"); vfs_delete(neu); return -1; }
+    vfs_delete(alt);
+
+    static const char sum[] = "C:\\EFI\\BOOT\\BOOTX64.SUM";
+    if (vfs_exists(sum)) {
+        struct ps_summe ps = { (unsigned long long)d.size, soll };
+        char zeile[64];
+        int n = ps_format(&ps, zeile);
+        vfs_delete(sum);
+        if (vfs_create(sum) == 0) {
+            int sfd = vfs_open(sum);
+            if (sfd >= 0) { vfs_write(sfd, zeile, (size_t)n); vfs_close(sfd); }
+        }
+        struct manifest_eintrag* se = eintrag_finden_veraenderbar(sm, "EFI\\BOOT\\BOOTX64.SUM");
+        if (se) { se->groesse = (uint32_t)n; se->crc32 = crc32_berechnen(zeile, (uint32_t)n); }
+    }
+    struct manifest_eintrag* e = eintrag_finden_veraenderbar(sm, UPDATE_BOOTKOPIE);
+    if (e) { e->groesse = d.size; e->crc32 = soll; }
+    return 0;
+}
+
 void update_stand_laden(struct manifest* out) {
     if (manifest_laden_von(UPDATE_STAND_PFAD, out) != 0) memset(out, 0, sizeof(*out));
 }
@@ -193,6 +267,17 @@ int update_vergleichen(const struct manifest* aktuell, const struct manifest* up
         gefunden++;
     }
 
+    /* Standardpfad: als eigene, letzte Zeile anbieten (Quelle ist der installierte Loader, also erst nach ihm). */
+    if (gefunden < max_eintraege && !eintrag_finden(update, UPDATE_BOOTKOPIE)) {
+        int stand_kopie = bootkopie_stand(update);
+        if (stand_kopie) {
+            struct update_eintrag* e = &out_eintraege[gefunden++];
+            memset(e, 0, sizeof(*e));
+            memcpy(e->pfad, UPDATE_BOOTKOPIE, sizeof(UPDATE_BOOTKOPIE));
+            e->installierte_version = stand_kopie == 2;
+        }
+    }
+
     kfree(stand);
     return gefunden;
 }
@@ -206,6 +291,10 @@ int update_anwenden(struct update_quelle* quelle, const struct manifest* update,
     for (int i = 0; i < ausgewaehlte_anzahl; i++) {
         const char* pfad = ausgewaehlte_pfade[i];
         const struct manifest_eintrag* u = eintrag_finden(update, pfad);
+        if (!u && pfad_gleich(pfad, UPDATE_BOOTKOPIE)) {   /* nichts zu laden: aus dem installierten Bootmanager */
+            if (bootkopie_erneuern(system_manifest_inout) == 0) erfolgreich++;
+            continue;
+        }
         if (!u) continue;   /* sollte nicht vorkommen — Pfad kam ja aus update_vergleichen() */
 
         char ziel_voller_pfad[260];
@@ -341,6 +430,11 @@ int update_anwenden(struct update_quelle* quelle, const struct manifest* update,
                 }
             }
         }
+
+        /* Der Loader wurde erneuert: liegt am Standardpfad schon ein Loader, zieht er mit. Misslingt das, bietet
+         * die naechste Suche die Zeile an. Den Tausch Bootmanager -> Loader gibt es nur ueber die eigene Zeile. */
+        if (pfad_gleich(pfad, UPDATE_LADER) && win95os_efi_art(BOOTKOPIE_ZIEL) == WIN95OS_EFI_LADER)
+            bootkopie_erneuern(system_manifest_inout);
 
         /* Erfolgreich kopiert und verifiziert — System-Manifest
          * aktualisieren (bestehenden Eintrag ersetzen oder, falls die

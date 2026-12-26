@@ -341,12 +341,18 @@ danach eventuell nicht mehr. Eine Sicherung vorher verhindert
 Datenverlust.
 
 The package puts the boot files into `EFI\WIN95OS\` – that is where an
-installed Win95OS starts from. `EFI\BOOT\` is only a fallback and is
-not touched by the update.
+installed Win95OS starts from. The update program keeps the Win95OS
+loader in `EFI\BOOT\` up to date by itself. If the boot manager is still
+there (before v0.3.3), the search offers the exchange as a separate line;
+after that, Win95OS is first in the boot order of the firmware. Boot
+programs of other systems are not touched.
 
 Das Paket legt die Bootdateien nach `EFI\WIN95OS\` – von dort startet
-ein installiertes Win95OS. `EFI\BOOT\` ist nur ein Rückfall und wird
-vom Update nicht angefasst.
+ein installiertes Win95OS. Den Win95OS-Loader in `EFI\BOOT\` hält das
+Update-Programm selbst aktuell. Liegt dort noch der Bootmanager (vor
+v0.3.3), bietet die Suche den Tausch als eigene Zeile an; danach steht
+Win95OS in der Boot-Reihenfolge der Firmware an erster Stelle.
+Startprogramme anderer Systeme bleiben unverändert.
 
 A Win95OS that runs from a USB stick (live system) is updated by
 writing the new image onto the stick.

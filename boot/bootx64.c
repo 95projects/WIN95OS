@@ -959,7 +959,7 @@ static EFI_STATUS get_memory_map(UINTN* map_key) {
  * in BootOrder). Gibt es schon einen Eintrag mit demselben Geraete-/Dateipfad, passiert nichts
  * (keine Dubletten bei wiederholtem SETBOOT.REQ). Best effort: Fehler werden gemeldet, nie fatal.
  * Rueckgabe 1 = angelegt, 2 = war schon da, 0 = nicht moeglich. */
-static int boot_eintrag_anlegen(EFI_HANDLE dev, CHAR16* pfad, CHAR16* beschreibung) {
+static int boot_eintrag_anlegen(EFI_HANDLE dev, CHAR16* pfad, CHAR16* beschreibung, UINT16* out_slot) {
     EFI_STATUS status;
     EFI_GUID global_guid = EFI_GLOBAL_VARIABLE;
     static const CHAR16 hex[] = L"0123456789ABCDEF";
@@ -1008,7 +1008,7 @@ static int boot_eintrag_anlegen(EFI_HANDLE dev, CHAR16* pfad, CHAR16* beschreibu
             for (UINTN i = 0; i < besch_bytes && same; i++) if (o[off + i] != ((UINT8*)beschreibung)[i]) same = 0;
             off += besch_bytes;
             for (UINTN i = 0; i < dp_size && same; i++) if (o[off + i] != ((UINT8*)filepath)[i]) same = 0;
-            if (same) schon_da = 1;
+            if (same) { schon_da = 1; if (out_slot) *out_slot = (UINT16)k; }
         }
         (void)vn;
         uefi_call_wrapper(BS->FreePool, 1, v);
@@ -1028,6 +1028,7 @@ static int boot_eintrag_anlegen(EFI_HANDLE dev, CHAR16* pfad, CHAR16* beschreibu
             Print(L"WARNUNG: NVRAM-Boot-Eintrag '%s' konnte nicht angelegt werden (%r).\n", beschreibung, status);
         } else {
             LibInsertToTailOfBootOrder(slot, FALSE);
+            if (out_slot) *out_slot = slot;
             Print(L"Boot-Eintrag '%s' angelegt (%s).\n", beschreibung, freiname);
             erg = 1;
         }
@@ -1035,6 +1036,25 @@ static int boot_eintrag_anlegen(EFI_HANDLE dev, CHAR16* pfad, CHAR16* beschreibu
     uefi_call_wrapper(BS->FreePool, 1, option);
     uefi_call_wrapper(BS->FreePool, 1, filepath);
     return erg;
+}
+
+/* Setzt Boot<slot> an die erste Stelle der BootOrder. Ein Eintrag hinten in der Liste nuetzt nichts: manche Firmware
+ * startet dann immer ihren eigenen Standardeintrag (EFI\BOOT, "UEFI OS") oder ein anderes System davor. */
+static void boot_order_nach_vorn(UINT16 slot) {
+    EFI_GUID global_guid = EFI_GLOBAL_VARIABLE;
+    UINTN groesse = 0;
+    UINT16* alt = (UINT16*)LibGetVariableAndSize(L"BootOrder", &global_guid, &groesse);
+    UINTN n = alt ? groesse / 2 : 0;
+    UINT16 neu[128];
+    UINTN m = 0;
+    neu[m++] = slot;
+    for (UINTN i = 0; i < n && m < 128; i++) if (alt[i] != slot) neu[m++] = alt[i];
+    if (alt) FreePool(alt);
+    EFI_STATUS status = uefi_call_wrapper(RT->SetVariable, 5, L"BootOrder", &global_guid,
+                                          EFI_VARIABLE_NON_VOLATILE | EFI_VARIABLE_BOOTSERVICE_ACCESS |
+                                          EFI_VARIABLE_RUNTIME_ACCESS, m * 2, neu);
+    if (EFI_ERROR(status)) Print(L"WARNUNG: Boot-Reihenfolge konnte nicht geaendert werden (%r).\n", status);
+    else Print(L"Boot-Reihenfolge: Win95OS steht an erster Stelle.\n");
 }
 
 static void process_setboot_request(EFI_HANDLE image_handle) {
@@ -1085,8 +1105,10 @@ static void process_setboot_request(EFI_HANDLE image_handle) {
      * Bootmanager umgeht und den Loader direkt startet: ist BOOTMGR.EFI defekt, bleibt
      * "Win95OS (direkt)" im Firmware-Bootmenue waehlbar. Er steht im BootOrder HINTER dem
      * Haupteintrag (Standardstart aendert sich nicht). */
-    boot_eintrag_anlegen(loaded_image->DeviceHandle, L"\\EFI\\WIN95OS\\BOOTMGR.EFI", L"Win95OS");
-    boot_eintrag_anlegen(loaded_image->DeviceHandle, L"\\EFI\\WIN95OS\\BOOTX64.EFI", L"Win95OS (direkt)");
+    UINT16 haupt = 0xFFFF;
+    boot_eintrag_anlegen(loaded_image->DeviceHandle, L"\\EFI\\WIN95OS\\BOOTMGR.EFI", L"Win95OS", &haupt);
+    boot_eintrag_anlegen(loaded_image->DeviceHandle, L"\\EFI\\WIN95OS\\BOOTX64.EFI", L"Win95OS (direkt)", 0);
+    if (haupt != 0xFFFF) boot_order_nach_vorn(haupt);
 
     /* Delete() schliesst das Handle in UEFI automatisch mit — kein
      * separates Close() noetig oder erlaubt. */

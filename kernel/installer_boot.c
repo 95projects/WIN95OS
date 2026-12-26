@@ -7,6 +7,7 @@
 #include "installer_boot.h"
 #include "vfs.h"
 #include "timer.h"
+#include "heap.h"
 
 /* Quelle auf dem Live-Medium — siehe Makefile-Regel
  * "mcopy -i build/esp.img build/BOOTX64.EFI ::/EFI/BOOT/BOOTX64.EFI"
@@ -103,6 +104,39 @@ static void pfad4(char laufwerk, const char* a, const char* b, const char* c, ch
     out[p] = 0;
 }
 
+static int datei_enthaelt_utf16(const char* pfad, const char* name) {
+    int treffer = 0;
+    uint32_t len = 0;
+    while (name[len]) len++;
+    len *= 2;
+    struct vfs_dirent d;
+    if (vfs_stat(pfad, &d) != 0 || d.size == 0 || d.size > 8u * 1024u * 1024u) return 0;
+    uint8_t* p = (uint8_t*)kmalloc(d.size);
+    int fd = p ? vfs_open(pfad) : -1;
+    if (fd >= 0) {
+        uint32_t n = 0; int g;
+        while (n < d.size && (g = vfs_read(fd, p + n, d.size - n)) > 0) n += (uint32_t)g;
+        vfs_close(fd);
+        for (uint32_t i = 0; !treffer && i + len <= n; i++) {
+            uint32_t k = 0;
+            while (k < len && p[i + k] == ((k & 1) ? 0 : (uint8_t)name[k / 2])) k++;
+            treffer = k == len;
+        }
+    }
+    if (p) kfree(p);
+    return treffer;
+}
+
+int win95os_efi_art(const char* pfad) {
+    if (datei_enthaelt_utf16(pfad, "Win95OS Bootmanager")) return WIN95OS_EFI_MANAGER;
+    if (datei_enthaelt_utf16(pfad, "SETBOOT.REQ gefunden")) return WIN95OS_EFI_LADER;
+    return WIN95OS_EFI_FREMD;
+}
+
+int win95os_lader_setzt_reihenfolge(const char* pfad) {
+    return datei_enthaelt_utf16(pfad, "Boot-Reihenfolge: Win95OS");
+}
+
 int installer_bootfaehig_machen(char ziel_laufwerk, int* out_fallback_kopiert,
                                  int* out_fallback_konflikt) {
     if (out_fallback_kopiert)  *out_fallback_kopiert = 0;
@@ -157,28 +191,18 @@ int installer_bootfaehig_machen(char ziel_laufwerk, int* out_fallback_kopiert,
     if (vfs_exists(ziel_marker)) vfs_delete(ziel_marker);
     if (vfs_create(ziel_marker) != 0) return -1;
 
-    /* Rueckfallebene (PHASE9_PLAN.md Abschnitt 7): zusaetzlich nach dem
-     * firmware-weiten Standardpfad kopieren, aber nur wenn frei. Ein
-     * Fehlschlag hier ist NICHT fatal fuer den Gesamtschritt — der
-     * primaere Weg (Kopie + SETBOOT.REQ) hat bereits geklappt.
-     *
-     * Bootmanager-Schritt 6: hierhin kommt seit jetzt der INHALT von
-     * BOOTMGR.EFI, nicht mehr der von BOOTX64.EFI — der Dateiname
-     * EFI\BOOT\BOOTX64.EFI selbst ist ein UEFI-Firmware-Standardpfad und
-     * bleibt deshalb erzwungenermassen so benannt (siehe
-     * installer_boot.h). Faellt eine Firmware ohne funktionierendes
-     * NVRAM auf diesen Pfad zurueck, landet sie so trotzdem zuerst im
-     * Bootmanager-Menue statt direkt im Kernel. */
+    /* Rueckfallebene: der Loader auch am firmware-weiten Standardpfad EFI\BOOT\BOOTX64.EFI - nur wenn dort
+     * nichts oder ein eigenes Startprogramm liegt (siehe installer_boot.h). Ein Fehlschlag ist nicht fatal. */
     char efi_boot_ordner[PFAD_PUFFER];  /* "<L>:\EFI\BOOT" */
-    char ziel_fallback[PFAD_PUFFER];    /* "<L>:\EFI\BOOT\BOOTX64.EFI" (Name fix, Inhalt = Bootmanager) */
+    char ziel_fallback[PFAD_PUFFER];    /* "<L>:\EFI\BOOT\BOOTX64.EFI" */
     pfad3(ziel_laufwerk, "EFI", "BOOT", efi_boot_ordner);
     pfad4(ziel_laufwerk, "EFI", "BOOT", "BOOTX64.EFI", ziel_fallback);
 
-    if (vfs_exists(ziel_fallback)) {
+    if (vfs_exists(ziel_fallback) && win95os_efi_art(ziel_fallback) == WIN95OS_EFI_FREMD) {
         if (out_fallback_konflikt) *out_fallback_konflikt = 1;
     } else {
         if (!vfs_exists(efi_boot_ordner)) vfs_mkdir(efi_boot_ordner);
-        if (kopiere_datei_einfach(QUELLE_BOOTMGR, ziel_fallback) == 0) {
+        if (kopiere_datei_einfach(QUELLE_BOOTX64, ziel_fallback) == 0) {
             if (out_fallback_kopiert) *out_fallback_kopiert = 1;
         }
         /* Scheitert dieser Rueckfall (z.B. weil EFI\BOOT\ nicht angelegt

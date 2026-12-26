@@ -3,6 +3,7 @@
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+#include "keyboard.h"
 #include "energie.h"
 #include "s3.h"
 #include "acpi.h"
@@ -615,8 +616,8 @@ static void energie_ew_event(int id, int type, int p1, int p2) {
         char c = (char)p1;
         for (int i = 0; i < NTF; i++) {
             if (!g_tf[i].aktiv) continue;
-            if (c >= ' ' && (c < '0' || c > '9')) return;              /* nur Ziffern */
-            if (c >= ' ' && g_tf[i].laenge >= 3) return;
+            if (c >= ' ' && c != KEY_CODE_ENTF && (c < '0' || c > '9')) return;              /* nur Ziffern */
+            if (c >= ' ' && c != KEY_CODE_ENTF && g_tf[i].laenge >= 3) return;
             wg_textfeld_taste(&g_tf[i], c);
             g_meldung[0] = 0;
             wm_mark_dirty();

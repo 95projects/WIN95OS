@@ -3047,7 +3047,7 @@ static void startprotokoll_zeigen(void) {
 static int boot_eintrag_neu_anbieten(void) {
     bm_cls();
     Print(T(L"Der UEFI-Boot-Eintrag 'Win95OS' wird beim naechsten Start neu angelegt\n"
-          L"(der Bootloader erledigt das). Win95OS startet danach ganz normal.\n"));
+          L"(der Bootloader erledigt das) und an die erste Stelle der Boot-Reihenfolge\ngesetzt. Win95OS startet danach ganz normal.\n"));
     if (bestaetigen(T(L"Jetzt neu anlegen und starten?"))) {
         CHAR8 b = '1';
         datei_schreiben_ganz(L"\\EFI\\WIN95OS\\SETBOOT.REQ", &b, 1);
@@ -3757,7 +3757,7 @@ static void dateisystem_pruefen(void) {
 static const CHAR16* se_name[SE_N] = { L"kernel.bin", L"Loader (BOOTX64.EFI)", L"Bootmanager (BOOTMGR.EFI)" };
 static const CHAR16* se_ziel[SE_N] = { L"\\kernel.bin", L"\\EFI\\WIN95OS\\BOOTX64.EFI", L"\\EFI\\WIN95OS\\BOOTMGR.EFI" };
 
-/* Pfad der Quelldatei i auf Laufwerk v (oder 0). Live-Medium: Loader/Bootmanager liegen unter EFI\BOOT. Installierte ESP: dort liegt
+/* Pfad der Quelldatei i auf Laufwerk v (oder 0). Live-Medium: Loader/Bootmanager liegen unter EFI\BOOT. Installierte ESP (vor v0.3.3): dort lag
  * unter EFI\BOOT\BOOTX64.EFI der Bootmanager, deshalb gilt dieser Pfad nur, wenn es keinen EFI\WIN95OS\BOOTMGR.EFI gibt. */
 static const CHAR16* se_quelle(int v, int i) {
     const CHAR16* r = NULL;
@@ -5093,6 +5093,10 @@ static void gm_info_text(UINTN i, CHAR16* z, UINTN max) {
     if (e->typ == EINTRAG_WIN95OS_NORMAL || e->typ == EINTRAG_WIN95OS_ABGESICHERT || e->typ == EINTRAG_WIN95OS_OFFLINE) {
         if (!info_eigen_da) {
             CHAR16 version[20], stand[80];
+            /* Bei "EFI + exFAT" liegen Kernel und Sicherungen nicht auf der ESP, sondern auf dem Systemlaufwerk. */
+            system_vol_suchen();
+            EFI_HANDLE vorher = aktives_vol;
+            aktives_vol = system_vol;
             info_version(version);
             static struct sg_efi g[SG_EFI_MAX];
             EFI_FILE* root = wurzel_oeffnen();
@@ -5100,6 +5104,7 @@ static void gm_info_text(UINTN i, CHAR16* z, UINTN max) {
             if (root) uefi_call_wrapper(root->Close, 1, root);
             if (n) stand_zeile(&g[0], stand, sizeof(stand));
             else StrCpy(stand, T(L"keine"));
+            aktives_vol = vorher;
             SPrint(info_eigen, sizeof(info_eigen), T(L"Version %s  |  Letzte Sicherung: %s"), version, stand);
             info_eigen_da = 1;
         }

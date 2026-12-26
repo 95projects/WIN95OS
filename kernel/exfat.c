@@ -525,7 +525,12 @@ int exfat_lesen(struct exfat_vol* v, const struct exfat_obj* o, uint64_t pos, vo
         uint64_t sek = cl_sek(v, cl) + im_cl / SEK; uint32_t off = im_cl % SEK;
         uint32_t rest = n - fertig;
         if (off == 0 && rest >= SEK) {   /* ganze Sektoren am Stueck bis zum Clusterende, ueber den Zwischenpuffer */
-            uint32_t ns = rest / SEK, bis_ende = (v->cl_bytes - im_cl) / SEK; if (ns > bis_ende) ns = bis_ende; if (ns > 64) ns = 64;
+            uint32_t ns = rest / SEK, bis_ende = (v->cl_bytes - im_cl) / SEK; if (ns > 64) ns = 64;
+            /* Folgen die naechsten Cluster unmittelbar, gehoeren sie in denselben Auftrag (sonst bei kleinen Clustern
+             * tausende Einzelzugriffe: ein 46-MB-Kernel brauchte so im Bootmanager ueber eine Minute). */
+            for (uint32_t k = (uint32_t)(p / v->cl_bytes), weiter = 1; bis_ende < ns && cl_von(v, o->erster, o->ohne_fat, k + weiter) == cl + weiter; weiter++)
+                bis_ende += v->cl_bytes / SEK;
+            if (ns > bis_ende) ns = bis_ende;
             if (ex_lesen(v->drive, v->lba + sek, ns, v->zwischen)) return -1;
             mcpy(z + fertig, v->zwischen, ns * SEK);
             fertig += ns * SEK; continue;

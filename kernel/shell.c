@@ -1070,7 +1070,7 @@ static void cmd_boottest(const char* arg) {
     if (installer_bootfaehig_machen('Z', &fallback_kopiert, &fallback_konflikt) == 0) {
         shell_print_line("Bootfaehig: EFI\\WIN95OS\\BOOTX64.EFI + BOOTMGR.EFI + SETBOOT.REQ angelegt.");
         if (fallback_kopiert) {
-            shell_print_line("Rueckfall: EFI\\BOOT\\BOOTX64.EFI zusaetzlich kopiert (Inhalt: Bootmanager, war frei).");
+            shell_print_line("Rueckfall: EFI\\BOOT\\BOOTX64.EFI zusaetzlich kopiert (Inhalt: Loader).");
         } else if (fallback_konflikt) {
             shell_print_line("Rueckfall: EFI\\BOOT\\BOOTX64.EFI existiert bereits, nicht ueberschrieben.");
         }
@@ -2222,7 +2222,11 @@ static void cmd_update(const char* arg) {
         char z[32]; shell_uint64_zu_text((uint64_t)anzahl, z);
         shell_print(z); shell_print_line(" neuere Komponente(n):");
     }
-    for (int k = 0; k < anzahl; k++) { shell_print("  "); shell_print_line(erg[k].pfad); }
+    for (int k = 0; k < anzahl; k++) {
+        shell_print("  "); shell_print_line(erg[k].pfad);
+        if (erg[k].update_version == 0 && erg[k].installierte_version)
+            shell_print_line("    (Loader statt Bootmanager; beim naechsten Start steht Win95OS an erster Stelle der Firmware)");
+    }
     if (update_nur_im_release()) { shell_print("Neueres Linux-Abbild: nur im Release, nicht ueber das Update: "); shell_print_line(UPDATE_RELEASE_URL); }
     if (!einspielen || anzahl == 0) goto ende;
     if (sig->zustand != USIG_OK && !(zusatz && strcmp(zusatz, "unsigniert") == 0)) {

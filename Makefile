@@ -736,7 +736,7 @@ $(BUILD_DIR)/win95os.img: $(BUILD_DIR)/STAND.DAT $(wildcard klaenge/*.WAV schrif
 UPDATE_ORDNER = $(BUILD_DIR)/update
 UPDATE_ZIP    = $(BUILD_DIR)/win95os-update.zip
 # Bootdateien: installiertes System = EFI\WIN95OS\ (BOOTX64.EFI/.SUM = Lader, BOOTMGR.EFI/.SUM = Bootmanager).
-# EFI\BOOT\ ist dort nur der Rueckfall (Kopie des Bootmanagers unter dem festen Namen BOOTX64.EFI) und wird NICHT angefasst:
+# EFI\BOOT\ ist dort nur der Rueckfall (Loader BOOTX64.EFI, haelt das Update selbst aktuell) und steht nicht im Paket:
 # Windows legt dort bei seiner Installation seinen eigenen Rueckfall ab. Live-Medium (Stick/Release-Abbild): "make update-zip UPDATE_LIVE=1"
 # legt die Bootdateien nach EFI\BOOT\ (dort liegen Lader und Bootmanager nebeneinander).
 UPDATE_BOOTDIR = $(if $(UPDATE_LIVE),EFI/BOOT,EFI/WIN95OS)

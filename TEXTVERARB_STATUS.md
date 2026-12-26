@@ -26,3 +26,27 @@ Sonst: Pfeile, Pos1/Ende (Shift = markieren), Bild hoch/runter, Entf, Rueckschri
 - Kein Drucken direkt; PDF exportieren und anderswo drucken. PDF: max. 1500 Seiten, Zeichensatz Courier.
 - Beim Speichern als .TXT geht die Formatierung verloren (Hinweis in der Statusleiste); .WPD-Import wird nur als neue .DOK gespeichert, das Original bleibt unveraendert.
 - Nur in QEMU getestet (Eingaben per Testcode), nicht auf echter Hardware.
+
+## WordPad neu (v0.3.3, 25.12.2026)
+
+Code: `kernel/wordpad.c` (Oberflaeche), `kernel/wpdoc.c` (Dokument und Dateiformate, Test: `tools/wpdoc_test.c`).
+
+- Bis 256 KB Zeichen und 10000 Absaetze; was nicht passt oder nicht uebernommen wird, wird gemeldet. Speichern fragt dann nach.
+- Fett, Kursiv, Unterstrichen und Schriftgroesse 6 bis 96 pt, auch fuer markierten Text. Aufzaehlungen, Ausrichtung, Zeilenumbruch.
+- Rueckgaengig, Zwischenablage, Suchen und Ersetzen.
+- Formate: .WPD (Standard, neu `WPAD2`; `WPAD1` wird weiter gelesen), .RTF, .TXT. Eine aeltere Version zeigt bei WPAD2-Dateien die Steuerzeichen als Text.
+- In QEMU geprueft, nicht auf echter Hardware. Drucken nur bis zur Vorschau.
+
+## Drucken: Querformat und Vorschau (v0.3.3, 25.12.2026)
+
+- PWG-Raster, Apple-URF und JPEG werden immer als hochkantes Blatt gesendet; bei Querformat dreht Win95OS den Inhalt selbst.
+  Vorher ging ein quer liegendes Seitenbild an den Drucker (gemeldet: leeres Blatt aus Paint auf einem Brother).
+- Die Vorschau im Druckdialog richtet sich nach Bildschirm und Fenstergroesse.
+- Paint: Strg+P oeffnet den Druckdialog.
+- Geprueft in QEMU mit nachgestelltem IPP-Drucker (PWG und JPEG), nicht mit echtem Drucker.
+
+## Pfeiltasten im Editor und in Textfeldern (v0.3.3, 25.12.2026)
+
+- Pfeile, Pos1, Ende und Entf kamen in eingebauten Fenstern nicht an (in wm_handle_key herausgefiltert). Jetzt gehen sie an den
+  Editor und an jedes Fenster, dessen Textfeld die Eingabe hat. Damit geht auch der Verlauf (Pfeil hoch/runter) im Fenster "Ausfuehren".
+- In QEMU im Editor und im Fenster "Ausfuehren" geprueft, nicht auf echter Hardware.
