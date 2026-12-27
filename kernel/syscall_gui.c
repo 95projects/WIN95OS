@@ -6,6 +6,7 @@
 #include "rechte.h"
 #include "konten.h"
 #include "profil.h"
+#include "zeitabgleich.h"
 #include "virt.h"
 #include "svm.h"
 #include "hv.h"
@@ -873,6 +874,23 @@ uint64_t syscall_gui_handler(uint64_t num, uint64_t arg1, uint64_t arg2,
             um_bauen(u);
             wm_mark_dirty();
             return 0;
+        }
+
+        case SYS_WIN_ZUSTAND: {
+            int win_id = (int)arg1;
+            int idx = find_win_map_index(win_id);
+            struct window* win = wm_get_window(win_id);
+            if (idx < 0 || win_task_map[idx].task_id != current || !win) return (uint64_t)-1;
+            if (!arg2) wm_minimize_window(win_id);
+            else { win->flags &= ~WF_MINIMIZED; wm_focus_window(win_id); }   /* maximierte Fenster bleiben maximiert */
+            wm_mark_dirty();
+            return 0;
+        }
+
+        case SYS_ZEIT_UTC: {
+            uint32_t unix_s = 0; int versatz = 0;
+            zeit_jetzt_utc(&unix_s, &versatz);
+            return (uint64_t)unix_s | ((uint64_t)(uint32_t)(versatz + 1440) << 32);
         }
 
         case SYS_WIN_DESTROY: {

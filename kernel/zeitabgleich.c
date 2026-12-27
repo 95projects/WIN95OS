@@ -27,6 +27,7 @@
 #define TICKS_JE_S      100ULL
 
 static int g_geladen = 0, g_an = 0;
+static int g_sekunden;   /* Sekunden in der Taskleisten-Uhr, Vorgabe aus */
 static char g_server[64] = "pool.ntp.org";
 static volatile int g_laeuft = 0;
 static int g_faellig_sofort = 0;
@@ -45,6 +46,7 @@ static void laden(void) {
     struct config_datei* cfg = &c;
     if (config_laden(ZEIT_CFG, cfg) != 0) return;
     g_an = config_wert_zahl(cfg, "AUTOMATISCH", 0) ? 1 : 0;
+    g_sekunden = config_wert_zahl(cfg, "SEKUNDEN", 0) ? 1 : 0;
     const char* s = config_wert(cfg, "SERVER");
     if (s && s[0]) {
         int i = 0;
@@ -59,11 +61,14 @@ static void speichern(void) {
     static struct config_datei c;
     memset(&c, 0, sizeof c);
     config_setzen_zahl(&c, "AUTOMATISCH", g_an);
+    config_setzen_zahl(&c, "SEKUNDEN", g_sekunden);
     config_setzen(&c, "SERVER", g_server);
     config_speichern(ZEIT_CFG, &c);
 }
 
 int zeitabgleich_an(void) { laden(); return g_an; }
+int uhr_sekunden_an(void) { laden(); return g_sekunden; }
+void uhr_sekunden_setzen(int an) { laden(); g_sekunden = an ? 1 : 0; speichern(); }
 int zeitabgleich_laeuft(void) { return g_laeuft; }
 const char* zeitabgleich_status(void) { return g_status; }
 const char* zeitabgleich_server(void) { laden(); return g_server; }

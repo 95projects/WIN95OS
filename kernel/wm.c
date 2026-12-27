@@ -24,6 +24,7 @@
 #include "timer.h"
 #include "desktop.h"
 #include "rtc.h"
+#include "zeitabgleich.h"
 #include "task.h"
 #include "vncserver.h"
 #include "cursor.h"
@@ -1327,6 +1328,15 @@ static void zt_beobachten(void) {
     for (int m = 1; m < monitore_zahl(); m++) { int32_t lx, ly, lw; zt_leiste(m, &lx, &ly, &lw); zus_rect(lx, ly, lw, TASKBAR_H); }
 }
 
+/* Mit Sekunden ist die Uhr 3 Zeichen breiter; die Tray-Symbole ruecken dann um so viel nach links */
+static uint32_t uhr_zusatz(void) { return uhr_sekunden_an() ? 3u * FONT_WIDTH : 0u; }
+
+/* Nur das Uhrfeld neu zeichnen (jede Sekunde ein ganzer Bildschirm wuerde flimmern) */
+void wm_uhr_neu_zeichnen(void) {
+    int32_t b = 56 + (int32_t)uhr_zusatz();
+    wm_mark_dirty_rect((int32_t)fb_get_width() - b, (int32_t)(fb_get_height() - TASKBAR_H), b, TASKBAR_H);
+}
+
 /* Lage eines Taskleistenknopfes (wie beim Zeichnen); 0 = gibt es nicht (mehr) */
 static int tl_rect(int art, uint32_t* x, uint32_t* y, uint32_t* w, uint32_t* h) {
     uint32_t sw = fb_get_width(), ty = fb_get_height() - TASKBAR_H;
@@ -1336,7 +1346,7 @@ static int tl_rect(int art, uint32_t* x, uint32_t* y, uint32_t* w, uint32_t* h) 
         if (!(windows[i].flags & WF_VISIBLE) || fenster_monitor(i) != 0) continue;
         if (i == art) { *x = btn_x; *y = ty + 2; *w = 120; *h = TASKBAR_H - 4; return 1; }
         btn_x += 120 + 2;
-        if (btn_x + 120 > sw - 156 - (osk_symbol_anzeigen() ? 22u : 0u) - (vnc_server_verbunden() ? 22u : 0u) - (mobilfunk_symbol_da() ? 22u : 0u)) break;
+        if (btn_x + 120 > sw - 156 - uhr_zusatz() - (osk_symbol_anzeigen() ? 22u : 0u) - (vnc_server_verbunden() ? 22u : 0u) - (mobilfunk_symbol_da() ? 22u : 0u)) break;
     }
     return 0;
 }
@@ -1444,7 +1454,7 @@ void wm_draw_taskbar(void) {
                   COL_BLACK, COL_WINDOW_BG, 1);
 
         btn_x += btn_w + 2;
-        if (btn_x + btn_w > w - 156 - (osk_symbol_anzeigen() ? 22u : 0u) - (vnc_server_verbunden() ? 22u : 0u) - (mobilfunk_symbol_da() ? 22u : 0u)) break;  /* Platz für System Tray lassen (Akku/Netzwerk/Lautstaerke-Symbole + Uhr, siehe unten) */
+        if (btn_x + btn_w > w - 156 - uhr_zusatz() - (osk_symbol_anzeigen() ? 22u : 0u) - (vnc_server_verbunden() ? 22u : 0u) - (mobilfunk_symbol_da() ? 22u : 0u)) break;  /* Platz für System Tray lassen (Akku/Netzwerk/Lautstaerke-Symbole + Uhr, siehe unten) */
     }
 
     /* ─── System Tray (Akku-Symbol + Netzwerk-Symbol + Uhr) ───
@@ -1457,7 +1467,7 @@ void wm_draw_taskbar(void) {
     /* Platz fuer Akku, Netzwerk, Lautstaerke, Bluetooth, WLAN und Uhr (166 px, ab tray_x_fest); das Tastatursymbol der
      * Bildschirmtastatur kommt links dazu, die anderen Symbole bleiben dadurch an ihrer Stelle. */
     uint32_t mob_w = mobilfunk_symbol_da() ? 22u : 0u;   /* Mobilfunk-Symbol ganz links, nur mit Modem */
-    uint32_t tray_w = 166 + (osk_symbol_anzeigen() ? 22u : 0u) + (vnc_server_verbunden() ? 22u : 0u) + mob_w;
+    uint32_t tray_w = 166 + uhr_zusatz() + (osk_symbol_anzeigen() ? 22u : 0u) + (vnc_server_verbunden() ? 22u : 0u) + mob_w;
     uint32_t tray_x = w - tray_w - 2;
     uint32_t tray_y = ty + 2;
     uint32_t tray_h = TASKBAR_H - 4;
@@ -1468,7 +1478,7 @@ void wm_draw_taskbar(void) {
     if (mob_w) mobilfunk_symbol_zeichnen(tray_x + 4, tray_y + (tray_h - 14) / 2);
     if (osk_symbol_anzeigen()) wm_draw_tastatur_symbol(tray_x + 4 + mob_w, tray_y + (tray_h - 14) / 2);
     if (vnc_server_verbunden()) wm_draw_freigabe_symbol(tray_x + 4 + mob_w + (osk_symbol_anzeigen() ? 22u : 0u), tray_y + (tray_h - 14) / 2);
-    tray_x += tray_w - 166;   /* ab hier die festen Offsets der uebrigen Symbole */
+    tray_x += tray_w - 166 - uhr_zusatz();   /* ab hier die festen Offsets der uebrigen Symbole */
     wm_draw_akku_symbol(tray_x + 6, tray_y + (tray_h - 14) / 2);
     wm_draw_netzwerk_symbol(tray_x + 28, tray_y + (tray_h - 14) / 2);
     wm_draw_lautstaerke_symbol(tray_x + 50, tray_y + (tray_h - 14) / 2);
@@ -1479,13 +1489,19 @@ void wm_draw_taskbar(void) {
     struct rtc_time rtc;
     rtc_read(&rtc);
 
-    char time_str[6];
+    char time_str[9];
     time_str[0] = '0' + rtc.hours / 10;
     time_str[1] = '0' + rtc.hours % 10;
     time_str[2] = ':';
     time_str[3] = '0' + rtc.minutes / 10;
     time_str[4] = '0' + rtc.minutes % 10;
     time_str[5] = 0;
+    if (uhr_sekunden_an()) {
+        time_str[5] = ':';
+        time_str[6] = '0' + rtc.seconds / 10;
+        time_str[7] = '0' + rtc.seconds % 10;
+        time_str[8] = 0;
+    }
 
     draw_text(tray_x + 114, tray_y + (tray_h - FONT_HEIGHT) / 2,
               time_str, COL_BLACK, COL_WINDOW_BG, 1);
@@ -2860,7 +2876,7 @@ void wm_handle_mouse(int32_t mx, int32_t my, uint8_t buttons, uint8_t prev_butto
         /* Klick auf das Tastatur-Symbol der Bildschirmtastatur (links im Tray, 22 px vor den uebrigen Symbolen). */
         if (osk_symbol_anzeigen()) {
             uint32_t tw = fb_get_width();
-            uint32_t ktray_x = tw - 166 - 2 - 22 - (vnc_server_verbunden() ? 22u : 0u);
+            uint32_t ktray_x = tw - 166 - uhr_zusatz() - 2 - 22 - (vnc_server_verbunden() ? 22u : 0u);
             if (mx >= (int32_t)ktray_x && mx < (int32_t)(ktray_x + 22) &&
                 my >= (int32_t)ty && my < (int32_t)(ty + TASKBAR_H)) {
                 osk_umschalten();
@@ -2871,7 +2887,7 @@ void wm_handle_mouse(int32_t mx, int32_t my, uint8_t buttons, uint8_t prev_butto
         /* Klick auf das Freigabe-Symbol (nur sichtbar, solange ein Betrachter verbunden ist): oeffnet das Freigabe-Fenster. */
         if (vnc_server_verbunden()) {
             uint32_t tw = fb_get_width();
-            uint32_t ftray_x = tw - 166 - 2 - 22;
+            uint32_t ftray_x = tw - 166 - uhr_zusatz() - 2 - 22;
             if (mx >= (int32_t)ftray_x && mx < (int32_t)(ftray_x + 22) &&
                 my >= (int32_t)ty && my < (int32_t)(ty + TASKBAR_H)) {
                 programm_freigabe_open();
@@ -2886,7 +2902,7 @@ void wm_handle_mouse(int32_t mx, int32_t my, uint8_t buttons, uint8_t prev_butto
          * dann auch nichts tun. */
         if (akku_vorhanden()) {
             uint32_t tw = fb_get_width();
-            uint32_t atray_x = tw - 166 - 2;
+            uint32_t atray_x = tw - 166 - uhr_zusatz() - 2;
             if (mx >= (int32_t)(atray_x + 4) && mx < (int32_t)(atray_x + 26) &&
                 my >= (int32_t)ty && my < (int32_t)(ty + TASKBAR_H)) {
                 programm_akku_open();
@@ -2898,7 +2914,7 @@ void wm_handle_mouse(int32_t mx, int32_t my, uint8_t buttons, uint8_t prev_butto
          * Lautsprecher/Bluetooth/WLAN ihre. Bisher fehlte dieser Klick. */
         {
             uint32_t tw = fb_get_width();
-            uint32_t ntray_x = tw - 166 - 2;
+            uint32_t ntray_x = tw - 166 - uhr_zusatz() - 2;
             if (mx >= (int32_t)(ntray_x + 26) && mx < (int32_t)(ntray_x + 48) &&
                 my >= (int32_t)ty && my < (int32_t)(ty + TASKBAR_H)) {
                 programm_netzwerk_open();
@@ -2912,7 +2928,7 @@ void wm_handle_mouse(int32_t mx, int32_t my, uint8_t buttons, uint8_t prev_butto
          * "Toene"-Applet, das den eigentlichen Regler hat. */
         if (audio_verfuegbar()) {
             uint32_t tw = fb_get_width();
-            uint32_t ltray_x = tw - 166 - 2;
+            uint32_t ltray_x = tw - 166 - uhr_zusatz() - 2;
             if (mx >= (int32_t)(ltray_x + 48) && mx < (int32_t)(ltray_x + 70) &&
                 my >= (int32_t)ty && my < (int32_t)(ty + TASKBAR_H)) {
                 programm_toene_open();
@@ -2923,7 +2939,7 @@ void wm_handle_mouse(int32_t mx, int32_t my, uint8_t buttons, uint8_t prev_butto
         /* Klick auf das Mobilfunk-Symbol (ganz links im Tray, nur mit Modem): oeffnet Systemsteuerung > Mobilfunk. */
         if (mobilfunk_symbol_da()) {
             uint32_t tw = fb_get_width();
-            uint32_t mtray_x = tw - 166 - 2 - 22 - (osk_symbol_anzeigen() ? 22u : 0u) - (vnc_server_verbunden() ? 22u : 0u);
+            uint32_t mtray_x = tw - 166 - uhr_zusatz() - 2 - 22 - (osk_symbol_anzeigen() ? 22u : 0u) - (vnc_server_verbunden() ? 22u : 0u);
             if (mx >= (int32_t)(mtray_x + 2) && mx < (int32_t)(mtray_x + 24) &&
                 my >= (int32_t)ty && my < (int32_t)(ty + TASKBAR_H)) {
                 programm_mobilfunk_open();
@@ -2934,7 +2950,7 @@ void wm_handle_mouse(int32_t mx, int32_t my, uint8_t buttons, uint8_t prev_butto
         /* Klick auf das Bluetooth-Symbol im Tray (tray_w=144, Symbol bei tray_x+72). */
         if (bt_bereit()) {
             uint32_t tw = fb_get_width();
-            uint32_t btray_x = tw - 166 - 2;
+            uint32_t btray_x = tw - 166 - uhr_zusatz() - 2;
             if (mx >= (int32_t)(btray_x + 70) && mx < (int32_t)(btray_x + 90) &&
                 my >= (int32_t)ty && my < (int32_t)(ty + TASKBAR_H)) {
                 programm_bluetooth_open();
@@ -2945,12 +2961,21 @@ void wm_handle_mouse(int32_t mx, int32_t my, uint8_t buttons, uint8_t prev_butto
         /* Klick auf das WLAN-Symbol im Tray (tray_w=166, Symbol bei tray_x+94). */
         if (wm_wlan_da()) {
             uint32_t tw = fb_get_width();
-            uint32_t wtray_x = tw - 166 - 2;
+            uint32_t wtray_x = tw - 166 - uhr_zusatz() - 2;
             if (mx >= (int32_t)(wtray_x + 92) && mx < (int32_t)(wtray_x + 112) &&
                 my >= (int32_t)ty && my < (int32_t)(ty + TASKBAR_H)) {
                 programm_wlan_open();
                 return;
             }
+        }
+
+        /* Doppelklick auf die Uhr: Datum/Uhrzeit (ein Klick tut nichts - dort laesst sich die Systemzeit verstellen) */
+        if (my >= (int32_t)ty && mx >= (int32_t)(fb_get_width() - 56 - uhr_zusatz())) {
+            static uint64_t uhr_klick;
+            uint64_t jetzt = timer_get_ticks();
+            if (uhr_klick && jetzt - uhr_klick <= 50) { uhr_klick = 0; programm_datum_open(); }
+            else uhr_klick = jetzt ? jetzt : 1;
+            return;
         }
 
         /* Klick auf Taskbar-Fensterbuttons */

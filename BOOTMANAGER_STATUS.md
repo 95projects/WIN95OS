@@ -618,6 +618,8 @@ unserem Dateisystem und wurde nie gelistet. Jetzt werden auf der eigenen ESP die
 Geprueft in QEMU: Testdatei `bootmgfw.efi` auf der eigenen ESP -> Menuepunkt "Windows Boot Manager" erscheint.
 Nicht geprueft: echtes Windows-Chainload von der gemeinsamen ESP auf echter Hardware (Secure Boot).
 
+**Nachtrag 26.12.2026:** Dual Boot mit echtem Windows und Secure Boot sind inzwischen auf echter Hardware getestet (siehe INSTALL.md).
+
 ## Shell-Erweiterung: hexedit, peinfo, elfinfo, bootorder, rd, Verlauf (Stand 05.10.2026)
 
 Alles in `boot/bootmgr.c` (Bootmanager-Shell: Wiederherstellung -> Eingabeaufforderung). `help` listet alles; `help hexedit` und `help bootorder` erklaeren Tasten bzw. Unterbefehle.

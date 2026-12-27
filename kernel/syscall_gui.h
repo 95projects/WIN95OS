@@ -189,5 +189,7 @@ void gui_sekundentakt(void);   /* Hauptschleife, 1x pro Sekunde: REDRAW an Progr
 
 /* Fensterleiste (Menues) eines .ELF-Programms: arg1 = Fenster, arg2 = struct w95_menue_eintrag[], arg3 = Anzahl */
 #define SYS_WIN_MENU 252
+#define SYS_WIN_ZUSTAND 253 /* win_zustand(win_id, 0 minimieren / 1 zeigen und nach vorne) -> 0; nur eigene Fenster */
+#define SYS_ZEIT_UTC    254 /* zeit_utc() -> UTC-Sekunden seit 1970 | (Zeitzonenversatz in Minuten + 1440) << 32 */
 
 #endif /* SYSCALL_GUI_H */

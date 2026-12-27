@@ -133,6 +133,8 @@ static inline uint64_t syscall3(uint64_t num, uint64_t a1, uint64_t a2, uint64_t
 #define SYS_MOBIL_ANRUF    243
 #define SYS_MOBIL_EINST    244
 #define SYS_MOBIL_PROFIL   245
+#define SYS_WIN_ZUSTAND    253
+#define SYS_ZEIT_UTC       254
 #define SYS_TON_AUS_SCHREIBEN 180
 #define SYS_TON_AUS_SCHLIESSEN 181
 #define SYS_TON_AUS_INFO 182
@@ -894,4 +896,10 @@ void gummi_zeichnen(int win_id, const struct auswahlrahmen* g, int cx, int cy, i
     if (ry + rh - 1 >= cy && ry + rh - 1 < cy + ch)   gfx_fill_rect(win_id, x0, ry + rh - 1, x1 - x0, 1, GUMMI_AKZENT);
     if (rx >= cx && rx < cx + cw)                     gfx_fill_rect(win_id, rx, y0, 1, y1 - y0, GUMMI_AKZENT);
     if (rx + rw - 1 >= cx && rx + rw - 1 < cx + cw)   gfx_fill_rect(win_id, rx + rw - 1, y0, 1, y1 - y0, GUMMI_AKZENT);
+}
+
+int win_zustand(int win_id, int zeigen) { return (int)(int64_t)syscall(SYS_WIN_ZUSTAND, (uint64_t)win_id, (uint64_t)zeigen, 0, 0, 0); }
+void zeit_utc(uint32_t* unix_s, int* versatz_min) {
+    uint64_t r = syscall(SYS_ZEIT_UTC, 0, 0, 0, 0, 0);
+    *unix_s = (uint32_t)r; *versatz_min = (int)(r >> 32) - 1440;
 }

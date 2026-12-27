@@ -82,6 +82,9 @@ schon etwas, bleibt die alte Datei liegen. `SYSTEM.DAT` (Konten) wird kopiert, d
   - Ressourcenmonitor: Bildlauf (Rollbalken, Mausrad), Laufwerke mit Kapazität, aktiver Zeit (%), Lesen/Schreiben pro Sekunde und Verlauf (Zähler in `blockdev` über `ata_read/write_sectors`), Netzwerk mit Empfangen/Senden pro Sekunde, Summe seit Start und Verlauf (Zähler `tx_bytes/rx_bytes` in `netdev`) — nur solange eine Karte vorhanden ist; Knopf "Messwerte zuruecksetzen"
 
 *(ELF-basierte Beispielprogramme in `userprog/`: Kalender (neu, siehe KALENDER_STATUS.md), Block Dash (Geometry-Dash-Stil, siehe SPIELE_STATUS.md), Kommandant (Echtzeitstrategie, siehe SPIELE_STATUS.md), Ameisenreich (Ameisenkolonie in Echtzeit, siehe SPIELE_STATUS.md), Fahrzeug (3D-Weichkoerper-Fahrphysik, BeamNG-Stil, siehe SPIELE_STATUS.md), Hello, Minesweeper, Solitaire, Rechner, Notepad, Widgettest — dienen v. a. als SDK-Beispiele für die C:\Programme-Laufzeit)*
+- Taskleisten-Uhr: Sekunden wahlweise (Systemsteuerung > Datum/Uhrzeit, Vorgabe aus; ab v0.3.4, in QEMU geprueft)
+- Zeitmesser (\Programme\ZEITMESSER.ELF, ab v0.3.4, in QEMU geprueft): Stoppuhr mit Runden (als TXT speicherbar), bis 6 Timer, bis 8 Wecker, Weltuhr mit bis zu 7 Orten. Laeuft minimiert weiter; nach dem Beenden sind Stoppuhr und Timer weg. Wecker wecken nicht aus dem Standby.
+- Doppelklick auf die Taskleisten-Uhr oeffnet Datum/Uhrzeit (ab v0.3.4)
 
 ## Drucken
 - **Netzwerk/IPP-AirPrint**: eigener minimaler PDF-Erzeuger (`pdf_schreiben.c`), RFC-8010-IPP-Request von Hand kodiert, per HTTP-POST verschickt

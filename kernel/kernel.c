@@ -80,6 +80,7 @@ void linux_kernel_bereich(uint64_t von, uint64_t bis);
 #include "desktop.h"
 #include "schnellstart.h"
 #include "rtc.h"
+#include "zeitabgleich.h"
 #include "acpi.h"
 #include "aml.h"
 #include "helligkeit.h"
@@ -1944,6 +1945,7 @@ void kmain(struct boot_info* binfo) {
     /* ═══ HAUPTSCHLEIFE ═══ */
     uint64_t last_redraw = 0;
     int letzte_angezeigte_minute = -1;   /* siehe "Uhr in der Taskbar" unten */
+    int letzte_angezeigte_sekunde = -1;
 
     watchdog_init();      /* Hardware-Watchdog (standardmaessig an): erst jetzt, wo der Start durch ist */
     console_sperren(1);   /* ab hier nur noch GUI: Debug-Spiegelung auf dem Bildschirm waere sichtbarer Muell */
@@ -2109,14 +2111,18 @@ void kmain(struct boot_info* binfo) {
          * sichtbar wird (die Uhr springt dann einfach nicht mehr auf
          * die naechste Minute), nur die tatsaechliche BILDSCHIRM-
          * AKTUALISIERUNG passiert jetzt seltener. */
-        if (now - last_redraw >= 100 || last_redraw == 0) {
+        /* Mit Sekundenanzeige oefter pruefen, damit keine Sekunde ausgelassen wird; neu gezeichnet wird dann nur das Uhrfeld */
+        if (now - last_redraw >= (uhr_sekunden_an() ? 10u : 100u) || last_redraw == 0) {
             last_redraw = now;
             struct rtc_time rtc_jetzt;
             rtc_read(&rtc_jetzt);
             if (rtc_jetzt.minutes != letzte_angezeigte_minute) {
                 letzte_angezeigte_minute = rtc_jetzt.minutes;
                 wm_mark_dirty();
+            } else if (uhr_sekunden_an() && rtc_jetzt.seconds != letzte_angezeigte_sekunde) {
+                wm_uhr_neu_zeichnen();
             }
+            letzte_angezeigte_sekunde = rtc_jetzt.seconds;
         }
 
         /*

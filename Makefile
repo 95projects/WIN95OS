@@ -499,7 +499,7 @@ USER_ELFS = $(patsubst userprog/%.c,$(BUILD_DIR)/%.elf,$(USER_SRC))
 # GUI-Syscalls statt direktem Framebuffer-Zugriff bereitstellt (siehe
 # userlib/framebuffer_user.c). font.h/widgets.h/string.h brauchen
 # keine eigene Version — sie sind bereits vollstaendig portabel.
-$(BUILD_DIR)/%.elf: userprog/%.c userlib/w95lib.c userlib/w95lib.h userlib/spiel.h userlib/w95math.h userlib/cadcsg.h userlib/leiste.h userlib/dateidialog.h userlib/bilddec.h userlib/ebenenkern.h userlib/textkern.h userlib/sudokukern.h userlib/kalenderkern.h userlib/minickern.h userlib/mcpaket.h kernel/paketfmt.h kernel/mcbytecode.h userlib/minicbeispiele.h userlib/mcrt.h userlib/dashkern.h userlib/rtskern.h userlib/ameisenkern.h userlib/karten.h userlib/zipschreib.h userlib/spielton.h userlib/smskern.h kernel/modem_at.h \
+$(BUILD_DIR)/%.elf: userprog/%.c userlib/w95lib.c userlib/w95lib.h userlib/spiel.h userlib/w95math.h userlib/cadcsg.h userlib/leiste.h userlib/dateidialog.h userlib/bilddec.h userlib/ebenenkern.h userlib/textkern.h userlib/sudokukern.h userlib/kalenderkern.h userlib/zeitmesser_kern.h userlib/minickern.h userlib/mcpaket.h kernel/paketfmt.h kernel/mcbytecode.h userlib/minicbeispiele.h userlib/mcrt.h userlib/dashkern.h userlib/rtskern.h userlib/ameisenkern.h userlib/karten.h userlib/zipschreib.h userlib/spielton.h userlib/smskern.h kernel/modem_at.h \
                     userlib/framebuffer_user.c userlib/framebuffer.h \
                     kernel/widgets.c kernel/font.c kernel/font_gross.c kernel/textedit.c kernel/textedit.h | $(BUILD_DIR)
 	$(CC) $(USER_CFLAGS) -o $@ $< userlib/w95lib.c \

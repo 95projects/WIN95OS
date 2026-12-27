@@ -330,6 +330,7 @@ void wm_fensterpuffer_werte(uint64_t* treffer, uint64_t* neu, uint64_t* teil, ui
 /* Fragt ab, ob neu gezeichnet werden muss, und setzt die
  * Markierung zurueck. 1 = ja. */
 int  wm_take_dirty(void);
+void wm_uhr_neu_zeichnen(void);   /* nur das Uhrfeld der Taskleiste */
 void wm_mark_dirty_rect(int32_t x, int32_t y, int32_t w, int32_t h);
 void wm_mark_dirty_fenster(int id);   /* nur den Bereich dieses Fensters neu zeichnen */   /* nur diesen Bereich neu zeichnen */
 int  wm_take_dirty_bereich(int32_t* x, int32_t* y, int32_t* w, int32_t* h);   /* 0 nichts, 1 Teil, 2 alles */

@@ -888,7 +888,7 @@ static const struct hilfe_kapitel hilfe_kap[] = {
     { "Papierkorb",
       "Loeschen verschiebt Dateien in den Papierkorb, statt sie sofort zu vernichten.\nWiederherstellen: im Papierkorb ausschneiden und im gewuenschten Ordner einfuegen.\nDen Papierkorb leeren entfernt die Dateien endgueltig." },
     { "Programme",
-      "Startmenue > Programme\nZubehoer: Editor, Rechner, Paint, Adressbuch, Kalender, WordPad, Medienwiedergabe (mit Wiedergabeliste), Videoplayer, Zeichentabelle, Telefon (Anrufe, SMS und Anrufliste ueber ein Mobilfunkmodul; SMS stehen im Klartext in der Datei NACHRICHTEN.SMS im Benutzerordner), Uhr (Retro Watch ueber Bluetooth LE: Uhrzeit, Meldungen, Wecker, Stoppuhr-Stand; gekoppelt wird in Systemsteuerung > Bluetooth)\nSystemprogramme: Geraete-Manager, Systempruefung, Update, Sicherung, Ressourcenmonitor, ScanDisk, Defragmentierung\nAusserdem: Eingabeaufforderung, Terminal (serielle Schnittstellen COM1-4 und USB-Seriell-Adapter wie Arduino, FTDI, CP210x, CH340), Explorer, Task-Manager, Browser\n\nWeitere Programme liegen als Dateien (.ELF) auf dem Laufwerk, zum Beispiel PDF-Betrachter, E-Mail, Tabelle, MiniC, Bild, Archive (ZIP oeffnen und packen) und die Spiele (Snake, Tetris, Schach, Solitaire, FreeCell, Herz, Minesweeper, Sudoku, Fahrzeug und weitere). Ein Doppelklick im Explorer startet sie; Neue Verknuepfung legt sie auf den Desktop.\n\nVirtuelle Maschine: ein installierbares Programm (Paket VM.PKG in C:\\Pakete) mit einem Software-PC fuer DOS, Linux und UEFI-Programme; Einzelheiten im Kapitel Virtuelle Maschine.\n\nStartmenue > Programme hat ausserdem die Untermenues Installierte Programme und Portable Programme (alle .ELF aus \\Programme; darunter in der Gruppe Nur aktueller Benutzer die .ELF aus C:\\BENUTZER\\<Name>\\Programme(Be)). Die Taskleiste hat eine Schnellstartleiste (siehe Kapitel Schnellstartleiste)." },
+      "Startmenue > Programme\nZubehoer: Editor, Rechner, Paint, Adressbuch, Kalender, WordPad, Medienwiedergabe (mit Wiedergabeliste), Videoplayer, Zeichentabelle, Telefon (Anrufe, SMS und Anrufliste ueber ein Mobilfunkmodul; SMS stehen im Klartext in der Datei NACHRICHTEN.SMS im Benutzerordner), Uhr (Retro Watch ueber Bluetooth LE: Uhrzeit, Meldungen, Wecker, Stoppuhr-Stand; gekoppelt wird in Systemsteuerung > Bluetooth)\nZeitmesser (Portable Programme): Stoppuhr, Timer, Wecker und Weltuhr. Laeuft minimiert weiter; wird er beendet, gehen Stoppuhr und Timer verloren. Ein Doppelklick auf die Uhr in der Taskleiste oeffnet Datum/Uhrzeit.\nSystemprogramme: Geraete-Manager, Systempruefung, Update, Sicherung, Ressourcenmonitor, ScanDisk, Defragmentierung\nAusserdem: Eingabeaufforderung, Terminal (serielle Schnittstellen COM1-4 und USB-Seriell-Adapter wie Arduino, FTDI, CP210x, CH340), Explorer, Task-Manager, Browser\n\nWeitere Programme liegen als Dateien (.ELF) auf dem Laufwerk, zum Beispiel PDF-Betrachter, E-Mail, Tabelle, MiniC, Bild, Archive (ZIP oeffnen und packen) und die Spiele (Snake, Tetris, Schach, Solitaire, FreeCell, Herz, Minesweeper, Sudoku, Fahrzeug und weitere). Ein Doppelklick im Explorer startet sie; Neue Verknuepfung legt sie auf den Desktop.\n\nVirtuelle Maschine: ein installierbares Programm (Paket VM.PKG in C:\\Pakete) mit einem Software-PC fuer DOS, Linux und UEFI-Programme; Einzelheiten im Kapitel Virtuelle Maschine.\n\nStartmenue > Programme hat ausserdem die Untermenues Installierte Programme und Portable Programme (alle .ELF aus \\Programme; darunter in der Gruppe Nur aktueller Benutzer die .ELF aus C:\\BENUTZER\\<Name>\\Programme(Be)). Die Taskleiste hat eine Schnellstartleiste (siehe Kapitel Schnellstartleiste)." },
     { "Installierte Programme",
       "Neben den portablen Programmen (.ELF in \\Programme, kopieren und starten) gibt es installierte Programme: Pakete mit der Endung .PKG.\nEin Doppelklick auf eine .PKG im Explorer oeffnet den Installer. Er zeigt Name, Version, Hersteller, Dateien und die im Paket genannten Rechte und installiert nach C:\\PROGRAMME(Ix64). Installierte Programme tragen in Listen den Zusatz (Ix64). Details >> zeigt die SHA-256 des Pakets.\nProgramme, die es im Paket vorsehen, bekommen einen eigenen Datenordner: C:\\DATEN\\Programmname.\nRechte: Ein Paket nennt, was es braucht (Dateien, Netzwerk, Mikrofon, Kamera). Das System erzwingt das fuer installierte Programme: ohne das Recht Dateien kann ein Programm nur seinen eigenen Programmordner, seinen eigenen Datenordner und die beim Start uebergebene Datei oeffnen; ohne Netzwerk, Mikrofon oder Kamera werden diese Funktionen verweigert. Portable .ELF-Programme sind nicht eingeschraenkt.\nIst ein Paket schon installiert, zeigt der Installer beide Versionen und ersetzt die Programmdateien; die Daten bleiben. Auf Wunsch legt er eine Verknuepfung auf dem Desktop an.\nFuer wen: Der Installer fragt, ob das Programm fuer alle Benutzer (C:\\PROGRAMME(Ix64), Daten in C:\\DATEN) oder nur fuer den aktuellen Benutzer installiert wird (C:\\BENUTZER\\<Name>\\Programme(I_Bx64), Daten in C:\\BENUTZER\\<Name>\\Daten(Be)). Programme nur fuer den Benutzer tragen den Zusatz (I_Bx64); im Startmenue stehen sie unter Programme > Installierte Programme > Nur fuer den aktuellen Benutzer (Programme fuer alle unter ... > Fuer alle Benutzer). Ein anderer Benutzer sieht sie nicht.\nEntfernen: Systemsteuerung > Software, Programm waehlen, Entfernen. Dort wird gefragt, ob auch die Daten geloescht werden. Desktop-Verknuepfungen des Programms verschwinden mit.\nFahrzeug 3D: eigene Fahrzeuge als Textdatei NAME.FZG in den Ordner MOD (C:\\DATEN\\Fahrzeug 3D\\MOD bleibt beim Aktualisieren erhalten). Vorlage und Anleitung liegen im Programmordner unter MOD.\nSymbol: eine Zeile Symbol=DATEI.PNG im Paket (PNG, BMP, JPEG oder GIF) legt das Symbol der Programme fest, das Schnellstart und Desktop zeigen; ohne diese Zeile zeigen Windows-Programme das Symbol aus der .EXE.\n95get (Eingabeaufforderung): holt Programme aus der Update-Quelle. 95get suche zeigt, was es gibt; 95get install NAME laedt ein Paket nach C:\\Pakete und oeffnet den Installer, ein portables Programm (.ELF) kommt nach C:\\Programme; 95get entfernen NAME, 95get liste, 95get aktualisieren. Geladen wird nur, was die Quelle signiert hat (sonst mit dem Zusatz unsigniert); 95get hilfe zeigt alle Befehle. Dasselbe mit Fenster: Systemsteuerung > Software > Paketquelle... (Quelle einstellen, installieren, entfernen, aktualisieren).\nEigene Programme bauen: der Ordner programm-sdk im Quelltext (Anleitung README.md, Vorlage, Paket per make paket). Eine eigene Paketquelle baut tools/erstelle_paketquelle.py (Anleitung PAKETQUELLE.md).\nPakete bauen: das Werkzeug pkgbau (Quelltext im Ordner tools) erzeugt eine .PKG aus einer .INF-Beschreibung; ein Paket kann mehrere Programme und eigene Dateiendungen enthalten. Dateien werden gepackt (LZSS), wenn das Platz spart.\nGrenzen: CRC32 und SHA-256 stehen im Paket selbst. Sie erkennen Uebertragungsfehler, keine Faelschung; es gibt keine Signatur. Zur Echtheit: die unter Details gezeigte SHA-256 mit einem Wert vergleichen, den der Hersteller ausserhalb des Pakets nennt. Die Rechte begrenzen Dateien, Netzwerk, Mikrofon und Kamera - sie sind keine vollstaendige Sandbox." },
     { "Schnellstartleiste",
@@ -2214,7 +2214,7 @@ static void ausfuehren_starten(int win_id) {
 #define AUSF_FELD_X 80
 #define AUSF_FELD_Y 52
 #define AUSF_KNOPF_Y 100
-#define AUSF_KNOPF_W 96
+#define AUSF_KNOPF_W 120
 static int32_t ausf_knopf_x(uint32_t cw, int i) { return (int32_t)cw - 12 - (3 - i) * (AUSF_KNOPF_W + 6) + 6; }
 
 static void ausf_durchsuchen_fertig(int ok, const char* pfad) {
@@ -6168,13 +6168,13 @@ static void netcfg_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h)
     ty += 14 * 5 + 10;
     wg_text(x, ty, "Zum Aendern auf eine Zeile klicken.", 1);
     ty += 14 + 4;
-    wg_knopf(x, ty, 170, WG_KNOPF_H, "Per DHCP konfigurieren", 0, 1);
+    wg_knopf(x, ty, 216, WG_KNOPF_H, "Per DHCP konfigurieren", 0, 1);
     ty += WG_KNOPF_H + 4;
     wg_text(x, ty, netcfg_dhcp_status[0] ? netcfg_dhcp_status : "", 1);
     ty += 14 + 6;
     wg_text(x, ty, "Gleichwertig zum 'ipconfig'-Shell-Kommando.", 1);
     ty += 14 + 10;
-    wg_text(x, ty, "User-Agent (Browser-Kennung; bei Status 403 einmal kompatibel):", 1);
+    wg_text(x, ty, "User-Agent (bei HTTP 403 einmal kompatibel):", 1);
     ty += 14 + 2;
     wg_text(x, ty, HTTP_USER_AGENT, 0);
 
@@ -6197,7 +6197,7 @@ static void netcfg_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h)
         }
     }
     ty += 6;
-    wg_knopf(x, ty, 170, WG_KNOPF_H, "Netzlaufwerk verbinden...", 0, 1);
+    wg_knopf(x, ty, 216, WG_KNOPF_H, "Netzlaufwerk verbinden...", 0, 1);
     ty += WG_KNOPF_H + 4;
     wg_text(x, ty, netz_mount_status, 1);
 
@@ -6245,7 +6245,7 @@ static void netcfg_event(int id, int type, int p1, int p2) {
         } else if (local_y >= (int32_t)NETCFG_ZEILE_DNS - 14 && local_y < (int32_t)NETCFG_ZEILE_DNS) {
             ip_zu_string(k->dns, aktuell);
             programm_eingabe_open("Netzwerk", "DNS-Server:", k->konfiguriert ? aktuell : "", netcfg_dns_eingegeben, 0);
-        } else if (wg_knopf_getroffen(0, NETCFG_DHCP_BUTTON_OFFSET, 170, WG_KNOPF_H, rx, local_y)) {
+        } else if (wg_knopf_getroffen(0, NETCFG_DHCP_BUTTON_OFFSET, 216, WG_KNOPF_H, rx, local_y)) {
             struct netdev* dev = netdev_get(0);
             if (!dev) {
                 text_an(netcfg_dhcp_status, 0, "Keine Netzwerkkarte gefunden.", sizeof(netcfg_dhcp_status));
@@ -6258,7 +6258,7 @@ static void netcfg_event(int id, int type, int p1, int p2) {
         } else {
             char netz_buchstaben[8];
             int netz_zeilen = netz_gemountete_zaehlen(netz_buchstaben, (int)sizeof(netz_buchstaben));
-            if (wg_knopf_getroffen(0, (int32_t)netz_button_offset(netz_zeilen), 170, WG_KNOPF_H, rx, local_y)) {
+            if (wg_knopf_getroffen(0, (int32_t)netz_button_offset(netz_zeilen), 216, WG_KNOPF_H, rx, local_y)) {
                 netz_mount_status[0] = 0;
                 programm_netzlaufwerke_open();
             } else if (wg_knopf_getroffen(0, (int32_t)netz_button_offset(netz_zeilen) + (int32_t)WG_KNOPF_H + 4 + 14 + 8, 110, WG_KNOPF_H, rx, local_y)) {
@@ -9026,7 +9026,8 @@ void programm_sprache_open(void) {
 #include "zeitabgleich.h"
 #define DATUM_NTP_TEXT "Uhrzeit automatisch ueber das Internet stellen"
 #define DATUM_W 470
-#define DATUM_H 232
+#define DATUM_H 256
+#define DATUM_SEK_TEXT "Sekunden auf der Taskleiste anzeigen"
 
 static int datum_win_id = -1;
 WM_ID_REG(datum_win_id)
@@ -9112,6 +9113,8 @@ static void datum_paint(int id, uint32_t x, uint32_t y, uint32_t w, uint32_t h) 
         wg_text(x + 86, y + 144, zeitabgleich_server(), 0);
     }
 
+    wg_haekchen(x + 8, y + 166, DATUM_SEK_TEXT, uhr_sekunden_an(), 1);
+
     wg_knopf(x + 8,   y + h - 12 - WG_KNOPF_H, 90, WG_KNOPF_H, "Jetzt lesen", 0, 1);
     wg_knopf(x + 106, y + h - 12 - WG_KNOPF_H, 100, WG_KNOPF_H, "Uebernehmen", 0, 1);
     wg_knopf(x + 214, y + h - 12 - WG_KNOPF_H, 90, WG_KNOPF_H, "Schliessen", 0, 1);
@@ -9171,6 +9174,12 @@ static void datum_event(int id, int type, int p1, int p2) {
 
     if (wg_haekchen_getroffen(8, 110, DATUM_NTP_TEXT, rx, ry)) {
         zeitabgleich_setzen(!zeitabgleich_an());
+        wm_mark_dirty();
+        return;
+    }
+
+    if (wg_haekchen_getroffen(8, 166, DATUM_SEK_TEXT, rx, ry)) {
+        uhr_sekunden_setzen(!uhr_sekunden_an());
         wm_mark_dirty();
         return;
     }

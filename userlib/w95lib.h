@@ -577,6 +577,10 @@ struct mobil_status {
  * 3 eingehend, 4 verbunden */
 int mobil_status(struct mobil_status* s);
 int mobil_pin(const char* pin, int speichern);
+/* Eigenes Fenster minimieren (0) bzw. zeigen und nach vorne holen (1). Ab v0.3.4. */
+int win_zustand(int win_id, int zeigen);
+/* Jetzt als UTC-Sekunden seit 1970, dazu der Versatz der eingestellten Zeitzone in Minuten. Ab v0.3.4. */
+void zeit_utc(uint32_t* unix_s, int* versatz_min);
 int mobil_profil(char* buf, int max);                              /* Profilordner "C:\BENUTZER\<Name>\" (mit Backslash) */
 int mobil_sms_senden(const char* pdu_hex, int tpdu_laenge);       /* Kennung > 0; ergebnis() abfragen */
 int mobil_sms_ergebnis(int kennung, int* code);                   /* 0 laeuft, 1 gesendet, 2 Fehler (code: CMS-Nummer, -2 Zeit) */

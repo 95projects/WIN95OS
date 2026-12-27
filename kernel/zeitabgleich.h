@@ -27,6 +27,8 @@ void zeitabgleich_tick(void);           /* aus der Hauptschleife */
 int  zeitabgleich_an(void);
 void zeitabgleich_setzen(int an);       /* speichert; beim Einschalten sofort ein Abgleich */
 int  zeitabgleich_laeuft(void);
+int  uhr_sekunden_an(void);             /* Sekunden in der Taskleisten-Uhr (ZEIT.CFG: SEKUNDEN=0/1) */
+void uhr_sekunden_setzen(int an);
 const char* zeitabgleich_status(void);  /* z.B. "Zuletzt gestellt: 2026-11-15 13:20:05 (um +3 s)" */
 const char* zeitabgleich_server(void);
 void zeit_jetzt_utc(uint32_t* unix_s, int* versatz_min);   /* jetzt als UTC-Sekunden seit 1970 und Zeitzonenversatz in Minuten (Retro Watch) */
