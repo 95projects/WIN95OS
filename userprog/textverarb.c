@@ -299,7 +299,7 @@ static int speichern_pfad(const char* p) {
     return 0;
 }
 static void speichern_unter(void) {
-    char p[260]; scopy(p, pfad[0] ? pfad : "C:\\WIN95OS", 260);
+    char p[260]; scopy(p, pfad[0] ? pfad : eigene_ordner(), 260);
     int r = datei_dialog(win, KLIENT_B, KLIENT_H, 1, "Speichern unter (.DOK, oder .TXT als reiner Text)", "DOK;TXT", p);
     if (r < 0) { win_destroy(win); sys_exit(); }
     if (r == 1) {
@@ -323,7 +323,7 @@ static int verwerfen_ok(void) {
 }
 static void oeffnen_dialog(void) {
     if (!verwerfen_ok()) return;
-    char p[260]; scopy(p, pfad[0] ? pfad : "C:\\WIN95OS", 260);
+    char p[260]; scopy(p, pfad[0] ? pfad : eigene_ordner(), 260);
     int r = datei_dialog(win, KLIENT_B, KLIENT_H, 0, "Oeffnen (DOK, WPD, TXT)", "DOK;WPD;TXT", p);
     if (r < 0) { win_destroy(win); sys_exit(); }
     if (r == 1) { warn = 0; oeffnen_pfad(p); }
@@ -332,7 +332,7 @@ static void oeffnen_dialog(void) {
 static void pdf_export(void) {
     char p[260];
     if (pfad[0]) { scopy(p, pfad, 260); int q = slen(p); while (q > 0 && p[q - 1] != '.' && p[q - 1] != '\\') q--; if (q > 0 && p[q - 1] == '.') { p[q] = 0; sapp(p, "PDF", 260); } }
-    else scopy(p, "C:\\WIN95OS", 260);
+    else scopy(p, eigene_ordner(), 260);
     int r = datei_dialog(win, KLIENT_B, KLIENT_H, 1, "PDF exportieren (Courier, wie die Seitenansicht)", "PDF", p);
     if (r < 0) { win_destroy(win); sys_exit(); }
     if (r == 1) {

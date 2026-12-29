@@ -46,15 +46,16 @@ aus = []
 aus.append("# Win95OS Program SDK – reference / Win95OS Programm-SDK – Referenz\n\n")
 aus.append("Generated automatically from the headers (`make referenz`), do not edit by hand. "
            "The headers themselves always count: `userlib/w95lib.h`, `userlib/leiste.h`, "
-           "`userlib/dateidialog.h`, `kernel/widgets.h`. Function names and comments are German, "
+           "`userlib/dateidialog.h`, `userlib/braucht.h`, `userlib/dreid.h`, `kernel/widgets.h`. Function names and comments are German, "
            "like the whole system; they are shown as they are in the headers.\n\n")
 aus.append("Automatisch aus den Headern erzeugt (`make referenz`), nicht von Hand bearbeiten. "
            "Massgeblich sind immer die Header selbst: `userlib/w95lib.h`, `userlib/leiste.h`, "
-           "`userlib/dateidialog.h`, `kernel/widgets.h`. Funktionsnamen und Kommentare sind deutsch "
+           "`userlib/dateidialog.h`, `userlib/braucht.h`, `userlib/dreid.h`, `kernel/widgets.h`. Funktionsnamen und Kommentare sind deutsch "
            "wie das ganze System; sie stehen hier so, wie sie in den Headern stehen.\n\n")
 aus.append("Contents / Inhalt: [w95lib.h](#w95libh) · [leiste.h](#leisteh-toolbar--werkzeugleiste) · "
            "[dateidialog.h](#dateidialogh-open-and-save--oeffnen-und-speichern) · "
-           "[widgets.h](#widgetsh-controls--bedienelemente)\n\n")
+           "[braucht.h](#brauchth-program-needs-a-newer-system--programm-braucht-ein-neueres-system) · "
+           "[widgets.h](#widgetsh-controls--bedienelemente) · [dreid.h](#dreidh-3d)\n\n")
 
 aus.append("# w95lib.h\n\nSystem calls and basic functions. Every program includes `w95lib.h`.\n\n"
            "Systemaufrufe und Grundfunktionen. Jedes Programm bindet `w95lib.h` ein.\n\n")
@@ -76,11 +77,28 @@ aus.append("# dateidialog.h (open and save / Oeffnen und Speichern)\n\nOnly the 
            "is the implementation.\n\nNur der Teil zum Benutzen; der Rest der Datei ist die Umsetzung.\n\n")
 aus.append("```c\n" + (m.group(0) if m else "") + "\nstatic int datei_dialog(int win, int bw, int bh, int speichern, const char* titel, const char* ext, char* pfad);\n```\n\n")
 
+b = ohne_lizenz(lesen("userlib/braucht.h"))
+b = b[:b.index("#ifndef BRAUCHT_H")].strip()
+aus.append("# braucht.h (program needs a newer system / Programm braucht ein neueres System)\n\n"
+           "For programs that use newer system calls. Since v0.3.5.\n\n"
+           "Fuer Programme, die neuere Systemaufrufe nutzen. Ab v0.3.5.\n\n")
+aus.append("```c\n" + b + "\nstatic inline void braucht_version(const char* programm, const char* version);\n```\n\n")
+
 g = ohne_lizenz(lesen("kernel/widgets.h"))
 aus.append("# widgets.h (controls / Bedienelemente)\n\nButtons, text fields, lists, check boxes ... the same controls as in "
            "the system. In programs, call `wg_fenster_setzen(win)` once before drawing.\n\n"
            "Knoepfe, Textfelder, Listen, Haekchen ... dieselben Elemente wie im System. "
            "In Programmen vor dem Zeichnen einmal `wg_fenster_setzen(win)` aufrufen.\n\n")
 aus.append(block("Bedienelemente", g))
+
+dd = ohne_lizenz(lesen("userlib/dreid.h"))
+aus.append("# dreid.h (3D)\n\nSoftware 3D renderer; template `vorlage/dreidprobe.c`.\n\n"
+           "3D-Zeichner in Software; Vorlage `vorlage/dreidprobe.c`.\n\n```c\n")
+aus.append(re.search(r"/\*\n \* dreid\.h.*?\*/", dd, re.S).group(0) + "\n\n")
+aus.append(re.search(r"typedef struct \{\n    uint32_t\* vp;.*?#define D3_ORTHO_FERN[^\n]*\n", dd, re.S).group(0) + "\n")
+# nur die Koepfe der Funktionen (die Ruempfe stehen im Header)
+for m in re.finditer(r"(?:/\*(?:(?!\*/).)*?\*/\n)?^static [^\n]*?\bd3_\w+\([^{]*?\)(?= \{)", dd, re.S | re.M):
+    aus.append(re.sub(r"static (inline )?", "static ", m.group(0)) + ";\n")
+aus.append("```\n")
 
 sys.stdout.write("".join(aus))

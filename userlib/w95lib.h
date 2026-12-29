@@ -265,6 +265,7 @@ void gfx_flush(void);
 #define ZG_TEXT 9
 #define ZG_VERBOTEN 10
 #define ZG_VERSCHIEBEN 11
+#define ZG_ALTERNATIV 12
 #define ZG_HAND 13
 void zeiger_bereich(int x, int y, int w, int h, int form);
 
@@ -472,6 +473,8 @@ int  netz_hochstufen_start(int h, int pruef, const uint8_t* pin, const char* nam
 int  netz_senden(int h, const void* buf, int len);
 int  netz_lesen(int h, void* buf, int max);       /* Bytes, 0 = nichts, -2 Ende, -1 Fehler */
 void netz_schliessen(int h);
+/* Kleiner TCP-Server fuer Spiele (ab v0.3.5, Paketrecht Netzwerk), Werte SPN_* in kernel/spielnetz.h; -1 auch auf aelterem Kernel. */
+int  spielnetz(int op, int a, void* b, int c);
 uint32_t netz_aufloesen(const char* name);        /* 0 = nicht gefunden */
 int  ton_aus_info(void);
 int  ton_aus_oeffnen(int rate, int kanaele);      /* 16 Bit */
@@ -579,8 +582,14 @@ int mobil_status(struct mobil_status* s);
 int mobil_pin(const char* pin, int speichern);
 /* Eigenes Fenster minimieren (0) bzw. zeigen und nach vorne holen (1). Ab v0.3.4. */
 int win_zustand(int win_id, int zeigen);
-/* Jetzt als UTC-Sekunden seit 1970, dazu der Versatz der eingestellten Zeitzone in Minuten. Ab v0.3.4. */
-void zeit_utc(uint32_t* unix_s, int* versatz_min);
+/* Jetzt als UTC-Sekunden seit 1970, dazu der Versatz der eingestellten Zeitzone in Minuten. Ab v0.3.4.
+ * 0 = ok, -1 = der Kernel kennt den Aufruf nicht (dann braucht_version() aus braucht.h). */
+int zeit_utc(uint32_t* unix_s, int* versatz_min);
+/* Eingabe fuer Spiele: gehaltene Tasten (Set-1-Code, erweiterte + 128) und gefangene Maus (nur Bewegung). Nur solange
+ * das eigene Fenster den Fokus hat; Esc gibt die Maus immer frei. Ab v0.3.5. 0 = ok, -1 = Kernel kennt den Aufruf nicht. */
+struct spiel_eingabe { uint8_t tasten[32]; int32_t dx, dy; int32_t maus; int32_t fokus, gefangen; };
+int spiel_eingabe(int win_id, int fangen, struct spiel_eingabe* e);
+const char* eigene_ordner(void);                                   /* Startordner der Dateidialoge: "C:\BENUTZER\<Name>\EIGENE", ohne Konto "C:\" (ab v0.3.5) */
 int mobil_profil(char* buf, int max);                              /* Profilordner "C:\BENUTZER\<Name>\" (mit Backslash) */
 int mobil_sms_senden(const char* pdu_hex, int tpdu_laenge);       /* Kennung > 0; ergebnis() abfragen */
 int mobil_sms_ergebnis(int kennung, int* code);                   /* 0 laeuft, 1 gesendet, 2 Fehler (code: CMS-Nummer, -2 Zeit) */

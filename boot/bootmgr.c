@@ -2478,6 +2478,7 @@ static void bootmgr_shell_innen(void) {
             } else {
                 static const CHAR16* hilfe[] = {
                     L"  vols              alle Laufwerke    0: 1: ...    Laufwerk wechseln",
+                    L"  <laufwerk>:       Laufwerk wechseln, z.B. D:  (Kernel-Shell)",
                     L"  dir [pfad]        Ordnerinhalt (haelt seitenweise an)   cd <pfad>   Ordner wechseln",
                     L"  type <datei>      Textdatei lesen (auch: more <datei>)  copy <von> <nach>",
                     L"  del <datei>       loeschen          ren <alt> <neuername>",
@@ -4230,6 +4231,8 @@ static struct bekannter_pfad bekannte_pfade[] = {
     { L"\\EFI\\ubuntu\\grubx64.efi",           L"Ubuntu (GRUB)" },
     { L"\\EFI\\fedora\\grubx64.efi",           L"Fedora (GRUB)" },
     { L"\\EFI\\debian\\grubx64.efi",           L"Debian (GRUB)" },
+    { L"\\EFI\\LiberNT\\Boot\\bootmgfw.efi",   L"LiberNT" },
+    { L"\\EFI\\freebsd\\loader.efi",           L"FreeBSD" },
 };
 #define BEKANNTE_PFADE_ANZAHL (sizeof(bekannte_pfade) / sizeof(bekannte_pfade[0]))
 

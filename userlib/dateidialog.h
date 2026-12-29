@@ -17,7 +17,7 @@
  *     speichern : 0 = Oeffnen (Datei muss existieren), 1 = Speichern
  *     ext       : Dateiendung als Filter ("BMP", mehrere mit ';': "BMP;PNG"), oder 0/"" fuer alle Dateien.
  *                 Beim Speichern wird sie angehaengt, falls kein Punkt im Namen ist.
- *     pfad      : Ein/Aus, mind. 260 Byte. Ein: Startordner ("C:\WIN95OS") oder
+ *     pfad      : Ein/Aus, mind. 260 Byte. Ein: Startordner (meist eigene_ordner()) oder
  *                 voller Pfad einer Datei (dann Ordner + Name vorbelegt).
  *                 Aus: voller Pfad der gewaehlten Datei.
  *   Rueckgabe: 1 = gewaehlt, 0 = abgebrochen, -1 = Fenster wurde geschlossen

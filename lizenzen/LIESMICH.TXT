@@ -11,11 +11,11 @@ Hinweis und Lizenztext mitgeliefert werden. Das geschieht mit diesem Ordner
 im Quellcode.
 
 The own part of Win95OS is under the Mozilla Public License 2.0 (WIN95OS-MPL-2.0.TXT),
-Copyright (c) 2026 Quadrat. The license applies to files with the MPL notice in their
+Copyright (c) 2026-2027 Quadrat. The license applies to files with the MPL notice in their
 header; third-party parts keep their own license (list below).
 
 Der eigene Teil von Win95OS steht unter der Mozilla Public License 2.0
-(WIN95OS-MPL-2.0.TXT), Copyright (c) 2026 Quadrat. Die Lizenz gilt fuer Dateien mit dem
+(WIN95OS-MPL-2.0.TXT), Copyright (c) 2026-2027 Quadrat. Die Lizenz gilt fuer Dateien mit dem
 MPL-Hinweis in der Kopfzeile; Fremdteile behalten ihre eigene Lizenz (Liste unten).
 
 File                                Part                                                    License

@@ -3,6 +3,7 @@
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+#include "spieleingabe.h"
 #include "mouse.h"
 #include "touchpad.h"
 #include "keyboard.h"
@@ -133,8 +134,8 @@ static void mouse_state_aktualisieren(int32_t dx, int32_t dy, uint8_t buttons) {
 
     state.dx = dx;
     state.dy = dy;
-    state.x += dx;
-    state.y += dy;
+    if (!dx_ist_logisch && spiel_maus_gefangen()) spiel_maus_bewegung(dx, dy);   /* Spiel: Zeiger bleibt stehen */
+    else { state.x += dx; state.y += dy; }
 
     if (fb_mehrere_bildschirme()) {
         /* erweiterter Desktop: der Zeiger bleibt auf den Flaechen der Bildschirme (Luecken bei verschieden grossen Bildschirmen
@@ -426,11 +427,19 @@ void mouse_position_inject(int32_t x, int32_t y, uint8_t buttons) {
         uint8_t l = b & MOUSE_LEFT, r = b & MOUSE_RIGHT;
         b = (uint8_t)((b & ~(MOUSE_LEFT | MOUSE_RIGHT)) | (l ? MOUSE_RIGHT : 0) | (r ? MOUSE_LEFT : 0));
     }
+    /* Spiel hat die Maus gefangen: bei Tablett/Touch/VNC zaehlt der Unterschied zur letzten Lage, der Zeiger bleibt */
+    static int32_t abs_x, abs_y; static int abs_da;
+    int32_t ax = x, ay = y;
+    if (spiel_maus_gefangen()) { if (abs_da) spiel_maus_bewegung(x - abs_x, y - abs_y); x = state.x; y = state.y; }
+    abs_x = ax; abs_y = ay; abs_da = 1;
     dx_ist_logisch = 1;
     mouse_state_aktualisieren(x - state.x, y - state.y, b);
     dx_ist_logisch = 0;
     geschwindigkeit_prozent = alt_g;
 }
+
+/* Zeiger ohne Klick versetzen (Spiel faengt die Maus) */
+void mouse_zeiger_setzen(int32_t x, int32_t y) { state.x = x; state.y = y; state.updated = 1; }
 
 struct mouse_state mouse_get_state(void) {
     struct mouse_state s = state;

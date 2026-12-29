@@ -63,6 +63,7 @@ void mouse_inject(int32_t dx, int32_t dy, uint8_t buttons);
 
 /* Absolute Position (Touchscreen): Zeiger springt auf (x, y) in Bildschirmpixeln. Geschwindigkeits- und
  * Linkshaender-Einstellung der Maus gelten hier bewusst NICHT -- ein Finger trifft immer dort, wo er aufsetzt. */
+void mouse_zeiger_setzen(int32_t x, int32_t y);
 void mouse_position_inject(int32_t x, int32_t y, uint8_t buttons);
 
 /* Mausrad. Rasten seit dem letzten Abholen, POSITIV = nach unten

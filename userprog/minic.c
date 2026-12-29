@@ -397,7 +397,7 @@ static int speichern_pfad(const char* p) {
 static void beenden(void) { canvas_schliessen(); win_destroy(win); sys_exit(); }
 
 static void speichern_unter(void) {
-    char p[260]; scopy(p, pfad[0] ? pfad : "C:\\WIN95OS", 260);
+    char p[260]; scopy(p, pfad[0] ? pfad : eigene_ordner(), 260);
     int r = datei_dialog(win, KLIENT_B, KLIENT_H, 1, "Programm speichern (.MC)", "MC", p);
     if (r < 0) beenden();
     if (r == 1) {
@@ -576,7 +576,7 @@ static void speichern(void) {
 }
 static void laden_dialog(void) {
     if (!verwerfen_ok()) return;
-    char p[260]; scopy(p, pfad[0] ? pfad : "C:\\WIN95OS", 260);
+    char p[260]; scopy(p, pfad[0] ? pfad : eigene_ordner(), 260);
     int r = datei_dialog(win, KLIENT_B, KLIENT_H, 0, "Programm oeffnen (.MC / .TXT)", "MC;TXT", p);
     if (r < 0) beenden();
     if (r == 1) { const char* f = laden_pfad(p); if (f) melde(f); else melde_ok("Geladen."); }

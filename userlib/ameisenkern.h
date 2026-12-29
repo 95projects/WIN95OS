@@ -4,8 +4,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 /*
- * ameisenkern.h — Spielkern fuer "Ameisenreich" (Ameisenkolonie in Echtzeit, inspiriert von
- * "Empires of the Undergrowth"; header-only, ohne OS-Abhaengigkeit, am PC getestet: tools/ameisen_test.c).
+ * ameisenkern.h — Spielkern fuer "Ameisenreich" (Ameisenkolonie in Echtzeit, mit eigenen Regeln;
+ * header-only, ohne OS-Abhaengigkeit, am PC getestet: tools/ameisen_test.c).
  *
  * Regeln in Kurzform:
  *   - Jede Seite hat EIN Nest mit Koenigin. Wird das Nest zerstoert, ist die Kolonie verloren.

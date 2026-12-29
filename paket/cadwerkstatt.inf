@@ -1,0 +1,8 @@
+Name=CAD Werkstatt
+Version=1.1
+Beschreibung=CAD mit Verlauf, bemassten Skizzen, Rundungen, Zeichnung und STL
+Autor=Quadrat
+Programm=CADWERKSTATT.ELF|CAD Werkstatt
+Endung=.CWS|CADWERKSTATT.ELF
+Rechte=Dateien
+Daten=Ja

@@ -893,3 +893,8 @@ Nur im GUI-Modus, der Textmodus ist unveraendert.
   Der erste Start danach geht ggf. direkt in Win95OS; ab dem zweiten erscheint der Bootmanager.
 - Startet eine Firmware ohne nutzbares NVRAM immer den Standardpfad, erscheint dort kein Bootmanager mehr (er bleibt ueber den Eintrag "Win95OS" erreichbar, falls vorhanden).
 - In QEMU geprueft; auf echter Hardware noch nicht.
+
+## LiberNT und FreeBSD (28.12.2026)
+- Namentlich erkannt: `\EFI\LiberNT\Boot\bootmgfw.efi` (LiberNT) und `\EFI\freebsd\loader.efi` (FreeBSD), auch in der gemeinsamen
+  EFI-Partition. Andere Systeme ohne eigenen Pfad erscheinen wie bisher nur auf fremden Partitionen als "Unbekanntes System".
+- In QEMU mit nachgestellten Loader-Dateien geprueft, nicht mit den echten Systemen.

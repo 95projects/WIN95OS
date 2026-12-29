@@ -1,5 +1,5 @@
 Win95OS - eigener Teil: Mozilla Public License 2.0
-Copyright (c) 2026 Quadrat
+Copyright (c) 2026-2027 Quadrat
 
 Diese Lizenz gilt fuer alle Dateien, die den MPL-Hinweis in der Kopfzeile tragen (SPDX-License-Identifier: MPL-2.0).
 Teile anderer Urheber behalten ihre eigene Lizenz (siehe die anderen Dateien in diesem Ordner und HERKUNFT.md im Quellcode).

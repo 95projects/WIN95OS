@@ -190,6 +190,8 @@ void gui_sekundentakt(void);   /* Hauptschleife, 1x pro Sekunde: REDRAW an Progr
 /* Fensterleiste (Menues) eines .ELF-Programms: arg1 = Fenster, arg2 = struct w95_menue_eintrag[], arg3 = Anzahl */
 #define SYS_WIN_MENU 252
 #define SYS_WIN_ZUSTAND 253 /* win_zustand(win_id, 0 minimieren / 1 zeigen und nach vorne) -> 0; nur eigene Fenster */
+#define SYS_SPIEL_EINGABE 255 /* spiel_eingabe(win_id, fangen, struct spiel_eingabe*) -> 0; nur eigene Fenster, ab v0.3.5 */
+#define SYS_SPIELNETZ   256 /* spielnetz(op, a, b, c): kleiner TCP-Server fuer Spiele, siehe spielnetz.h; Paketrecht Netzwerk, ab v0.3.5 */
 #define SYS_ZEIT_UTC    254 /* zeit_utc() -> UTC-Sekunden seit 1970 | (Zeitzonenversatz in Minuten + 1440) << 32 */
 
 #endif /* SYSCALL_GUI_H */

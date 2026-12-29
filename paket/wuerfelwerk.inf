@@ -1,0 +1,9 @@
+# Paketbeschreibung "Wuerfelwerk" (Format: kernel/paketfmt.h)
+Name=Wuerfelwerk
+Version=1.4
+Hersteller=Win95OS
+Beschreibung=Welt aus Wuerfeln in 3D: erkunden, abbauen, bauen, ueberleben
+Programm=WUERFELWERK.ELF|Wuerfelwerk
+Endung=.WWF|WUERFELWERK.ELF
+Rechte=Netzwerk
+Daten=Ja

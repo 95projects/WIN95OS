@@ -1,10 +1,10 @@
 # Win95OS Program SDK – reference / Win95OS Programm-SDK – Referenz
 
-Generated automatically from the headers (`make referenz`), do not edit by hand. The headers themselves always count: `userlib/w95lib.h`, `userlib/leiste.h`, `userlib/dateidialog.h`, `kernel/widgets.h`. Function names and comments are German, like the whole system; they are shown as they are in the headers.
+Generated automatically from the headers (`make referenz`), do not edit by hand. The headers themselves always count: `userlib/w95lib.h`, `userlib/leiste.h`, `userlib/dateidialog.h`, `userlib/braucht.h`, `userlib/dreid.h`, `kernel/widgets.h`. Function names and comments are German, like the whole system; they are shown as they are in the headers.
 
-Automatisch aus den Headern erzeugt (`make referenz`), nicht von Hand bearbeiten. Massgeblich sind immer die Header selbst: `userlib/w95lib.h`, `userlib/leiste.h`, `userlib/dateidialog.h`, `kernel/widgets.h`. Funktionsnamen und Kommentare sind deutsch wie das ganze System; sie stehen hier so, wie sie in den Headern stehen.
+Automatisch aus den Headern erzeugt (`make referenz`), nicht von Hand bearbeiten. Massgeblich sind immer die Header selbst: `userlib/w95lib.h`, `userlib/leiste.h`, `userlib/dateidialog.h`, `userlib/braucht.h`, `userlib/dreid.h`, `kernel/widgets.h`. Funktionsnamen und Kommentare sind deutsch wie das ganze System; sie stehen hier so, wie sie in den Headern stehen.
 
-Contents / Inhalt: [w95lib.h](#w95libh) · [leiste.h](#leisteh-toolbar--werkzeugleiste) · [dateidialog.h](#dateidialogh-open-and-save--oeffnen-und-speichern) · [widgets.h](#widgetsh-controls--bedienelemente)
+Contents / Inhalt: [w95lib.h](#w95libh) · [leiste.h](#leisteh-toolbar--werkzeugleiste) · [dateidialog.h](#dateidialogh-open-and-save--oeffnen-und-speichern) · [braucht.h](#brauchth-program-needs-a-newer-system--programm-braucht-ein-neueres-system) · [widgets.h](#widgetsh-controls--bedienelemente) · [dreid.h](#dreidh-3d)
 
 # w95lib.h
 
@@ -198,7 +198,7 @@ int  file_delete(const char* path);
 
 ## Fenster
 
-Functions / Funktionen: `win_create`, `win_destroy`, `win_set_title`, `win_capture_rightclick`, `win_nativ`, `win_groesse`
+Functions / Funktionen: `win_create`, `win_destroy`, `win_set_title`, `win_capture_rightclick`, `win_menue`, `win_nativ`, `win_groesse`
 
 ```c
 /* Fenster erstellen — gibt Fenster-ID zurück */
@@ -218,6 +218,15 @@ void win_set_title(int win_id, const char* title);
  * mit. Gedacht fuer Spiele/Programme, die Rechtsklick als eigene
  * Eingabe brauchen (z.B. Minesweeper: Flagge setzen). */
 void win_capture_rightclick(int win_id);
+
+/* Menueleiste: jedes Programmfenster hat schon "Datei > Schliessen" und "? > Info". Hier kommen die eigenen Befehle
+ * dazu; ein gewaehlter Menuepunkt erscheint als EVT_KEY mit (taste, mod). Programme mit userlib/leiste.h brauchen
+ * das nicht: die Werkzeugleiste traegt sich selbst ein. */
+#define MENUE_AKTIV   1
+#define MENUE_HAKEN   2
+#define MENUE_TRENNER 4
+struct menue_eintrag { char text[32]; int32_t taste, mod, art; };
+void win_menue(int win_id, const struct menue_eintrag* e, int n);
 
 /* Fenstergroesse: Normalerweise zeichnet ein Programm in eine feste Leinwand
  * (Groesse beim ersten Zeichnen) und der Fenstermanager skaliert sie auf das
@@ -275,6 +284,7 @@ void gfx_flush(void);
 #define ZG_TEXT 9
 #define ZG_VERBOTEN 10
 #define ZG_VERSCHIEBEN 11
+#define ZG_ALTERNATIV 12
 #define ZG_HAND 13
 void zeiger_bereich(int x, int y, int w, int h, int form);
 
@@ -370,7 +380,7 @@ int evt_wait(struct event* evt);
 
 ## String-Hilfsfunktionen
 
-Functions / Funktionen: `w95_strlen`, `w95_strcpy`, `w95_strcmp`, `w95_memset`, `w95_memcpy`, `aufnahme_info`, `aufnahme_oeffnen`, `aufnahme_lesen`, `aufnahme_schliessen`, `kamera_info`, `kamera_modus`, `kamera_oeffnen`, `kamera_bild`, `kamera_schliessen`, `kamera_ton_info`, `kamera_ton_oeffnen`, `kamera_ton_lesen`, `kamera_ton_schliessen`, `netz_verbinden_start`, `netz_verbinden_status`, `netz_verbinden_pruef_start`, `netz_fehler`, `oauth_start`, `oauth_ergebnis`, `oauth_ende`, `virt_info`, `virt_test`, `hv_aufruf`, `netz_klartext_start`, `netz_hochstufen_start`, `netz_senden`, `netz_lesen`, `netz_schliessen`, `netz_aufloesen`, `ton_aus_info`, `ton_aus_oeffnen`, `ton_aus_schreiben`, `ton_aus_latenz_ms`, `ton_aus_schliessen`, `ton_kanal_oeffnen`, `ton_kanal_schreiben`, `ton_kanal_frei`, `ton_datei_abspielen`, `ton_puffer_abspielen`, `ton_kanal_lautstaerke`, `ton_kanal_pause`, `ton_kanal_laeuft`, `ton_kanal_schliessen`, `ton_fehlertext`, `reg_key_erstellen`, `reg_key_loeschen`, `reg_key_umbenennen`, `reg_key_info`, `reg_key_enum`, `reg_wert_enum`, `konto_name`, `reg_wert_lesen`, `reg_wert_setzen`, `reg_wert_loeschen`, `reg_wert_umbenennen`, `reg_stapel`, `reg_key_virtuell`, `reg_dword_lesen`, `reg_sz_lesen`
+Functions / Funktionen: `w95_strlen`, `w95_strcpy`, `w95_strcmp`, `w95_memset`, `w95_memcpy`, `aufnahme_info`, `aufnahme_oeffnen`, `aufnahme_lesen`, `aufnahme_schliessen`, `kamera_info`, `kamera_modus`, `kamera_oeffnen`, `kamera_bild`, `kamera_schliessen`, `kamera_ton_info`, `kamera_ton_oeffnen`, `kamera_ton_lesen`, `kamera_ton_schliessen`, `kamera_rolle_info`, `kamera_waehlen`, `kamera_vertauschen`, `kamera_spiegeln_merken`, `kamera_standard_setzen`, `kamera_ton_oeffnen_von`, `netz_verbinden_start`, `netz_verbinden_status`, `netz_verbinden_pruef_start`, `netz_fehler`, `oauth_start`, `oauth_ergebnis`, `oauth_ende`, `virt_info`, `virt_test`, `hv_aufruf`, `netz_klartext_start`, `netz_hochstufen_start`, `netz_senden`, `netz_lesen`, `netz_schliessen`, `spielnetz`, `netz_aufloesen`, `ton_aus_info`, `ton_aus_oeffnen`, `ton_aus_schreiben`, `ton_aus_latenz_ms`, `ton_aus_schliessen`, `ton_kanal_oeffnen`, `ton_kanal_schreiben`, `ton_kanal_frei`, `ton_datei_abspielen`, `ton_puffer_abspielen`, `ton_kanal_lautstaerke`, `ton_kanal_pause`, `ton_kanal_laeuft`, `ton_kanal_schliessen`, `ton_fehlertext`, `reg_key_erstellen`, `reg_key_loeschen`, `reg_key_umbenennen`, `reg_key_info`, `reg_key_enum`, `reg_wert_enum`, `konto_name`, `uhr_status`, `uhr_aktion`, `anrufton_status`, `uhr_meldung`, `uhr_wecker_setzen`, `uhr_details`, `mobil_status`, `mobil_pin`, `win_zustand`, `zeit_utc`, `spiel_eingabe`, `eigene_ordner`, `mobil_profil`, `mobil_sms_senden`, `mobil_sms_ergebnis`, `mobil_sms_holen`, `mobil_sms_loeschen`, `mobil_anruf`, `mobil_einstellen`, `reg_wert_lesen`, `reg_wert_setzen`, `reg_wert_loeschen`, `reg_wert_umbenennen`, `reg_stapel`, `reg_key_virtuell`, `reg_dword_lesen`, `reg_sz_lesen`
 
 ```c
 size_t w95_strlen(const char* str);
@@ -400,6 +410,15 @@ int  kamera_ton_info(void);                          /* 1 = Kamera hat ein Mikro
 int  kamera_ton_oeffnen(int rate, int kanaele);      /* 16 Bit; 0 ok, -2 belegt */
 int  kamera_ton_lesen(void* buf, int max);           /* Bytes, 0 = nichts */
 void kamera_ton_schliessen(void);
+/* Zwei Kameras: rolle 0 = hinten, 1 = vorne. kamera_waehlen() gilt nur fuer dieses Programm, die Funktionen oben
+ * arbeiten danach mit dieser Kamera. kamera_ton_oeffnen_von(andere): Mikrofon der gewaehlten (0) bzw. anderen (1). */
+struct kam_info { int32_t rolle, anzahl, aktiv, standard, spiegel, hat_mikro; char name[48]; };
+int  kamera_rolle_info(int rolle, struct kam_info* i);   /* 0 ok, -1 keine Kamera in dieser Rolle */
+int  kamera_waehlen(int rolle);
+int  kamera_vertauschen(void);                           /* 0 gespeichert, 1 gilt ohne Speichern */
+int  kamera_spiegeln_merken(int rolle, int an);
+int  kamera_standard_setzen(int rolle);
+int  kamera_ton_oeffnen_von(int andere, int rate);
 /* Verschluesselte Verbindung zu einer Gegenstelle mit eigenem Zertifikat, Aufbau im Hintergrund (das System laeuft weiter).
  * netz_verbinden_start(ip, port, pin, name): ip = IPv4 (Byte 0 = erstes Oktett) oder 0 + name aufloesen; pin = 32 Byte
  * SHA-256-Fingerabdruck oder NULL (nur messen). 0 = gestartet, -4 = Netz gerade belegt, -1 = Fehler.
@@ -477,6 +496,8 @@ int  netz_hochstufen_start(int h, int pruef, const uint8_t* pin, const char* nam
 int  netz_senden(int h, const void* buf, int len);
 int  netz_lesen(int h, void* buf, int max);       /* Bytes, 0 = nichts, -2 Ende, -1 Fehler */
 void netz_schliessen(int h);
+/* Kleiner TCP-Server fuer Spiele (ab v0.3.5, Paketrecht Netzwerk), Werte SPN_* in kernel/spielnetz.h; -1 auch auf aelterem Kernel. */
+int  spielnetz(int op, int a, void* b, int c);
 uint32_t netz_aufloesen(const char* name);        /* 0 = nicht gefunden */
 int  ton_aus_info(void);
 int  ton_aus_oeffnen(int rate, int kanaele);      /* 16 Bit */
@@ -541,6 +562,64 @@ int reg_key_enum(const char* pfad, uint32_t index, char* name, uint32_t max);   
 int reg_wert_enum(const char* pfad, uint32_t index, char* name, uint32_t name_max, uint32_t* typ, void* daten, uint32_t daten_max, uint32_t* laenge);
 /* Kontoname Nr. index (0, 1, ...) in name (max <= 64 Byte); Rueckgabe: Kontoart (0 Administrator, 1 Benutzer, 2 Gast) oder -1 am Ende der Liste */
 int konto_name(int index, char* name, int max);
+
+/* ── Retro Watch (Bluetooth LE). Die Strukturen muessen zu kernel/uhr.h passen. ── */
+struct uhr_wecker_st { uint8_t id, stunde, minute, tage, flags; };   /* tage: Bit0 Montag .. Bit6 Sonntag, 0 = einmalig; flags Bit0 = ein */
+struct uhr_status {
+    int32_t groesse, zustand, bereit, gekoppelt, beschaeftigt, zeit_gueltig;
+    uint8_t zeit[8];               /* Ortszeit laut Uhr: Jahr ab 2000, Monat, Tag, Stunde, Minute, Sekunde */
+    int32_t letzte_typ, letzte_status;
+    uint32_t antwort_zaehler;
+    int32_t wecker_gueltig, wecker_n;
+    struct uhr_wecker_st wecker[8];
+    int32_t stopp_gueltig, stopp_zustand;
+    uint32_t stopp_ms;
+    char name[24];
+    char fehler[48];
+};
+int uhr_status(struct uhr_status* s);
+int uhr_aktion(int art);   /* 1 Zeit stellen, 2 Zeit lesen, 3 Wecker lesen, 4 Stoppuhr lesen, 5 verbinden, 6 trennen,
+                              7 Anrufton verbinden, 8 Anrufton trennen, 9 Bluetooth-Einstellungen */
+struct anrufton_status {   /* muss zu kernel/uhr.h passen */
+    int32_t zustand, gemerkt, sprachkanal, modem_ton;
+    uint32_t vom_modem, zum_modem;
+    char name[24];
+    char fehler[96];
+};
+int anrufton_status(struct anrufton_status* s);
+int uhr_meldung(const char* text, int wichtig);
+int uhr_wecker_setzen(const struct uhr_wecker_st* w, int n);
+int uhr_details(int zeile, char* buf, int max);
+
+/* ── Mobilfunk (Modem). Die Struktur muss zu kernel/mobilfunk.h passen. Nichts wird still gesendet: SMS und Anrufe nur auf
+ * Knopfdruck des Benutzers ausloesen. ── */
+struct mobil_status {
+    int32_t groesse, vorhanden, sim, rssi, balken, reg, ereg, funk, im_netz;
+    int32_t anruf, anruf_eingehend, anruf_dauer_s, anruf_grund, anruf_zaehler, sms_zaehler, sms_wartend, sms_senden_frei;
+    int32_t daten_ein, pin_antwort, pin_versuche, pin_gespeichert;
+    char netz[32], modell[32], anruf_nr[40], apn[48];
+};
+/* sim: 1 bereit, 2 PIN, 3 PUK, 4 PIN2, 5 PUK2, 6 andere Sperre, 7 keine SIM; anruf: 0 keiner, 1 waehlt, 2 klingelt beim Gegenueber,
+ * 3 eingehend, 4 verbunden */
+int mobil_status(struct mobil_status* s);
+int mobil_pin(const char* pin, int speichern);
+/* Eigenes Fenster minimieren (0) bzw. zeigen und nach vorne holen (1). Ab v0.3.4. */
+int win_zustand(int win_id, int zeigen);
+/* Jetzt als UTC-Sekunden seit 1970, dazu der Versatz der eingestellten Zeitzone in Minuten. Ab v0.3.4.
+ * 0 = ok, -1 = der Kernel kennt den Aufruf nicht (dann braucht_version() aus braucht.h). */
+int zeit_utc(uint32_t* unix_s, int* versatz_min);
+/* Eingabe fuer Spiele: gehaltene Tasten (Set-1-Code, erweiterte + 128) und gefangene Maus (nur Bewegung). Nur solange
+ * das eigene Fenster den Fokus hat; Esc gibt die Maus immer frei. Ab v0.3.5. 0 = ok, -1 = Kernel kennt den Aufruf nicht. */
+struct spiel_eingabe { uint8_t tasten[32]; int32_t dx, dy; int32_t maus; int32_t fokus, gefangen; };
+int spiel_eingabe(int win_id, int fangen, struct spiel_eingabe* e);
+const char* eigene_ordner(void);                                   /* Startordner der Dateidialoge: "C:\BENUTZER\<Name>\EIGENE", ohne Konto "C:\" (ab v0.3.5) */
+int mobil_profil(char* buf, int max);                              /* Profilordner "C:\BENUTZER\<Name>\" (mit Backslash) */
+int mobil_sms_senden(const char* pdu_hex, int tpdu_laenge);       /* Kennung > 0; ergebnis() abfragen */
+int mobil_sms_ergebnis(int kennung, int* code);                   /* 0 laeuft, 1 gesendet, 2 Fehler (code: CMS-Nummer, -2 Zeit) */
+int mobil_sms_holen(char* pdu_hex, int max, int* index);          /* Laenge des Hex-Textes, 0 = keine */
+int mobil_sms_loeschen(int index);                                /* erst nach sicherem Speichern aufrufen */
+int mobil_anruf(int aktion, const char* nummer);                  /* 0 waehlen, 1 annehmen, 2 auflegen/abweisen */
+int mobil_einstellen(int art, const char* text, int zahl);        /* 1 APN, 2 Daten ein/aus (zahl) */
 int reg_wert_lesen(const char* pfad, const char* name, uint32_t* typ, void* daten, uint32_t daten_max, uint32_t* laenge);
 int reg_wert_setzen(const char* pfad, const char* name, uint32_t typ, const void* daten, uint32_t laenge);
 int reg_wert_loeschen(const char* pfad, const char* name);
@@ -559,7 +638,7 @@ Jede Taste eines Programms gibt es auch als Knopf (siehe `UI_KONVENTION.md` im Q
 
 ## Werkzeugleiste
 
-Functions / Funktionen: `lk_len`, `lk_breite`, `lk_layout`, `leiste_hoehe`, `leiste_zeichnen`, `leiste_klick`
+Functions / Funktionen: `lk_len`, `lk_breite`, `lk_layout`, `leiste_hoehe`, `leiste_menue`, `leiste_zeichnen`, `leiste_klick`
 
 ```c
 /*
@@ -575,6 +654,7 @@ Functions / Funktionen: `lk_len`, `lk_breite`, `lk_layout`, `leiste_hoehe`, `lei
  *   leiste_zeichnen(win, K, LK_N(K), KLIENT_B);     // beim Zeichnen
  *   if (leiste_klick(K, LK_N(K), KLIENT_B, x, y, &c, &m)) taste(c, m);   // beim Klick
  *
+ * Die Knoepfe stehen zugleich in der Menueleiste des Fensters (leiste_menue, automatisch beim Zeichnen).
  * an    : optional, liefert 1 wenn der Knopf "eingerastet" dargestellt werden soll
  * aktiv : optional, liefert 0 wenn der Knopf gerade nichts bewirkt (ausgegraut, kein Klick)
  * Zeilenumbruch automatisch; Hoehe einer Zeile = LK_ZEILE. Leistenhoehe = leiste_hoehe().
@@ -629,7 +709,29 @@ static inline int leiste_hoehe(const lk_t* k, int n, int breite) {
     return LK_H(lk_layout(k, n, breite, xs, ys));
 }
 
+/* dieselben Befehle in der Menueleiste; nur bei einer Aenderung (Text, eingerastet, ausgegraut) neu melden */
+static inline void leiste_menue(int win, const lk_t* k, int n) {
+    static uint32_t alt; static int alt_win = -1;
+    static struct menue_eintrag m[72];
+    if (n > 72) n = 72;
+    uint32_t h = 2166136261u ^ (uint32_t)n;
+    for (int i = 0; i < n; i++) {
+        struct menue_eintrag* e = &m[i];
+        int j = 0;
+        if (k[i].text) while (k[i].text[j] && j < 31) { e->text[j] = k[i].text[j]; j++; }
+        e->text[j] = 0;
+        e->taste = k[i].taste; e->mod = k[i].mod;
+        e->art = !k[i].text ? MENUE_TRENNER : (((!k[i].aktiv || k[i].aktiv()) ? MENUE_AKTIV : 0) | ((k[i].an && k[i].an()) ? MENUE_HAKEN : 0));
+        for (int q = 0; q < j; q++) h = (h ^ (uint8_t)e->text[q]) * 16777619u;
+        h = (h ^ (uint32_t)(e->art * 65536 + e->taste * 8 + e->mod)) * 16777619u;
+    }
+    if (h == alt && win == alt_win) return;
+    alt = h; alt_win = win;
+    win_menue(win, m, n);
+}
+
 static inline void leiste_zeichnen(int win, const lk_t* k, int n, int breite) {
+    leiste_menue(win, k, n);
     int xs[96], ys[96];
     if (n > 96) n = 96;
     int z = lk_layout(k, n, breite, xs, ys);
@@ -682,7 +784,7 @@ Nur der Teil zum Benutzen; der Rest der Datei ist die Umsetzung.
  *     speichern : 0 = Oeffnen (Datei muss existieren), 1 = Speichern
  *     ext       : Dateiendung als Filter ("BMP", mehrere mit ';': "BMP;PNG"), oder 0/"" fuer alle Dateien.
  *                 Beim Speichern wird sie angehaengt, falls kein Punkt im Namen ist.
- *     pfad      : Ein/Aus, mind. 260 Byte. Ein: Startordner ("C:\WIN95OS") oder
+ *     pfad      : Ein/Aus, mind. 260 Byte. Ein: Startordner (meist eigene_ordner()) oder
  *                 voller Pfad einer Datei (dann Ordner + Name vorbelegt).
  *                 Aus: voller Pfad der gewaehlten Datei.
  *   Rueckgabe: 1 = gewaehlt, 0 = abgebrochen, -1 = Fenster wurde geschlossen
@@ -696,6 +798,21 @@ Nur der Teil zum Benutzen; der Rest der Datei ist die Umsetzung.
 static int datei_dialog(int win, int bw, int bh, int speichern, const char* titel, const char* ext, char* pfad);
 ```
 
+# braucht.h (program needs a newer system / Programm braucht ein neueres System)
+
+For programs that use newer system calls. Since v0.3.5.
+
+Fuer Programme, die neuere Systemaufrufe nutzen. Ab v0.3.5.
+
+```c
+/* braucht_version(programm, version) - im SDK ab v0.3.5; die Meldung laeuft auch auf aelteren Systemen.
+ * Programme, die neue Systemaufrufe nutzen: fehlt der Aufruf im Kernel (-1), beim Start
+ * braucht_version("vX.Y.Z") - zeigt die Meldung in einem Fenster und beendet das Programm.
+ * Benutzt nur alte Aufrufe. Die Texte stehen hier in beiden Sprachen, weil die Tabelle eines
+ * aelteren Kernels sie nicht kennt. */
+static inline void braucht_version(const char* programm, const char* version);
+```
+
 # widgets.h (controls / Bedienelemente)
 
 Buttons, text fields, lists, check boxes ... the same controls as in the system. In programs, call `wg_fenster_setzen(win)` once before drawing.
@@ -704,7 +821,7 @@ Knoepfe, Textfelder, Listen, Haekchen ... dieselben Elemente wie im System. In P
 
 ## Bedienelemente
 
-Functions / Funktionen: `wg_knopf`, `wg_maus_zustand`, `wg_reg_leeren`, `wg_reg_bereich_leeren`, `wg_reg_fenster`, `wg_reg_schnappschuss`, `wg_reg_zurueckspielen`, `wg_fenster_versetzen`, `wg_zeiger_bereich`, `wg_zeiger_rahmen_ende`, `wg_zeiger_form`, `wg_reg_treffer`, `wg_reg_gedrueckt_gezeichnet`, `wg_reg_gezeichnet_zuruecksetzen`, `wg_knopf_getroffen`, `wg_haekchen`, `wg_haekchen_getroffen`, `wg_punkt`, `wg_punkt_getroffen`, `wg_textfeld_init`, `wg_textfeld_zeichnen`, `wg_textfeld_getroffen`, `wg_textfeld_taste`, `wg_textfeld_markieren`, `wg_textfeld_markierung`, `wg_textfeld_alles`, `wg_textfeld_maus`, `wg_textfeld_fenster_vergessen`, `wg_maus_flaeche`, `wg_hook_mods`, `wg_hook_ticks`, `wg_hook_zw_setzen`, `wg_hook_zw_lesen`, `wg_liste_init`, `wg_liste_zeichnen`, `wg_liste_klick`, `wg_liste_rollen`, `wg_liste_fenster_vergessen`, `wg_liste_rad`, `wg_rollbalken_zeichnen`, `wg_rollbalken_klick`, `wg_rollbalken_ziehen`, `wg_rollbalken_h_zeichnen`, `wg_rollbalken_h_klick`, `wg_rollbalken_h_ziehen`, `wg_gruppe`, `wg_text`
+Functions / Funktionen: `wg_knopf`, `wg_maus_zustand`, `wg_reg_leeren`, `wg_reg_bereich_leeren`, `wg_reg_fenster`, `wg_reg_schnappschuss`, `wg_reg_zurueckspielen`, `wg_fenster_versetzen`, `wg_zeiger_bereich`, `wg_zeiger_rahmen_ende`, `wg_zeiger_form`, `wg_reg_treffer`, `wg_reg_gedrueckt_gezeichnet`, `wg_reg_gezeichnet_zuruecksetzen`, `wg_knopf_getroffen`, `wg_haekchen`, `wg_haekchen_getroffen`, `wg_punkt`, `wg_punkt_getroffen`, `wg_textfeld_init`, `wg_textfeld_zeichnen`, `wg_textfeld_getroffen`, `wg_textfeld_taste`, `wg_textfeld_markieren`, `wg_textfeld_markierung`, `wg_textfeld_alles`, `wg_textfeld_maus`, `wg_textfeld_fenster_vergessen`, `wg_textfeld_aktiv_in`, `wg_maus_flaeche`, `wg_hook_mods`, `wg_hook_ticks`, `wg_hook_zw_setzen`, `wg_hook_zw_lesen`, `wg_liste_init`, `wg_liste_zeichnen`, `wg_liste_klick`, `wg_liste_rollen`, `wg_liste_fenster_vergessen`, `wg_liste_rad`, `wg_rollbalken_zeichnen`, `wg_rollbalken_klick`, `wg_rollbalken_ziehen`, `wg_rollbalken_h_zeichnen`, `wg_rollbalken_h_klick`, `wg_rollbalken_h_ziehen`, `wg_hakliste_zeichnen`, `wg_hakliste_klick`, `wg_hakliste_rad`, `wg_hakliste_ziehen`, `wg_gruppe`, `wg_text_breite`, `wg_text`
 
 ```c
 #ifndef WIDGETS_H
@@ -829,6 +946,7 @@ void wg_textfeld_alles(struct wg_textfeld* f);
  * mx/my = Koordinaten wie beim Zeichnen. art 0 = Druck, 1 = Bewegung bei gedrueckter Taste, 2 = Loslassen. 1 = ein Textfeld war betroffen. */
 int  wg_textfeld_maus(int fenster, int32_t mx, int32_t my, int art);
 void wg_textfeld_fenster_vergessen(int fenster);
+int  wg_textfeld_aktiv_in(int fenster);
 /* Eigene Eingabeflaeche (z.B. Editor-Textbereich): beim Zeichnen anmelden. Druck, Ziehen und Loslassen in der Flaeche rufen cb(ctx, art, mx, my)
  * (art 0 Druck, 1 Ziehen, 2 Loslassen; Koordinaten wie beim Zeichnen). Gilt fuer das Fenster aus wg_reg_fenster. */
 void wg_maus_flaeche(int32_t x, int32_t y, int32_t w, int32_t h, void (*cb)(int ctx, int art, int32_t mx, int32_t my), int ctx);
@@ -896,13 +1014,124 @@ int  wg_rollbalken_h_klick(int32_t x, int32_t y, uint32_t w, int gesamt, int sic
                            int* pos, int* zieh_versatz, int32_t mx, int32_t my);
 int  wg_rollbalken_h_ziehen(int32_t x, uint32_t w, int gesamt, int sichtbar, int zieh_versatz, int32_t mx);
 
+/* Haekchenliste mit Bildlaufleiste: beliebig viele Zeilen, Haekchen je Zeile. Koordinaten beim Zeichnen: ox/oy =
+ * Ursprung des Fensterinhalts, lx/ly = Lage darin; Klick, Ziehen und Rad rechnen mit Fensterinhalt-Koordinaten. */
+#define WG_HAKLISTE_H(zeilen) ((zeilen) * WG_ZEILE_H + 4)
+struct wg_hakliste {
+    int erster, zieh;                 /* oberste sichtbare Zeile; zieh: Schiebergriff + 1 (0 = nicht gezogen) */
+    int lx, ly, w, zeilen, anzahl;    /* zuletzt gezeichnet (zeilen 0 = nicht sichtbar) */
+};
+void wg_hakliste_zeichnen(struct wg_hakliste* l, int32_t ox, int32_t oy, int lx, int ly, int w, int zeilen,
+                          int anzahl, const int* gesetzt, void (*text)(int i, char* out, int max));
+/* Rueckgabe: Index der umgeschalteten Zeile, -2 = gerollt, -1 = daneben */
+int  wg_hakliste_klick(struct wg_hakliste* l, int* gesetzt, int32_t mx, int32_t my);
+void wg_hakliste_rad(struct wg_hakliste* l, int rasten);
+int  wg_hakliste_ziehen(struct wg_hakliste* l, int32_t my);   /* 1 = gerollt */
+
 /* ═══ Rahmen mit Beschriftung ═══ */
 void wg_gruppe(int32_t x, int32_t y, uint32_t w, uint32_t h,
                const char* titel);
 
 /* ═══ Beschriftung ═══ */
+uint32_t wg_text_breite(const char* t);   /* Breite des uebersetzten Texts in Pixeln */
 void wg_text(int32_t x, int32_t y, const char* text, int grau);
 
 #endif /* WIDGETS_H */
 ```
 
+# dreid.h (3D)
+
+Software 3D renderer; template `vorlage/dreidprobe.c`.
+
+3D-Zeichner in Software; Vorlage `vorlage/dreidprobe.c`.
+
+```c
+/*
+ * dreid.h — kleiner 3D-Zeichner fuer Win95OS-Programme (Software, ohne Grafikkarte).
+ *
+ * Ein Programm legt zwei Puffer an (Farbe 0x00RRGGBB und Tiefe als float), stellt eine
+ * Kamera ein, zeichnet Dreiecke und bringt das Bild mit gfx_blit() ins Fenster.
+ *
+ *   d3_bild g = { farbe, tiefe, breite, hoehe };
+ *   d3_kam k;  d3_kam_setzen(&k,  px,py,pz,  zx,zy,zz,  480);   (Kamera, Blickziel, Brennweite)
+ *   d3_himmel(&g, &k, 0x004A7CC4);                               (loescht auch die Tiefe)
+ *   d3_kasten(&g, &k,  0,0,0,  1,1,1,  0x00C03030);
+ *   gfx_blit(win, 0, 0, breite, hoehe, farbe);
+ *
+ * Achsen: x und z sind der Boden, y zeigt nach oben. Keine Systemaufrufe, keine libm:
+ * am PC pruefbar. Ehrlich: Flachschattierung je Dreieck, keine Texturen, keine Spiegelungen.
+ * Fahrzeug 3D, Ameisen 3D und Kommandant 3D benutzen denselben Zeichner.
+ */
+
+typedef struct {
+    uint32_t* vp;                /* Farbe, vw*vh */
+    float*    zb;                /* Tiefe, vw*vh */
+    int vw, vh;
+    uint32_t* kennung;           /* darf 0 sein; sonst je Pixel die Kennung des Getroffenen (zum Anklicken) */
+    uint32_t  marke;             /* Kennung, die die naechsten Dreiecke schreiben */
+} d3_bild;
+
+typedef struct {
+    float px, py, pz;            /* Position */
+    float fx, fy, fz;            /* vorwaerts */
+    float rx, ry, rz;            /* rechts */
+    float ux, uy, uz;            /* oben */
+    float f;                     /* Brennweite in Pixeln (Perspektive) */
+    float ortho;                 /* > 0: Parallelprojektion mit so vielen Pixeln je Einheit */
+} d3_kam;
+
+#define D3_ZN 0.15f              /* naeher als das wird abgeschnitten */
+#define D3_ORTHO_FERN 4000.0f    /* Parallelprojektion: groesste Tiefe */
+
+/* ───────── Rechnen ───────── */
+static float d3_abs(float x);
+static float d3_sqrt(float x);
+static float d3_min(float a, float b);
+static float d3_max(float a, float b);
+static float d3_klemm(float x, float lo, float hi);
+/* Sinus/Kosinus (Bogenmass), Genauigkeit fuer Zeichnen mehr als genug */
+static float d3_sin(float x);
+static float d3_cos(float x);
+static uint32_t d3_rgb(int r, int g, int b);
+static uint32_t d3_mix(uint32_t a, uint32_t b, int t256);
+static uint32_t d3_hell(uint32_t c, int f256);
+/* Kamera in (px,py,pz), Blick auf (zx,zy,zz) */
+static void d3_kam_setzen(d3_kam* k, float px, float py, float pz, float zx, float zy, float zz, float f);
+/* Welt -> Kameraraum */
+static void d3_cam(const d3_kam* k, float x, float y, float z, float* cx, float* cy, float* cz);
+/* Welt -> Bildschirm. 0 = hinter der Kamera */
+static int d3_punkt(const d3_bild* g, const d3_kam* k, float x, float y, float z, float* sx, float* sy);
+/* Strahl durch den Bildpunkt (sx,sy): Start und Richtung */
+static void d3_strahl(const d3_bild* g, const d3_kam* k, float sx, float sy, float o[3], float r[3]);
+/* Wohin am Boden (Ebene y = h) zeigt der Bildpunkt? 0 = gar nicht */
+static int d3_boden(const d3_bild* g, const d3_kam* k, float sx, float sy, float h, float* x, float* z);
+/* Dreieck in Bildschirmkoordinaten; i = Naehe (groesser = naeher).
+ * modus 0: Farbe + Tiefe schreiben; 1: nur abdunkeln (Schatten, Tiefe lesen) */
+static void d3_tri_s(const d3_bild* g, float x0, float y0, float i0, float x1, float y1, float i1,
+                     float x2, float y2, float i2, uint32_t c, int modus);
+/* Dreieck in Kameraraum, mit Nah-Clipping */
+static void d3_tri_k(const d3_bild* g, const d3_kam* k, const float* a, const float* b, const float* c, uint32_t col, int modus);
+/* Dreieck in Weltkoordinaten, flach beleuchtet, mit Dunst. Von beiden Seiten sichtbar.
+ * hell_extra: 0 = normal, positiv heller (256 = doppelt) */
+static void d3_tri_w(const d3_bild* g, const d3_kam* k, const float* a, const float* b, const float* c, uint32_t col, int hell_extra);
+static void d3_quad_w(const d3_bild* g, const d3_kam* k, const float* a, const float* b, const float* c, const float* d, uint32_t col, int hell_extra);
+/* Linie in Weltkoordinaten (ohne Tiefentest), Nah-Clipping */
+static void d3_linie_w(const d3_bild* g, const d3_kam* k, const float* a, const float* b, uint32_t col);
+/* Hintergrund: Verlauf von "oben" bis zur Dunstfarbe am Horizont. Loescht Tiefe und Kennung. */
+static void d3_himmel(const d3_bild* g, const d3_kam* k, uint32_t oben);
+/* Ist ein Kreis am Boden (grob) im Blick? */
+static int d3_sichtbar(const d3_kam* k, float x, float z, float r, float weit);
+/* waagrechtes Rechteck in Hoehe y */
+static void d3_flaeche(const d3_bild* g, const d3_kam* k, float x0, float z0, float x1, float z1, float y, uint32_t c);
+/* grosse Flaechen in Stuecke teilen, damit Dunst und Abschneiden stimmen */
+static void d3_teppich(const d3_bild* g, const d3_kam* k, float x0, float z0, float x1, float z1, float y, uint32_t c, float st);
+/* achsenparalleler Kasten (Boden wird nicht gezeichnet) */
+static void d3_kasten(const d3_bild* g, const d3_kam* k, float x0, float y0, float z0, float x1, float y1, float z1, uint32_t c);
+/* gedrehter Kasten: Mitte (x,z), Blickrichtung (vx,vz) mit Laenge 1; l = entlang, q = quer */
+static void d3_dreh_kasten(const d3_bild* g, const d3_kam* k, float x, float z, float vx, float vz,
+                           float l0, float l1, float y0, float y1, float q0, float q1, uint32_t c);
+/* Kegelstumpf, stehend: Radius r0 unten (y0), r1 oben (y1); r1 = 0 gibt einen Kegel */
+static void d3_kegel(const d3_bild* g, const d3_kam* k, float x, float z, float y0, float y1, float r0, float r1, int ecken, uint32_t c);
+/* Kugel / Ellipsoid aus wenigen Flaechen: Radien rx (x), ry (hoch), rz (z) */
+static void d3_kugel(const d3_bild* g, const d3_kam* k, float x, float y, float z, float rx, float ry, float rz, int ecken, uint32_t c);
+```

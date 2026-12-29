@@ -1,0 +1,8 @@
+# Paketbeschreibung zur 3D-Vorlage (alle Schluessel: programm-sdk/README.md)
+Name=3D-Probe
+Version=1.0
+Hersteller=Unbekannt
+Beschreibung=3D-Vorlage aus dem Programm-SDK
+Programm=DREIDPROBE.ELF|3D-Probe
+Rechte=Keine
+Daten=Nein

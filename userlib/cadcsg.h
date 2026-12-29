@@ -164,13 +164,38 @@ static struct cnode* cn_neu(void) {
     return n;
 }
 
+/* Trennebene waehlen: von einigen Kandidaten den, der (in einer Stichprobe) am wenigsten zerschneidet und gut teilt.
+ * Immer die erste Flaeche zu nehmen zerlegte z. B. Lochkreise in zehntausende Splitter. */
+static struct cpoly* bsp_waehlen(struct cpoly* list) {
+    int n = 0; for (struct cpoly* p = list; p; p = p->next) n++;
+    if (n <= 3) return list;
+    int schritt = n / 24 + 1, stich = n / 160 + 1, i = 0;
+    struct cpoly* best = list; long wert = -1;
+    for (struct cpoly* c = list; c; c = c->next, i++) {
+        if (i % schritt) continue;
+        long spalt = 0, vor = 0, hin = 0; int j = 0;
+        for (struct cpoly* p = list; p; p = p->next, j++) {
+            if (j % stich) continue;
+            int v = 0, h = 0;
+            for (int k = 0; k < p->n; k++) {
+                double d = c->nx * p->v[k].x + c->ny * p->v[k].y + c->nz * p->v[k].z - c->w;
+                if (d > CSG_EPS) v = 1; else if (d < -CSG_EPS) h = 1;
+            }
+            if (v && h) spalt++; else if (v) vor++; else if (h) hin++;
+        }
+        long w = spalt * 8 + (vor > hin ? vor - hin : hin - vor);
+        if (wert < 0 || w < wert) { wert = w; best = c; }
+    }
+    return best;
+}
+
 static void bsp_bauen(struct cnode* root, struct cpoly* list) {
     ca_sp = 0; ca_push(root, list);
     while (ca_sp > 0 && !ca_voll) {
         struct cwork w = ca_stk[--ca_sp];
         if (!w.list) continue;
         struct cnode* nd = w.nd;
-        if (!nd->hat) { nd->nx = w.list->nx; nd->ny = w.list->ny; nd->nz = w.list->nz; nd->w = w.list->w; nd->hat = 1; }
+        if (!nd->hat) { const struct cpoly* t = bsp_waehlen(w.list); nd->nx = t->nx; nd->ny = t->ny; nd->nz = t->nz; nd->w = t->w; nd->hat = 1; }
         struct cpoly *cf = 0, *cb = 0, *f = 0, *b = 0;
         struct cpoly* p = w.list;
         while (p) { struct cpoly* nx = p->next; ca_teilen(nd->nx, nd->ny, nd->nz, nd->w, p, &cf, &cb, &f, &b); p = nx; if (ca_voll) break; }
@@ -472,7 +497,7 @@ static int csg_netz(struct cpoly* list, struct csg_erg* erg) {
                     double d1 = ((PX(i) - PX(ip)) * (py - PY(ip)) - (PY(i) - PY(ip)) * (px - PX(ip))) * sgn;
                     double d2 = ((PX(in) - PX(i)) * (py - PY(i)) - (PY(in) - PY(i)) * (px - PX(i))) * sgn;
                     double d3v = ((PX(ip) - PX(in)) * (py - PY(in)) - (PY(ip) - PY(in)) * (px - PX(in))) * sgn;
-                    if (d1 > 1e-12 && d2 > 1e-12 && d3v > 1e-12) frei = 0;
+                    if (d1 > 1e-12 && d2 > 1e-12 && d3v > -1e-12) frei = 0;   /* auch ein Punkt genau auf der Diagonale sperrt */
                 }
                 if (frei) ear = i;
             }

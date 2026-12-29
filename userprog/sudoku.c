@@ -197,7 +197,7 @@ static int verwerfen_ok(void) {
     return 0;
 }
 static void speichern_unter(void) {
-    char p[260]; scopy(p, pfad[0] ? pfad : "C:\\WIN95OS", 260);
+    char p[260]; scopy(p, pfad[0] ? pfad : eigene_ordner(), 260);
     int r = datei_dialog(win, KLIENT_B, KLIENT_H, 1, "Spielstand speichern (.SDK)", "SDK", p);
     if (r < 0) { win_destroy(win); sys_exit(); }
     if (r == 1) {
@@ -212,7 +212,7 @@ static void speichern(void) {
 }
 static void laden_dialog(void) {
     if (!verwerfen_ok()) return;
-    char p[260]; scopy(p, pfad[0] ? pfad : "C:\\WIN95OS", 260);
+    char p[260]; scopy(p, pfad[0] ? pfad : eigene_ordner(), 260);
     int r = datei_dialog(win, KLIENT_B, KLIENT_H, 0, "Spielstand laden (.SDK)", "SDK", p);
     if (r < 0) { win_destroy(win); sys_exit(); }
     if (r == 1) { const char* f = laden_pfad(p); melde(f ? f : "Geladen."); }

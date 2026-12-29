@@ -3,6 +3,7 @@
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+#include "spielnetz.h"
 #include "framebuffer.h"
 #include "richtlinien.h"
 #include "fb_wc.h"
@@ -2012,6 +2013,7 @@ void kmain(struct boot_info* binfo) {
         { extern void drucker_ui_tick(void); drucker_ui_tick(); }
         freigabe_ui_tick();
         dateifreigabe_ui_tick();
+        spielnetz_tick();
         { extern void update_reste_tick(void); update_reste_tick(); }
         { extern void hardwarebericht_tick(void); hardwarebericht_tick(); }
         { extern void zeitabgleich_tick(void); zeitabgleich_tick(); }

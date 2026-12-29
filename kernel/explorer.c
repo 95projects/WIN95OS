@@ -1700,8 +1700,8 @@ static void explorer_datei_drucken(const char* voller_pfad, const char* name) {
  * explorer_symbol_fuer() waehlt anhand derselben Art das Symbol. Neue Endungen nur HIER eintragen. */
 enum ex_art {
     EXA_UNBEKANNT = 0, EXA_TEXT, EXA_EINST_TEXT, EXA_PAINT, EXA_PROGRAMM, EXA_MSIX, EXA_PKG, EXA_DEB, EXA_BATCH,
-    EXA_WORDPAD, EXA_REG, EXA_WAV, EXA_VIDEO, EXA_CAD, EXA_HEX, EXA_EINST_HEX, EXA_ARCHIV, EXA_SUDOKU, EXA_MINIC,
-    EXA_TREIBER, EXA_KALENDER, EXA_DOK, EXA_EBENEN, EXA_BILD, EXA_PDF, EXA_EML, EXA_HTML, EXA_SCHRIFT, EXA_SMS
+    EXA_WORDPAD, EXA_REG, EXA_WAV, EXA_VIDEO, EXA_CAD, EXA_HEX, EXA_EINST_HEX, EXA_ARCHIV, EXA_SUDOKU, EXA_WUERFEL, EXA_MINIC,
+    EXA_TREIBER, EXA_AMEISEN, EXA_KOMMANDANT, EXA_KALENDER, EXA_DOK, EXA_EBENEN, EXA_BILD, EXA_PDF, EXA_EML, EXA_HTML, EXA_SCHRIFT, EXA_SMS
 };
 static enum ex_art explorer_zuordnung(const char* name) {
     if (explorer_endet_auf(name, ".TXT")) return EXA_TEXT;
@@ -1736,6 +1736,9 @@ static enum ex_art explorer_zuordnung(const char* name) {
         explorer_endet_auf(name, ".TAR") || explorer_endet_auf(name, ".ISO") || explorer_endet_auf(name, ".IMG") ||
         explorer_endet_auf(name, ".IMA") || explorer_endet_auf(name, ".FLP") || explorer_endet_auf(name, ".VFD")) return EXA_ARCHIV;
     if (explorer_endet_auf(name, ".SDK")) return EXA_SUDOKU;
+    if (explorer_endet_auf(name, ".WWF")) return EXA_WUERFEL;   /* Welt von Wuerfelwerk */
+    if (explorer_endet_auf(name, ".AMS")) return EXA_AMEISEN;   /* Spielstaende der losen Spiele (die 3D-Pakete melden .A3S/.K3S selbst an) */
+    if (explorer_endet_auf(name, ".KMS")) return EXA_KOMMANDANT;
     if (explorer_endet_auf(name, ".MC")) return EXA_MINIC;
     if (explorer_endet_auf(name, ".W95D")) return EXA_TREIBER;
     if (explorer_endet_auf(name, ".KAL")) return EXA_KALENDER;
@@ -1914,6 +1917,19 @@ void explorer_datei_oeffnen(const char* voller_pfad, const char* name) {
         break;
     case EXA_SUDOKU:
         explorer_mit_programm_oeffnen("SUDOKU.ELF", voller_pfad);       /* Sudoku-Spielstand */
+        break;
+    case EXA_WUERFEL: {
+        /* Wuerfelwerk gibt es nur als Paket: nicht installiert -> der Installationsdialog */
+        char p[260];
+        if (paket_endung_start(name, p, sizeof p)) elf_load_and_run_arg(p, p, voller_pfad);
+        else paket_dialog_oeffnen("\\Pakete\\WUERFELWERK.PKG");
+        break;
+    }
+    case EXA_AMEISEN:
+        explorer_mit_programm_oeffnen("AMEISEN.ELF", voller_pfad);      /* Spielstand Ameisenreich */
+        break;
+    case EXA_KOMMANDANT:
+        explorer_mit_programm_oeffnen("KOMMANDANT.ELF", voller_pfad);   /* Spielstand Kommandant */
         break;
     case EXA_MINIC:
         explorer_mit_programm_oeffnen("MINIC.ELF", voller_pfad);        /* MiniC-Programme */

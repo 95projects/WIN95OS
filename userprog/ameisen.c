@@ -3,7 +3,7 @@
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-/* ameisen.c — Ameisenreich fuer Win95OS: Ameisenkolonie in Echtzeit (inspiriert von "Empires of the Undergrowth").
+/* ameisen.c — Ameisenreich fuer Win95OS: Ameisenkolonie in Echtzeit.
  * Nahrung sammeln, Nachwuchs bruten, Kammern graben, Wildtiere jagen und das gegnerische Nest erobern.
  * Spielregeln und KI: userlib/ameisenkern.h (am PC geprueft, tools/ameisen_test.c).
  * Bedienung: Maus (Links: waehlen/Rahmen, Rechts: Befehl) ODER nur Tastatur (Pfeile = Cursor, Leertaste = waehlen,
@@ -13,6 +13,7 @@
 #include "leiste.h"
 #include "ameisenkern.h"
 #include "spielton.h"
+#include "spielstand.h"
 
 #define TS 12                          /* Pixel je Kachel */
 #define VW (AK_W * TS)                 /* 552 */
@@ -371,9 +372,56 @@ static void cursor_wirkt(int befehl) {
     else meld("Hier ist keine eigene Ameise.");
 }
 
+static void dirty_setzen(void) { dirty = 1; }
+static void stand_weiter(void) { sim_letzte = sys_get_ticks(); sim_acc = 0; drag = 0; }
+static void stand_ok(const char* t) { meld(t); }
+/* ───────── Spielstaende ───────── */
+typedef struct { int szen, curx, cury, tempo; } stand_t;
+static void stand_speichern(void) {
+    char p[260];
+    if (!(modus == M_PLAY)) { spst_melden(win, KLIENT_B, LH + VH + INFO_H, "Es laeuft kein Spiel."); dirty_setzen(); return; }
+    int r = spst_waehlen(win, KLIENT_B, LH + VH + INFO_H, 1, "AMS", p);
+    if (r < 0) { win_destroy(win); sys_exit(); }
+    if (r == 1) {
+        stand_t z; z.szen = szen; z.curx = curx; z.cury = cury; z.tempo = tempo;
+        if (spst_schreiben(p, "AMS1", W, sizeof *W, &z, sizeof z) == 0) stand_ok("Spielstand gespeichert.");
+        else spst_melden(win, KLIENT_B, LH + VH + INFO_H, "Speichern nicht moeglich.");
+    }
+    stand_weiter(); dirty_setzen();
+}
+static void stand_laden(const char* p) {
+    stand_t z;
+    int r = spst_lesen(p, "AMS1", W, sizeof *W, &z, sizeof z);
+    if (r != SPST_OK) spst_melden(win, KLIENT_B, LH + VH + INFO_H, spst_text(r));
+    else {
+        szen = z.szen % 3; msel = szen; curx = z.curx; cury = z.cury; tempo = z.tempo >= 1 && z.tempo <= 3 ? z.tempo : 1; tempo_txt[6] = (char)('0' + tempo);
+        modus = M_PLAY; pause_an = 1; amode = 0; kbd = 0; hilfe = 0; drag = 0; ende_rekord = 0; ende_punkte = 0;
+        sel_leeren(); gelaende_zeichnen();
+        stand_ok("Spielstand geladen. Das Spiel ist angehalten.");
+    }
+    stand_weiter(); dirty_setzen();
+}
+static void stand_waehlen_laden(void) {
+    char p[260];
+    int r = spst_waehlen(win, KLIENT_B, LH + VH + INFO_H, 0, "AMS", p);
+    if (r < 0) { win_destroy(win); sys_exit(); }
+    if (r == 1) stand_laden(p);
+    else { stand_weiter(); dirty_setzen(); }
+}
+static int stand_ext(const char* p) {
+    int n = 0; while (p[n]) n++;
+    const char* e = ".AMS";
+    int l = 0; while (e[l]) l++;
+    if (n < l) return 0;
+    for (int i = 0; i < l; i++) { char c = p[n - l + i]; if (c >= 'a' && c <= 'z') c = (char)(c - 32); if (c != e[i]) return 0; }
+    return 1;
+}
 static void taste(int c, int m) {
-    (void)m;
     if (st_taste(c)) { dirty = 1; return; }
+    if (m & MOD_STRG) {                          /* Spielstaende: Strg+S speichern, Strg+O laden */
+        if (c == 's' || c == 'S') { stand_speichern(); return; }
+        if (c == 'o' || c == 'O') { stand_waehlen_laden(); return; }
+    }
     if (c >= 'A' && c <= 'Z') c += 32;
     if (modus == M_MENU) {
         if (c == KEY_HOCH) { msel = (msel + 2) % 3; dirty = 1; }
@@ -425,7 +473,7 @@ static int kann_major(void) { return modus == M_PLAY && W->nest[0].nahrung >= AK
 static int kann_kammer(void) { return modus == M_PLAY && W->nest[0].kammer_t == 0 && W->nest[0].kammern < AK_KAMMER_MAX && W->nest[0].nahrung >= ak_kammer_kosten(W, 0); }
 
 static lk_t K[] = {
-    {"Neu", 'n', 0, 0, 0}, {"Pause", 'p', 0, an_pause, spielt}, {"Menue", 'm', 0, 0, 0}, {tempo_txt, 't', 0, 0, spielt}, {"Hilfe", 'i', 0, 0, 0}, LK_TRENNER,
+    {"Neu", 'n', 0, 0, 0}, {"Speichern", 's', MOD_STRG, 0, 0}, {"Laden", 'o', MOD_STRG, 0, 0}, {"Pause", 'p', 0, an_pause, spielt}, {"Menue", 'm', 0, 0, 0}, {tempo_txt, 't', 0, 0, spielt}, {"Hilfe", 'i', 0, 0, 0}, LK_TRENNER,
     {txt_arb, 'a', 0, 0, kann_arb}, {txt_sold, 's', 0, 0, kann_sold}, {txt_major, 'g', 0, 0, kann_major}, {txt_kammer, 'k', 0, 0, kann_kammer}, LK_TRENNER,
     {"Soldaten", 'e', 0, 0, spielt}, {"Arbeiter", 'w', 0, 0, spielt}, {"Alle", 'q', 0, 0, spielt}, {"Abwaehlen", 27, 0, 0, spielt}, LK_TRENNER,
     {"Angriffsmarsch", 'f', 0, an_amode, spielt}, {"Zum Nest", 'h', 0, 0, spielt}, {"Sammeln", 'v', 0, 0, spielt}, LK_TRENNER,
@@ -620,6 +668,7 @@ void _start(void) {
     for (int i = 0; i < 3; i++) best[i] = sp_hi_laden(HI_NAME[i]);
     ak_neues_spiel(W, 0, 1);               /* Hintergrund fuer das Menue */
     gelaende_zeichnen();
+    { static char arg[264]; if (start_arg(arg, sizeof arg) > 0 && stand_ext(arg)) stand_laden(arg); }
     struct event e;
     int laeuft = 1;
     while (laeuft) {

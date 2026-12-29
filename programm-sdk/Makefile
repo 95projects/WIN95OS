@@ -3,6 +3,7 @@
 #
 #   make                         baut die Vorlage            -> build/TEXTANZEIGE.ELF
 #   make PROG=vorlage/tonprobe   baut die Ton-Vorlage        -> build/TONPROBE.ELF
+#   make PROG=vorlage/dreidprobe baut die 3D-Vorlage         -> build/DREIDPROBE.ELF
 #   make PROG=eigene/meinprog    baut eigene/meinprog.c      -> build/MEINPROG.ELF
 #   make paket [PROG=...]        baut zusaetzlich das Paket  -> build/<NAME>.PKG (braucht <PROG>.inf)
 #   make neu NAME=meinprog       legt eigene/meinprog.c + .inf als Kopie der Vorlage an
@@ -30,7 +31,7 @@ CFLAGS  = -ffreestanding -nostdlib -static -I$(WIN95OS)/userlib -I$(WIN95OS)/ker
 LIB_SRC = $(WIN95OS)/userlib/w95lib.c $(WIN95OS)/userlib/framebuffer_user.c \
           $(WIN95OS)/kernel/widgets.c $(WIN95OS)/kernel/font.c $(WIN95OS)/kernel/font_gross.c \
           $(WIN95OS)/kernel/textedit.c
-LIB_HDR = $(WIN95OS)/userlib/w95lib.h $(WIN95OS)/userlib/leiste.h $(WIN95OS)/userlib/dateidialog.h \
+LIB_HDR = $(WIN95OS)/userlib/w95lib.h $(WIN95OS)/userlib/leiste.h $(WIN95OS)/userlib/dateidialog.h $(WIN95OS)/userlib/braucht.h $(WIN95OS)/userlib/dreid.h \
           $(WIN95OS)/userlib/framebuffer.h $(WIN95OS)/kernel/widgets.h
 
 .PHONY: all paket neu referenz clean

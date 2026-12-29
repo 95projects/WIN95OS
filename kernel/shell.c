@@ -105,6 +105,7 @@ static int  cmd_len = 0;
 
 /* Aktuelles Verzeichnis */
 static char current_path[260] = "C:\\";
+static char lw_pfad[26][260];   /* zuletzt benutzter Ordner je Laufwerk (A..Z) */
 
 /* Vorwaertsdeklaration — Definition weiter unten, aber cmd_type
  * (die es frueher braucht) hatte vorher eine eigene, doppelte und
@@ -214,6 +215,7 @@ struct shell_slot {
     int  cursor_col, cursor_row, view_top, auto_folgen, cmd_len, diskpart_aktiv, breite, hoehe;
     char cmd_buf[CMD_MAX_LEN];
     char current_path[260];
+    char lw_pfad[26][260];
 };
 static struct shell_slot shell_slots[SHELL_MAX_FENSTER];
 static int shell_slots_init = 0;
@@ -232,6 +234,7 @@ static void shell_slot_sichern(int i) {
     o->cmd_len = cmd_len; o->diskpart_aktiv = diskpart_aktiv; o->breite = shell_breite; o->hoehe = shell_hoehe;
     memcpy(o->cmd_buf, cmd_buf, sizeof cmd_buf);
     memcpy(o->current_path, current_path, sizeof current_path);
+    memcpy(o->lw_pfad, lw_pfad, sizeof lw_pfad);
 }
 static void shell_slot_laden(int i) {
     struct shell_slot* o = &shell_slots[i];
@@ -242,6 +245,7 @@ static void shell_slot_laden(int i) {
     shell_breite = o->breite ? o->breite : SHELL_START_COLS; shell_hoehe = o->hoehe ? o->hoehe : SHELL_START_ROWS;
     memcpy(cmd_buf, o->cmd_buf, sizeof cmd_buf);
     memcpy(current_path, o->current_path, sizeof current_path);
+    memcpy(lw_pfad, o->lw_pfad, sizeof lw_pfad);
 }
 /* Fenster id zum aktiven machen (Zustand umladen). Liefert den Slot oder -1. */
 static int shell_umschalten(int id) {
@@ -291,6 +295,7 @@ static void cmd_help(void) {
     shell_print_line("Befehle (Gross/klein egal, Bild hoch/runter blaettert):");
     shell_print_line("Dateien und Ordner");
     shell_print_line("  dir [pfad\\*.txt] [/a]  cd <pfad>  cd ..  cd \\   Inhalt zeigen ([H]/[S] = Attribut), Ordner wechseln");
+    shell_print_line("  <laufwerk>:             Laufwerk wechseln, z.B. D:");
     shell_print_line("  tree [pfad]             Ordnerbaum");
     shell_print_line("  type <datei>            Datei anzeigen");
     shell_print_line("  find \"text\" <datei>     Zeilen mit dem Text (auch: findstr)");
@@ -1137,6 +1142,31 @@ static void cmd_trim(const char* arg) {
     else shell_print_line(tr("Fehler: TRIM wurde nicht angenommen oder das Laufwerk ist nicht eingehaengt."));
 }
 
+/* Laufwerke wie unter Windows: "D:" wechselt, je Laufwerk bleibt der zuletzt benutzte Ordner gemerkt.
+ * lw_merken() vor jedem Wechsel; lw_wechseln() liefert 0, wenn es das Laufwerk nicht gibt. */
+static void lw_merken(void) {
+    char b = current_path[0]; if (b >= 'a' && b <= 'z') b = (char)(b - 32);
+    if (b >= 'A' && b <= 'Z' && current_path[1] == ':') text_kopie(lw_pfad[b - 'A'], 260, current_path);
+}
+static int lw_wechseln(char b) {
+    if (b >= 'a' && b <= 'z') b = (char)(b - 32);
+    if (!vfs_laufwerk_gemountet(b)) {
+        char da[27], z[96]; int n = vfs_laufwerke_auflisten(da, 26), p = 0;
+        shell_print_line(tr("Das angegebene Laufwerk wurde nicht gefunden."));
+        for (int i = 0; i < n && p < 80; i++) { z[p++] = da[i]; z[p++] = ':'; z[p++] = ' '; }
+        z[p] = 0;
+        shell_print(tr("Vorhandene Laufwerke: ")); shell_print_line(z);
+        return 0;
+    }
+    lw_merken();
+    const char* alt = lw_pfad[b - 'A'];
+    char ohne[260]; text_kopie(ohne, sizeof ohne, alt);        /* vfs_exists ohne den Schlussstrich pruefen */
+    { int n = (int)strlen(ohne); if (n > 3 && ohne[n - 1] == '\\') ohne[n - 1] = 0; }
+    if (ohne[0] && vfs_exists(ohne)) text_kopie(current_path, sizeof current_path, alt);
+    else { current_path[0] = b; current_path[1] = ':'; current_path[2] = '\\'; current_path[3] = 0; }
+    return 1;
+}
+
 static void cmd_cd(const char* dirname) {
     if (!dirname || !dirname[0]) {
         shell_print_line(current_path);
@@ -1160,9 +1190,7 @@ static void cmd_cd(const char* dirname) {
     }
 
     if (strcmp(dirname, "\\") == 0 || strcmp(dirname, "/") == 0) {
-        current_path[0] = 'C';
-        current_path[1] = ':';
-        current_path[2] = '\\';
+        current_path[2] = '\\';                     /* Stammordner des aktuellen Laufwerks */
         current_path[3] = 0;
         return;
     }
@@ -1186,6 +1214,18 @@ static void cmd_cd(const char* dirname) {
         if (dlen >= (int)sizeof(test_path)) dlen = sizeof(test_path) - 1;
         memcpy(test_path, dirname, dlen);
         test_path[dlen] = 0;
+        if (dirname[1] != ':' && dirname[1] != '\\' && dlen + 3 < (int)sizeof(test_path)) {   /* "\Ordner": auf dem aktuellen Laufwerk */
+            memmove(test_path + 2, test_path, (size_t)dlen + 1);
+            test_path[0] = current_path[0]; test_path[1] = ':'; dlen += 2;
+        }
+        if (test_path[1] == ':' && test_path[0] >= 'a' && test_path[0] <= 'z') test_path[0] = (char)(test_path[0] - 32);
+        while (dlen > 3 && test_path[dlen - 1] == '\\') test_path[--dlen] = 0;
+        /* "cd D:" = Laufwerk wechseln (gemerkter Ordner), "cd D:\" = dessen Stammordner */
+        if (test_path[1] == ':' && (dlen == 2 || (dlen == 3 && test_path[2] == '\\'))) {
+            int stamm = dlen == 3;
+            if (lw_wechseln(test_path[0]) && stamm) { current_path[2] = '\\'; current_path[3] = 0; }
+            return;
+        }
         plen = 0;   /* siehe Zusammenbau von current_path weiter unten */
     } else {
         plen = strlen(current_path);
@@ -1213,6 +1253,7 @@ static void cmd_cd(const char* dirname) {
         }
     }
 
+    lw_merken();
     memcpy(current_path, test_path, plen + dlen);
     current_path[plen + dlen] = '\\';
     current_path[plen + dlen + 1] = 0;
@@ -1252,6 +1293,9 @@ static void pfad_bauen(const char* name, char* out) {
                        name[0] == '\\' || name[0] == '/';
     if (ist_absolut) {
         int nlen = strlen(name);
+        if (name[1] != ':' && name[1] != '\\') {          /* "\Ordner\datei": auf dem aktuellen Laufwerk, nicht auf C: */
+            *out++ = current_path[0]; *out++ = ':';
+        }
         memcpy(out, name, nlen);
         out[nlen] = 0;
         return;
@@ -2937,6 +2981,12 @@ static void execute_command(void) {
 
     if (*cmd == 0) return;
 
+    /* "D:" allein wechselt das Laufwerk */
+    if (((cmd[0] >= 'a' && cmd[0] <= 'z') || (cmd[0] >= 'A' && cmd[0] <= 'Z')) && cmd[1] == ':') {
+        int i = 2; while (cmd[i] == ' ') i++;
+        if (cmd[i] == 0) { lw_wechseln(cmd[0]); return; }
+    }
+
     /* Programm in Anfuehrungszeichen ("C:\Program Files\dotnet\dotnet.exe" Datei.dll): wie unter Windows; gleicher Weg wie "run" */
     if (*cmd == '"') {
         char zeile[CMD_MAX_LEN]; int k = 0;
@@ -3592,6 +3642,7 @@ static void shell_neues_fenster(void) {
     shell_breite = SHELL_START_COLS; shell_hoehe = SHELL_START_ROWS;
     diskpart_aktiv = 0;
     strcpy(current_path, "C:\\");
+    memset(lw_pfad, 0, sizeof lw_pfad);
     shell_print_line("Win95OS Eingabeaufforderung");
     shell_print_line("Tippe 'help' fuer Hilfe.");
     shell_print_line("");

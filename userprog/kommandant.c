@@ -3,7 +3,7 @@
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-/* kommandant.c — Kommandant fuer Win95OS: Echtzeitstrategie im Stil von Supreme Commander.
+/* kommandant.c — Kommandant fuer Win95OS: Echtzeitstrategie mit fliessender Wirtschaft.
  * Base bauen (Masse + Energie), Fabriken, Land-/Luft-/Experimentaleinheiten, KI-Gegner; Ziel: gegnerischen
  * Kommandanten (ACU) ausschalten. Spielregeln/KI: userlib/rtskern.h (am PC geprueft, tools/rts_test.c).
  * Bedienung: Maus (Links: waehlen/Rahmen, Rechts: Befehl, Rad: Zoom) ODER nur Tastatur (Pfeile = Bild,
@@ -15,6 +15,7 @@
 #include "leiste.h"
 #include "rtskern.h"
 #include "spielton.h"
+#include "spielstand.h"
 
 #define VW 560                       /* Kartenansicht (Pixel) */
 #define VH 300
@@ -35,6 +36,7 @@ static int modus = M_MENU, szen = 0, msel = 0, pause_an = 0, tempo = 1, rand_an 
 static int camx, camy, zi = 0;
 static int mx = -1, my = -1, zeiger = 0;          /* letzte Mausposition (Fenster), zeiger = Maus in der Karte aktiv */
 static int plac = -1, amode = 0;                  /* Bauplatzwahl / Angriffsbewegung */
+static int verbraucht = 0;                  /* dieser Tastendruck hat schon gewirkt (Bauplatz, Angriffsziel): kein Ziehen daraus machen */
 static int drag = 0, drag_x0, drag_y0, drag_bewegt = 0, mm_drag = 0;
 static uint64_t letzter_klick = 0; static int letzter_ent = -1;
 static int best[3];
@@ -347,9 +349,58 @@ static void waehle_zyklisch(int* pos, int modus_k) {      /* 0 Ingenieure, 1 Fab
     meld(modus_k == 0 ? "Keine Ingenieure" : modus_k == 1 ? "Keine Fabrik" : "Keine Einheiten");
 }
 
+static void dirty_setzen(void) { dirty = 1; }
+static void stand_weiter(void) { sim_letzte = sys_get_ticks(); sim_acc = 0; drag = 0; mm_drag = 0; }
+static void stand_ok(const char* t) { meld(t); }
+/* ───────── Spielstaende ───────── */
+typedef struct { int szen, camx, camy, zi, tempo; } stand_t;
+static void stand_speichern(void) {
+    char p[260];
+    if (!(modus == M_PLAY)) { spst_melden(win, KLIENT_B, LH + VH + PHH, "Es laeuft kein Spiel."); dirty_setzen(); return; }
+    int r = spst_waehlen(win, KLIENT_B, LH + VH + PHH, 1, "KMS", p);
+    if (r < 0) { win_destroy(win); sys_exit(); }
+    if (r == 1) {
+        stand_t z; z.szen = szen; z.camx = camx; z.camy = camy; z.zi = zi; z.tempo = tempo;
+        if (spst_schreiben(p, "KMS1", W, sizeof *W, &z, sizeof z) == 0) stand_ok("Spielstand gespeichert.");
+        else spst_melden(win, KLIENT_B, LH + VH + PHH, "Speichern nicht moeglich.");
+    }
+    stand_weiter(); dirty_setzen();
+}
+static void stand_laden(const char* p) {
+    stand_t z;
+    int r = spst_lesen(p, "KMS1", W, sizeof *W, &z, sizeof z);
+    if (r != SPST_OK) spst_melden(win, KLIENT_B, LH + VH + PHH, spst_text(r));
+    else {
+        szen = z.szen % 3; msel = szen; camx = z.camx; camy = z.camy; zi = z.zi; tempo = z.tempo >= 1 && z.tempo <= 3 ? z.tempo : 1; tempo_txt[6] = (char)('0' + tempo);
+        sel_leeren(); plac = -1; amode = 0; ende_neu_rekord = 0; marke_t = 0; letzter_ent = -1; cyc_ing = cyc_fab = cyc_all = 0;
+        for (int y = 0; y < RK_H; y++) for (int x = 0; x < RK_W; x++)
+            mm_ter[y * RK_W + x] = W->ter[y][x] == T_GRAS ? 0x3F7A3A : (W->ter[y][x] == T_FELS ? 0x777780 : 0x2A5C9E);
+        modus = M_PLAY; pause_an = 1; kamera_klemmen();
+        stand_ok("Spielstand geladen. Das Spiel ist angehalten.");
+    }
+    stand_weiter(); dirty_setzen();
+}
+static void stand_waehlen_laden(void) {
+    char p[260];
+    int r = spst_waehlen(win, KLIENT_B, LH + VH + PHH, 0, "KMS", p);
+    if (r < 0) { win_destroy(win); sys_exit(); }
+    if (r == 1) stand_laden(p);
+    else { stand_weiter(); dirty_setzen(); }
+}
+static int stand_ext(const char* p) {
+    int n = 0; while (p[n]) n++;
+    const char* e = ".KMS";
+    int l = 0; while (e[l]) l++;
+    if (n < l) return 0;
+    for (int i = 0; i < l; i++) { char c = p[n - l + i]; if (c >= 'a' && c <= 'z') c = (char)(c - 32); if (c != e[i]) return 0; }
+    return 1;
+}
 static void taste(int c, int m) {
-    (void)m;
     if (st_taste(c)) { dirty = 1; return; }
+    if (m & MOD_STRG) {                          /* Spielstaende: Strg+S speichern, Strg+O laden */
+        if (c == 's' || c == 'S') { stand_speichern(); return; }
+        if (c == 'o' || c == 'O') { stand_waehlen_laden(); return; }
+    }
     if (c >= 'A' && c <= 'Z') c += 32;
     if (modus == M_MENU) {
         if (c == KEY_HOCH) { msel = (msel + 2) % 3; dirty = 1; }
@@ -393,7 +444,7 @@ static int an_pause(void) { return pause_an; }
 static int an_rand(void) { return rand_an; }
 static int an_amode(void) { return amode; }
 static lk_t K[] = {
-    {"Neu", 'n', 0, 0, 0}, {"Pause", 'p', 0, an_pause, 0}, {"Menue", 'm', 0, 0, 0}, LK_TRENNER,
+    {"Neu", 'n', 0, 0, 0}, {"Speichern", 's', MOD_STRG, 0, 0}, {"Laden", 'o', MOD_STRG, 0, 0}, {"Pause", 'p', 0, an_pause, 0}, {"Menue", 'm', 0, 0, 0}, LK_TRENNER,
     {"Zoom+", '+', 0, 0, 0}, {"Zoom-", '-', 0, 0, 0}, {tempo_txt, 't', 0, 0, 0}, {"Rand", 'r', 0, an_rand, 0}, LK_TRENNER,
     {"ACU", 'c', 0, 0, 0}, {"Armee", 'a', 0, 0, 0}, {"Ing", 'e', 0, 0, 0}, {"Fabrik", 'f', 0, 0, 0}, {"Naechste", 'u', 0, 0, 0}, LK_TRENNER,
     {"Stopp", 's', 0, 0, 0}, {"AngBew", 'g', 0, an_amode, 0}, {"Abbruch", 'x', 0, 0, 0}, {"Befehl", 13, 0, 0, 0}, LK_TRENNER, ST_LEISTE,
@@ -743,8 +794,8 @@ static void klick(int x, int y) {
     zeiger = 1; mx = x; my = y + LH;
     if (y < VH) {
         if (y < HUD) return;
-        if (plac >= 0) { bau_platzieren(wxs(x), wys(y)); return; }
-        if (amode) { befehl_an(wxs(x), wys(y)); return; }
+        if (plac >= 0) { verbraucht = 1; bau_platzieren(wxs(x), wys(y)); return; }
+        if (amode) { verbraucht = 1; befehl_an(wxs(x), wys(y)); return; }
         drag = 1; drag_x0 = x; drag_y0 = y; drag_bewegt = 0;
         return;
     }
@@ -792,7 +843,7 @@ static void bewegt(int x, int y) {
     if (drag) {
         if (rk_abs(x - drag_x0) + rk_abs(vy - drag_y0) > 5) drag_bewegt = 1;
         dirty = 1;
-    } else if (mouse_left_held() && !mm_drag && plac < 0 && !amode && vy >= HUD && vy < VH && zeiger) {
+    } else if (mouse_left_held() && !verbraucht && !mm_drag && plac < 0 && !amode && vy >= HUD && vy < VH && zeiger) {
         /* Falls das Klick-Ereignis erst beim Loslassen kommt: Ziehen trotzdem ab hier beginnen */
         drag = 1; drag_x0 = x; drag_y0 = vy; drag_bewegt = 1;
     }
@@ -811,6 +862,7 @@ void _start(void) {
     sp_seed();
     for (int i = 0; i < 3; i++) best[i] = sp_hi_laden(HI_NAME[i]);
     rk_neues_spiel(W, 0);
+    { static char arg[264]; if (start_arg(arg, sizeof arg) > 0 && stand_ext(arg)) stand_laden(arg); }
     struct event e;
     int laeuft = 1;
     while (laeuft) {
@@ -825,6 +877,7 @@ void _start(void) {
         }
         if (drag && !mouse_left_held()) { drag_ende(); }
         if (mm_drag && !mouse_left_held()) mm_drag = 0;
+        if (!mouse_left_held()) verbraucht = 0;
         if (modus == M_PLAY) {
             /* Bildlauf am Rand (nur wenn die Maus aktiv in der Karte ist) */
             if (rand_an && zeiger && !drag && mx >= 0) {

@@ -3,6 +3,7 @@
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+#include "spieleingabe.h"
 #include "cursor.h"
 #include "framebuffer.h"
 #include "string.h"
@@ -217,6 +218,7 @@ int cursor_form_geaendert(void) { return (unsigned)aktuelle_form != gezeichnete_
 
 void cursor_draw(int32_t x, int32_t y) {
     hintergrund_zurueck();
+    if (spiel_maus_gefangen()) return;
     gezeichnete_form = (unsigned)aktuelle_form;
     const struct fbmp* f = form_von(aktuelle_form);
     int k = skala, off = schatten_an ? schatten_versatz(k) : 0;

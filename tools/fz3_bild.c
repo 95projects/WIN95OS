@@ -23,9 +23,9 @@ static void bild(const char* n, float dist, float hoch, float gier, int gitter) 
     f3_dir d = f3_fahrtrichtung(&W);
     float c = f3_cos(gier), s = f3_sin(gier);
     float dx = d.fx * c - d.fz * s, dz = d.fx * s + d.fz * c;
-    b3_bild g = { px, zb, VW, VH };
-    b3_kam k; b3_kam_setzen(&k, x - dx * dist, y + hoch, z - dz * dist, x + dx * 1.5f, y + 0.6f, z + dz * 1.5f, 480);
-    b3_szene(&g, &k, &W, gitter);
+    d3_bild g = { px, zb, VW, VH };
+    d3_kam k; d3_kam_setzen(&k, x - dx * dist, y + hoch, z - dz * dist, x + dx * 1.5f, y + 0.6f, z + dz * 1.5f, 480);
+    b3_szene(&g, &k, &W, gitter, 0);
     ppm(n);
 }
 int main(int argc, char** argv) {

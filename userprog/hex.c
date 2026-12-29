@@ -605,7 +605,7 @@ static int bestaetigen_verwerfen(void) {
 static void aktion_oeffnen(void) {
     if (!bestaetigen_verwerfen()) return;
     schliessen_warnung = 0;
-    char p[260]; w95_strcpy(p, pfad[0] ? pfad : "C:\\WIN95OS");
+    char p[260]; w95_strcpy(p, pfad[0] ? pfad : eigene_ordner());
     int r = datei_dialog(win, KLIENT_B, KLIENT_H, 0, "Datei oeffnen", 0, p);
     if (r < 0) { win_destroy(win); sys_exit(); }
     if (r == 1) datei_laden(p);
@@ -613,7 +613,7 @@ static void aktion_oeffnen(void) {
 }
 
 static void aktion_speichern_unter(void) {
-    char p[260]; w95_strcpy(p, pfad[0] ? pfad : "C:\\WIN95OS");
+    char p[260]; w95_strcpy(p, pfad[0] ? pfad : eigene_ordner());
     int r = datei_dialog(win, KLIENT_B, KLIENT_H, 1, "Speichern unter", 0, p);
     if (r < 0) { win_destroy(win); sys_exit(); }
     if (r == 1) datei_speichern(p);

@@ -134,6 +134,8 @@ static inline uint64_t syscall3(uint64_t num, uint64_t a1, uint64_t a2, uint64_t
 #define SYS_MOBIL_EINST    244
 #define SYS_MOBIL_PROFIL   245
 #define SYS_WIN_ZUSTAND    253
+#define SYS_SPIEL_EINGABE 255
+#define SYS_SPIELNETZ     256
 #define SYS_ZEIT_UTC       254
 #define SYS_TON_AUS_SCHREIBEN 180
 #define SYS_TON_AUS_SCHLIESSEN 181
@@ -434,21 +436,27 @@ static int32_t kn_hx, kn_hy, kn_hw, kn_hh;
 extern int  wg_zeiger_form(int32_t, int32_t, int) __attribute__((weak));
 extern void wg_zeiger_rahmen_ende(void) __attribute__((weak));
 static int zg_letzte = -1;
+static int zg_mx, zg_my, zg_fenster = -1;      /* letzte Mauslage, zum Neubestimmen nach dem Zeichnen */
+static void zg_setzen(void) {
+    int f = -1;
+    for (int i = zg_n - 1; i >= 0 && f < 0; i--)
+        if (zg_mx >= zg_l[i].x && zg_mx < zg_l[i].x + zg_l[i].w && zg_my >= zg_l[i].y && zg_my < zg_l[i].y + zg_l[i].h) f = zg_l[i].form;
+    if (f < 0 && wg_zeiger_form) f = wg_zeiger_form(zg_mx, zg_my, -1);
+    if (f < 0) f = 0;
+    if (f != zg_letzte) { zg_letzte = f; syscall2(SYS_WIN_ZEIGER, (uint64_t)zg_fenster, (uint64_t)f); }
+}
 static void zg_rahmen(void) {
     if (!zg_gezeichnet) return;
     zg_gezeichnet = 0;
     if (wg_zeiger_rahmen_ende) wg_zeiger_rahmen_ende();
     if (!zg_im_bild) zg_n = 0;
     zg_im_bild = 0; zg_neu = 1;
+    if (zg_fenster >= 0) zg_setzen();          /* die Bereiche koennen sich geaendert haben, ohne dass die Maus sich bewegt */
 }
 static void zg_melden(struct event* e) {
     if (e->type != EVT_MOVE) return;
-    int f = -1;
-    for (int i = zg_n - 1; i >= 0 && f < 0; i--)
-        if (e->param1 >= zg_l[i].x && e->param1 < zg_l[i].x + zg_l[i].w && e->param2 >= zg_l[i].y && e->param2 < zg_l[i].y + zg_l[i].h) f = zg_l[i].form;
-    if (f < 0 && wg_zeiger_form) f = wg_zeiger_form(e->param1, e->param2, -1);
-    if (f < 0) f = 0;
-    if (f != zg_letzte) { zg_letzte = f; syscall2(SYS_WIN_ZEIGER, (uint64_t)e->window_id, (uint64_t)f); }
+    zg_mx = e->param1; zg_my = e->param2; zg_fenster = (int)e->window_id;
+    zg_setzen();
 }
 
 static int kn_bereit(void) {
@@ -783,6 +791,7 @@ int virt_test(struct virt_test_bericht* b) { return (int)syscall(SYS_VIRT_TEST, 
 int virt_info(struct virt_info* v) { return (int)syscall(SYS_VIRT_INFO, (uint64_t)v, 0, 0, 0, 0); }
 void oauth_ende(void) { syscall(SYS_OAUTH_ENDE, 0, 0, 0, 0, 0); }
 int netz_fehler(void) { return (int)(int64_t)syscall(SYS_NETZ_FEHLER, 0, 0, 0, 0, 0); }
+int spielnetz(int op, int a, void* b, int c) { return (int)(int64_t)syscall(SYS_SPIELNETZ, (uint64_t)op, (uint64_t)a, (uint64_t)b, (uint64_t)c, 0); }
 void netz_schliessen(int h) { syscall(SYS_NETZ_SCHLIESSEN, (uint64_t)h, 0, 0, 0, 0); }
 uint32_t netz_aufloesen(const char* name) { return (uint32_t)syscall(SYS_NETZ_AUFLOESEN, (uint64_t)name, 0, 0, 0, 0); }
 int ton_aus_info(void) { return (int)(int64_t)syscall(SYS_TON_AUS_INFO, 0, 0, 0, 0, 0); }
@@ -822,6 +831,16 @@ int mobil_sms_holen(char* pdu_hex, int max, int* index) { return (int)(int64_t)s
 int mobil_sms_loeschen(int index) { return (int)(int64_t)syscall2(SYS_MOBIL_SMS_LOE, (uint64_t)(int64_t)index, 0); }
 int mobil_anruf(int aktion, const char* nummer) { return (int)(int64_t)syscall2(SYS_MOBIL_ANRUF, (uint64_t)(int64_t)aktion, (uint64_t)nummer); }
 int mobil_profil(char* buf, int max) { return (int)(int64_t)syscall(SYS_MOBIL_PROFIL, (uint64_t)buf, (uint64_t)(int64_t)max, 0, 0, 0); }
+const char* eigene_ordner(void) {
+    static char o[320];
+    int n = 0;
+    if (mobil_profil(o, 300) == 0) while (n < 300 && o[n]) n++;
+    if (n < 4 || o[n - 2] == '\\') { o[0] = 'C'; o[1] = ':'; o[2] = '\\'; o[3] = 0; return o; }   /* niemand angemeldet */
+    const char* e = "EIGENE";
+    while (*e) o[n++] = *e++;
+    o[n] = 0;
+    return o;
+}
 int mobil_einstellen(int art, const char* text, int zahl) { return (int)(int64_t)syscall(SYS_MOBIL_EINST, (uint64_t)(int64_t)art, (uint64_t)text, (uint64_t)(int64_t)zahl, 0, 0); }
 
 /* ── Registrierung ── */
@@ -899,7 +918,12 @@ void gummi_zeichnen(int win_id, const struct auswahlrahmen* g, int cx, int cy, i
 }
 
 int win_zustand(int win_id, int zeigen) { return (int)(int64_t)syscall(SYS_WIN_ZUSTAND, (uint64_t)win_id, (uint64_t)zeigen, 0, 0, 0); }
-void zeit_utc(uint32_t* unix_s, int* versatz_min) {
+int spiel_eingabe(int win_id, int fangen, struct spiel_eingabe* e) {
+    return syscall(SYS_SPIEL_EINGABE, (uint64_t)win_id, (uint64_t)fangen, (uint64_t)e, 0, 0) == (uint64_t)-1 ? -1 : 0;
+}
+int zeit_utc(uint32_t* unix_s, int* versatz_min) {
     uint64_t r = syscall(SYS_ZEIT_UTC, 0, 0, 0, 0, 0);
+    if (r == (uint64_t)-1) return -1;          /* Kernel kennt den Aufruf nicht (vor v0.3.4) */
     *unix_s = (uint32_t)r; *versatz_min = (int)(r >> 32) - 1440;
+    return 0;
 }

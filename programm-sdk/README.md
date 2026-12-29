@@ -18,6 +18,7 @@ passt immer zu dem Stand des Quellbaums, mit dem es gebaut wurde.
 | `vorlage/textanzeige.c` | template: small but complete program (window, toolbar, open dialog, mouse wheel, double-click from Explorer, data folder)<br>Vorlage: kleines, vollständiges Programm (Fenster, Werkzeugleiste, Öffnen-Dialog, Mausrad, Doppelklick aus dem Explorer, Datenordner) |
 | `vorlage/textanzeige.inf` | package description for the template<br>Paketbeschreibung zur Vorlage |
 | `vorlage/tonprobe.c` / `.inf` | sound template: play a file, play a sound, own stream<br>Ton-Vorlage: Datei abspielen, Klang abspielen, eigener Strom |
+| `vorlage/dreidprobe.c` / `.inf` | 3D template: small scene, rotate, zoom, click on objects<br>3D-Vorlage: kleine Szene, drehen, zoomen, Dinge anklicken |
 | `REFERENZ.md` | all functions for programs, generated from the headers (`make referenz`)<br>alle Funktionen für Programme, aus den Headern erzeugt (`make referenz`) |
 | `referenz_erzeugen.py` | generates `REFERENZ.md`<br>erzeugt `REFERENZ.md` |
 
@@ -49,6 +50,7 @@ make neu NAME=meinprog        # eigene/meinprog.c + .inf (copy of the template /
 make PROG=eigene/meinprog     # -> build/MEINPROG.ELF
 make paket PROG=eigene/meinprog
 make PROG=vorlage/tonprobe    # sound template / Ton-Vorlage -> build/TONPROBE.ELF
+make PROG=vorlage/dreidprobe  # 3D template / 3D-Vorlage     -> build/DREIDPROBE.ELF
 ```
 
 ## Getting it onto Win95OS / Auf Win95OS bringen
@@ -225,6 +227,20 @@ Recht `Dateien` darf `ton_datei_abspielen` nur Dateien im eigenen Programm- und
 Datenordner lesen. Ältere Programme mit `ton_aus_oeffnen` / `ton_aus_schreiben` laufen
 unverändert weiter; sie belegen einen der vier Kanäle.
 
+## 3D
+
+`userlib/dreid.h` is the 3D renderer that the system's own 3D programs use. It runs in software (no
+graphics card needed): you allocate a colour and a depth buffer with `sys_alloc()`, set a camera, draw
+triangles, boxes, cones or spheres and put the picture into the window with `gfx_blit()`. An optional
+third buffer tells which object is under the mouse. Flat shading only, no textures. The template is
+`vorlage/dreidprobe.c`.
+
+`userlib/dreid.h` ist der 3D-Zeichner, den auch die eigenen 3D-Programme des Systems benutzen. Er
+rechnet in Software (ohne Grafikkarte): Farb- und Tiefenpuffer mit `sys_alloc()` holen, Kamera setzen,
+Dreiecke, Kaesten, Kegel oder Kugeln zeichnen und das Bild mit `gfx_blit()` ins Fenster bringen. Ein
+dritter Puffer (wahlweise) sagt, was unter der Maus liegt. Nur Flachschattierung, keine Texturen. Die
+Vorlage ist `vorlage/dreidprobe.c`.
+
 ## Rules for Win95OS programs / Regeln für Win95OS-Programme
 
 The programs that come with the system follow these rules. If your programs follow
@@ -243,6 +259,9 @@ them too, everything feels the same:
 6. **Language:** texts drawn with `gfx_draw_text` or the controls are translated by the
    system itself if it finds them in its table (`kernel/sprache_tab.c`, German → English).
    New texts of your own stay as you write them.
+7. **New system calls:** if your program uses a call that older kernels don't have, check at
+   start whether it returns -1, and then call `braucht_version()` from `braucht.h`. It says
+   which Win95OS version is needed and ends the program.
 
 Die mitgelieferten Programme halten sich an diese Regeln. Halten sich eigene Programme
 auch daran, fühlt sich alles gleich an:
@@ -262,6 +281,9 @@ auch daran, fühlt sich alles gleich an:
    werden, übersetzt das System selbst, wenn es sie in seiner Tabelle findet
    (`kernel/sprache_tab.c`, Deutsch → Englisch). Eigene, neue Texte bleiben so stehen,
    wie du sie schreibst.
+7. **Neue Systemaufrufe:** nutzt dein Programm einen Aufruf, den ältere Kernel nicht haben,
+   prüfe beim Start, ob er -1 liefert, und rufe dann `braucht_version()` aus `braucht.h` auf.
+   Das meldet, welche Win95OS-Version nötig ist, und beendet das Programm.
 
 ## Package description (.inf) / Paketbeschreibung (.inf)
 

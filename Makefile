@@ -182,6 +182,9 @@ BUILD_DIR = build
 
 .PHONY: all run debug debug-usb clean test test-usb test-ahci test-nvme test-net test-net-e1000 test-net-virtio test-smp vmdk fscheck bootmgr update-zip update-ordner
 
+# Bricht eine Regel ab, wird ihre halbe Zieldatei geloescht (sonst meldet der naechste make "Nothing to be done").
+.DELETE_ON_ERROR:
+
 all: $(BUILD_DIR)/win95os.img
 
 # ─── UEFI Bootloader ───
@@ -488,8 +491,9 @@ endef
 USER_CFLAGS = $(PFADFREI) -ffreestanding -nostdlib -static -Iuserlib/ -Ikernel/ -mno-red-zone \
               -fno-stack-protector -msse2 -mfpmath=sse -fno-math-errno -Wall
 # remote.c ist NUR als Paket (REMOTE.PKG) installierbar, nicht als portable .ELF in \Programme
+# wuerfelwerk.c ebenso nur als Paket (WUERFELWERK.PKG), damit es das Programm nicht doppelt auf dem Laufwerk gibt
 # telefon.c ist fest in KERNEL.BIN einkompiliert (kernel/telefon_blob.asm), nicht als Datei in \Programme
-USER_SRC = $(filter-out userprog/remote.c userprog/vm.c userprog/telefon.c userprog/uhr.c,$(wildcard userprog/*.c))
+USER_SRC = $(filter-out userprog/remote.c userprog/vm.c userprog/telefon.c userprog/uhr.c userprog/wuerfelwerk.c userprog/ameisen3d.c userprog/kommandant3d.c userprog/cadwerkstatt.c,$(wildcard userprog/*.c))
 USER_ELFS = $(patsubst userprog/%.c,$(BUILD_DIR)/%.elf,$(USER_SRC))
 
 # widgets.c/font.c werden UNVERAENDERT auch fuer Userspace-Programme
@@ -499,15 +503,39 @@ USER_ELFS = $(patsubst userprog/%.c,$(BUILD_DIR)/%.elf,$(USER_SRC))
 # GUI-Syscalls statt direktem Framebuffer-Zugriff bereitstellt (siehe
 # userlib/framebuffer_user.c). font.h/widgets.h/string.h brauchen
 # keine eigene Version — sie sind bereits vollstaendig portabel.
-$(BUILD_DIR)/%.elf: userprog/%.c userlib/w95lib.c userlib/w95lib.h userlib/spiel.h userlib/w95math.h userlib/cadcsg.h userlib/leiste.h userlib/dateidialog.h userlib/bilddec.h userlib/ebenenkern.h userlib/textkern.h userlib/sudokukern.h userlib/kalenderkern.h userlib/zeitmesser_kern.h userlib/minickern.h userlib/mcpaket.h kernel/paketfmt.h kernel/mcbytecode.h userlib/minicbeispiele.h userlib/mcrt.h userlib/dashkern.h userlib/rtskern.h userlib/ameisenkern.h userlib/karten.h userlib/zipschreib.h userlib/spielton.h userlib/smskern.h kernel/modem_at.h \
+$(BUILD_DIR)/%.elf: userprog/%.c userlib/w95lib.c userlib/w95lib.h userlib/spiel.h userlib/spielstand.h userlib/w95math.h userlib/cadcsg.h userlib/leiste.h userlib/dateidialog.h userlib/bilddec.h userlib/ebenenkern.h userlib/textkern.h userlib/sudokukern.h userlib/kalenderkern.h userlib/zeitmesser_kern.h userlib/braucht.h userlib/minickern.h userlib/mcpaket.h kernel/paketfmt.h kernel/mcbytecode.h userlib/minicbeispiele.h userlib/mcrt.h userlib/dashkern.h userlib/rtskern.h userlib/ameisenkern.h userlib/karten.h userlib/zipschreib.h userlib/spielton.h userlib/smskern.h kernel/modem_at.h \
                     userlib/framebuffer_user.c userlib/framebuffer.h \
                     kernel/widgets.c kernel/font.c kernel/font_gross.c kernel/textedit.c kernel/textedit.h | $(BUILD_DIR)
 	$(CC) $(USER_CFLAGS) -o $@ $< userlib/w95lib.c \
 	      userlib/framebuffer_user.c kernel/widgets.c kernel/font.c kernel/font_gross.c kernel/textedit.c
 	$(PRUEFE_GROESSE)
 
+# Wuerfelwerk (3D-Bloeckewelt, Software-3D): -O2 wie Fahrzeug
+$(BUILD_DIR)/wuerfelwerk.elf: userprog/wuerfelwerk.c userlib/wwkern.h userlib/wwbild.h userlib/wwnetz.h userlib/wwdinge.h userlib/wwspeicher.h kernel/spielnetz.h userlib/spiel.h userlib/spielton.h userlib/braucht.h userlib/w95lib.c userlib/w95lib.h userlib/leiste.h \
+                    userlib/framebuffer_user.c userlib/framebuffer.h \
+                    kernel/widgets.c kernel/font.c kernel/font_gross.c | $(BUILD_DIR)
+	$(CC) $(USER_CFLAGS) -O2 -o $@ $< userlib/w95lib.c \
+	      userlib/framebuffer_user.c kernel/widgets.c kernel/font.c kernel/font_gross.c
+	$(PRUEFE_GROESSE)
+
+# Ameisen 3D (Software-3D): -O2 wie Fahrzeug
+$(BUILD_DIR)/ameisen3d.elf: userprog/ameisen3d.c userlib/spielstand.h userlib/dateidialog.h userlib/a3kern.h userlib/dreid.h userlib/w95lib.c userlib/w95lib.h userlib/leiste.h \
+                    userlib/framebuffer_user.c userlib/framebuffer.h \
+                    kernel/widgets.c kernel/font.c kernel/font_gross.c | $(BUILD_DIR)
+	$(CC) $(USER_CFLAGS) -O2 -o $@ $< userlib/w95lib.c \
+	      userlib/framebuffer_user.c kernel/widgets.c kernel/font.c kernel/font_gross.c
+	$(PRUEFE_GROESSE)
+
+# Kommandant 3D (Software-3D): -O2 wie Fahrzeug
+$(BUILD_DIR)/kommandant3d.elf: userprog/kommandant3d.c userlib/spielstand.h userlib/dateidialog.h userlib/rtskern.h userlib/dreid.h userlib/spiel.h userlib/spielton.h userlib/w95lib.c userlib/w95lib.h userlib/leiste.h \
+                    userlib/framebuffer_user.c userlib/framebuffer.h \
+                    kernel/widgets.c kernel/font.c kernel/font_gross.c | $(BUILD_DIR)
+	$(CC) $(USER_CFLAGS) -O2 -o $@ $< userlib/w95lib.c \
+	      userlib/framebuffer_user.c kernel/widgets.c kernel/font.c kernel/font_gross.c
+	$(PRUEFE_GROESSE)
+
 # Fahrzeug (3D-Weichkoerperphysik + Software-3D): -O2, eigene Header-Abhaengigkeiten
-$(BUILD_DIR)/fahrzeug.elf: userprog/fahrzeug.c userlib/fz3kern.h userlib/fz3bild.h userlib/spiel.h userlib/w95lib.c userlib/w95lib.h userlib/leiste.h \
+$(BUILD_DIR)/fahrzeug.elf: userprog/fahrzeug.c userlib/fz3kern.h userlib/fz3bild.h userlib/fz3verkehr.h userlib/fz3mod.h userlib/dreid.h userlib/spiel.h userlib/w95lib.c userlib/w95lib.h userlib/leiste.h \
                     userlib/framebuffer_user.c userlib/framebuffer.h \
                     kernel/widgets.c kernel/font.c kernel/font_gross.c | $(BUILD_DIR)
 	$(CC) $(USER_CFLAGS) -O2 -o $@ $< userlib/w95lib.c \
@@ -572,7 +600,7 @@ $(BUILD_DIR)/video.elf: userprog/video.c $(VIDEO_DEC) $(OPUS_U_OBJ) kernel/opusd
 # Das ist ausserdem genau das Layout, das Phase 9 (Installer,
 # Dual-Boot) ohnehin braucht.
 #
-# Aufteilung bei 64 MB (131072 Sektoren à 512 Byte):
+# Aufteilung bei 64 MB (131072 Sektoren à 512 Byte), groessere Abbilder ebenso (ohne Linux-Teile 258 MB):
 #   Sektor 0          Schutz-MBR
 #   Sektor 1–33       primaere GPT
 #   Sektor 2048–129023 ESP (126976 Sektoren = 62 MB)
@@ -591,6 +619,9 @@ $(PKG_BAU): tools/pkgbau.c kernel/paketfmt.h | $(BUILD_DIR)
 $(BUILD_DIR)/FAHRZEUG.PKG: paket/fahrzeug.inf $(BUILD_DIR)/fahrzeug.elf $(wildcard paket/mod/*) $(PKG_BAU)
 	$(PKG_BAU) $@ paket/fahrzeug.inf $(BUILD_DIR)/fahrzeug.elf=FAHRZEUG.ELF \
 		paket/mod/BEISPIEL.FZG=MOD\\BEISPIEL.FZG paket/mod/VORLAGE.TXT=MOD\\VORLAGE.TXT paket/mod/LIESMICH.TXT=MOD\\LIESMICH.TXT
+
+$(BUILD_DIR)/WUERFELWERK.PKG: paket/wuerfelwerk.inf $(BUILD_DIR)/wuerfelwerk.elf $(PKG_BAU)
+	$(PKG_BAU) $@ paket/wuerfelwerk.inf $(BUILD_DIR)/wuerfelwerk.elf=WUERFELWERK.ELF
 
 $(BUILD_DIR)/REMOTE.PKG: paket/remote.inf $(BUILD_DIR)/remote.elf $(PKG_BAU)
 	$(PKG_BAU) $@ paket/remote.inf $(BUILD_DIR)/remote.elf=REMOTE.ELF
@@ -616,7 +647,23 @@ $(BUILD_DIR)/LINUX.PKG: paket/linux.inf paket/linuxwerk/debinst.elf paket/linuxw
 $(BUILD_DIR)/WINDOWS.PKG: paket/windows.inf paket/windowswerk/winschicht.exe $(PKG_BAU)
 	$(PKG_BAU) $@ paket/windows.inf paket/windowswerk/winschicht.exe=winschicht.elf
 
-PAKETE = $(BUILD_DIR)/LINUX.PKG $(BUILD_DIR)/WINDOWS.PKG $(BUILD_DIR)/FAHRZEUG.PKG $(BUILD_DIR)/BEISPIEL.PKG $(BUILD_DIR)/REMOTE.PKG $(BUILD_DIR)/VM.PKG
+$(BUILD_DIR)/AMEISEN3D.PKG: paket/ameisen3d.inf $(BUILD_DIR)/ameisen3d.elf $(PKG_BAU)
+	$(PKG_BAU) $@ paket/ameisen3d.inf $(BUILD_DIR)/ameisen3d.elf=AMEISEN3D.ELF
+
+$(BUILD_DIR)/cadwerkstatt.elf: userprog/cadwerkstatt.c userlib/werkkern.h userlib/cadcsg.h userlib/w95math.h userlib/spiel.h userlib/w95lib.c userlib/w95lib.h userlib/leiste.h userlib/dateidialog.h \
+                    userlib/framebuffer_user.c userlib/framebuffer.h \
+                    kernel/widgets.c kernel/font.c kernel/font_gross.c | $(BUILD_DIR)
+	$(CC) $(USER_CFLAGS) -O2 -o $@ $< userlib/w95lib.c \
+	      userlib/framebuffer_user.c kernel/widgets.c kernel/font.c kernel/font_gross.c
+	$(PRUEFE_GROESSE)
+
+$(BUILD_DIR)/CADWERKSTATT.PKG: paket/cadwerkstatt.inf $(BUILD_DIR)/cadwerkstatt.elf $(PKG_BAU)
+	$(PKG_BAU) $@ paket/cadwerkstatt.inf $(BUILD_DIR)/cadwerkstatt.elf=CADWERKSTATT.ELF
+
+$(BUILD_DIR)/KOMMANDANT3D.PKG: paket/kommandant3d.inf $(BUILD_DIR)/kommandant3d.elf $(PKG_BAU)
+	$(PKG_BAU) $@ paket/kommandant3d.inf $(BUILD_DIR)/kommandant3d.elf=KOMMANDANT3D.ELF
+
+PAKETE = $(BUILD_DIR)/LINUX.PKG $(BUILD_DIR)/WINDOWS.PKG $(BUILD_DIR)/FAHRZEUG.PKG $(BUILD_DIR)/BEISPIEL.PKG $(BUILD_DIR)/REMOTE.PKG $(BUILD_DIR)/VM.PKG $(BUILD_DIR)/WUERFELWERK.PKG $(BUILD_DIR)/AMEISEN3D.PKG $(BUILD_DIR)/KOMMANDANT3D.PKG $(BUILD_DIR)/CADWERKSTATT.PKG
 ifeq ($(LINUX_STATISCH),ja)
 PAKETE += $(BUILD_DIR)/LINUXTEST.PKG
 endif
@@ -629,8 +676,8 @@ LINUX_TEILE := $(sort $(wildcard linux/LINUX.[0-9][0-9][0-9]))
 LINUX_MB    := $(if $(LINUX_TEILE),$(shell echo $$(( ( $$(du -bc $(LINUX_TEILE) | tail -1 | cut -f1) + 1048575 ) / 1048576 + 64 ))),0)
 
 # Mit Linux-Teilen ist das ganze Abbild 2 GB gross (EFI-Partition 2046 MB): Platz fuer wachsende Linux-Teile, Pakete
-# und Programme auf dem Live-Medium. Brauchen die Teile mehr, waechst es mit. Ohne Linux-Teile wie frueher 64 MB.
-ESP_MB      = $(shell m=$$(( 62 + $(LINUX_MB) )); if [ $(LINUX_MB) -gt 0 ] && [ $$m -lt 2046 ]; then m=2046; fi; echo $$m)
+# und Programme auf dem Live-Medium. Brauchen die Teile mehr, waechst es mit. Ohne Linux-Teile 256 MB (die 62 MB von frueher reichten nicht mehr).
+ESP_MB      = $(shell m=$$(( 256 + $(LINUX_MB) )); if [ $(LINUX_MB) -gt 0 ] && [ $$m -lt 2046 ]; then m=2046; fi; echo $$m)
 ESP_SECTORS = $(shell echo $$(( $(ESP_MB) * 2048 )))
 ESP_START   = 2048
 ESP_OFFSET  = $(shell echo $$(( $(ESP_START) * 512 )))
@@ -646,7 +693,7 @@ $(BUILD_DIR)/STAND.DAT: $(STAND_DATEIEN) $(wildcard klaenge/*.WAV schriften/* li
 
 $(BUILD_DIR)/win95os.img: $(BUILD_DIR)/STAND.DAT $(wildcard klaenge/*.WAV schriften/*) $(BUILD_DIR)/BOOTX64.EFI $(BUILD_DIR)/BOOTMGR.EFI $(BUILD_DIR)/kernel.bin $(BUILD_DIR)/kernel.sum $(BUILD_DIR)/BOOTX64.SUM $(BUILD_DIR)/BOOTMGR.SUM $(USER_ELFS) $(PAKETE) $(LINUX_TEILE) $(wildcard lizenzen/*.TXT lizenzen/LINUX/*.TXT) $(wildcard opengl/win64/*.dll opengl/win32/*.dll)
 	@echo "═══ Erstelle bootbares GPT-Image mit ESP ═══"
-	# Platte anlegen (62 MB EFI-Partition, mit Linux-Teilen 2 GB Abbild) und mit GPT partitionieren
+	# Platte anlegen (256 MB EFI-Partition, mit Linux-Teilen 2 GB Abbild) und mit GPT partitionieren
 	rm -f $@ $(BUILD_DIR)/esp.img
 	truncate -s $$(( $(ESP_MB) + 2 ))M $@
 	@printf 'label: gpt\nstart=$(ESP_START), size=$(ESP_SECTORS), type=$(ESP_GUID), name="EFI System"\n' \

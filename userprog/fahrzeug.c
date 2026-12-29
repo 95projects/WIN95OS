@@ -3,7 +3,7 @@
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-/* fahrzeug.c — Fahrzeug fuer Win95OS: 3D-Weichkoerper-Fahrphysik (inspiriert von "BeamNG.drive").
+/* fahrzeug.c — Fahrzeug fuer Win95OS: 3D-Weichkoerper-Fahrphysik.
  * Das Fahrzeug ist ein Gitter aus Massepunkten und Balken: Aufprall verformt es bleibend, Balken koennen brechen.
  * Physik: userlib/fz3kern.h, Zeichner (Software-3D mit Tiefenpuffer): userlib/fz3bild.h — beides am PC geprueft
  * (tools/fz3_test.c, tools/fz3_bild.c).
@@ -29,6 +29,8 @@ static int win, LH;
 static uint32_t* vp;
 static float* zb;
 static f3_welt W;
+static vk_welt V;                        /* Verkehr (nur Strecke "Stadt") */
+static int verkehr_an = 0;
 static int modus = M_MENU, typ_sel = 0, str_sel = 0, str_lauf = 0, typ_lauf = 0;
 static int pause_an = 0, zeitlupe = 0, hilfe = 0, gitter = 0, maus_lenken = 0, zl_an = 1, hbr_an = 0;
 static int kam_modus = 0;
@@ -118,7 +120,7 @@ static void mods_laden(void) {
     wg_liste_init(&typ_l, typ_le, F3_TYPEN);
 }
 
-static float strecke_z0(int s) { return s == 3 ? f3_strasse_z(20.0f) : 0.0f; }
+static float strecke_z0(int s) { return s == 3 ? f3_strasse_z(20.0f) : s == F3_STADT ? 2 * F3_ST_ABST + VK_SPUR : 0.0f; }
 
 static void auto_neu(int s, int t) {
     str_lauf = s; typ_lauf = t;
@@ -129,13 +131,16 @@ static void auto_neu(int s, int t) {
     for (int i = 0; i < 90; i++) f3_schritt(&W, 1.0f / 60);       /* setzen lassen */
     W.zeit = 0; W.weite = 0; W.vmax_ist = 0; W.aufprall = 0; W.aufprall_max = 0; W.fenster_t = 0; W.fenster_dv = 0;
     W.dmg_prozent = 0;
+    verkehr_an = 0;
 }
 
 static float limit_fuer(int s) { return s == 1 ? 45.0f : 90.0f; }
-static int punkte_jetzt(void) { return str_lauf == 1 ? (int)(W.dmg_prozent + 0.5f) : (int)(W.weite + 0.5f); }
+static float weite_jetzt(void) { return verkehr_an ? V.weg : W.weite; }     /* in der Stadt zaehlt der gefahrene Weg */
+static int punkte_jetzt(void) { return str_lauf == 1 ? (int)(W.dmg_prozent + 0.5f) : (int)(weite_jetzt() + 0.5f); }
 
 static void spiel_starten(void) {
     auto_neu(str_sel, typ_sel);
+    if (str_sel == F3_STADT) { vk_start(&V, (unsigned)sys_get_ticks(), 20.0f, strecke_z0(F3_STADT)); verkehr_an = 1; }
     zeitlimit = zl_an ? limit_fuer(str_sel) : 0.0f;
     modus = M_PLAY; pause_an = 0; ende_rekord = 0; dirty = 1;
     t_letzte = sys_get_ticks(); sim_acc = 0;
@@ -190,7 +195,7 @@ static void taste(int c, int m) {
         if (c == 'w') { menue_wahl(KEY_HOCH); return; }
         if (c == 's') { menue_wahl(KEY_RUNTER); return; }
         if (c == 13 || c == 10 || c == ' ' || c == 'n') { spiel_starten(); return; }
-        if (c >= '1' && c <= '4') { str_sel = c - '1'; spiel_starten(); return; }
+        if (c >= '1' && c <= '5') { str_sel = c - '1'; spiel_starten(); return; }
         if (c == 'z') { zl_an = !zl_an; dirty = 1; return; }
         if (c == 'o') { maus_lenken = !maus_lenken; dirty = 1; return; }
         if (c == 'i') { hilfe = !hilfe; dirty = 1; return; }
@@ -260,7 +265,7 @@ static const lk_t* leiste_aktuell(int* n) {
 }
 
 /* ───────── Kamera ───────── */
-static void kamera_bauen(b3_kam* k, float dt) {
+static void kamera_bauen(d3_kam* k, float dt) {
     float cx, cy, cz, vx, vy, vz; f3_schwerpunkt(&W, &cx, &cy, &cz, &vx, &vy, &vz);
     f3_dir fd = f3_fahrtrichtung(&W);
     if (!cam_init) { cdir_x = fd.fx; cdir_z = fd.fz; cam_init = 1; cam_x = cx - fd.fx * 9.0f; cam_y = cy + 3.0f; cam_z = cz - fd.fz * 9.0f; }
@@ -281,7 +286,7 @@ static void kamera_bauen(b3_kam* k, float dt) {
         if (fl < 1e-3f) { fx = fd.fx; fy = 0; fz = fd.fz; fl = 1; }
         fx /= fl; fy /= fl; fz /= fl;
         float rx = fx * c - fz * s, rz = fx * s + fz * c;
-        b3_kam_setzen(k, px, py, pz, px + rx * 6.0f, py + fy * 6.0f, pz + rz * 6.0f, 440.0f);
+        d3_kam_setzen(k, px, py, pz, px + rx * 6.0f, py + fy * 6.0f, pz + rz * 6.0f, 440.0f);
         return;
     }
     float dist = kam_modus == 0 ? 9.0f : (kam_modus == 1 ? 5.5f : 15.0f);
@@ -296,7 +301,7 @@ static void kamera_bauen(b3_kam* k, float dt) {
         if (px > bx->x0 - 0.6f && px < bx->x1 + 0.6f && pz > bx->z0 - 0.6f && pz < bx->z1 + 0.6f && bx->h + 0.7f > hmin) hmin = bx->h + 0.7f;
     }
     if (py < hmin) py = hmin;
-    b3_kam_setzen(k, px, py, pz, cx + dx * 3.0f, cy + 0.8f, cz + dz * 3.0f, 480.0f);
+    d3_kam_setzen(k, px, py, pz, cx + dx * 3.0f, cy + 0.8f, cz + dz * 3.0f, 480.0f);
 }
 
 /* ───────── Zeichnen ───────── */
@@ -330,7 +335,7 @@ static void info_zeichnen(void) {
     char b[64];
     sp_gross_zahl(win, 34, y + 6, (int)(v * 3.6f + 0.5f), 3, rgb(0, 0, 0));
     wg_text(66, y + 8, "km/h", 1);
-    num_text(b, "Weite ", (int)W.weite, " m");
+    num_text(b, "Weite ", (int)weite_jetzt(), " m");
     wg_text(108, y + 6, b, 0);
     if (zeitlimit > 0) { num_text(b, "Rest ", (int)(zeitlimit - W.zeit + 0.99f), " s"); }
     else num_text(b, "Zeit ", (int)W.zeit, " s");
@@ -345,6 +350,7 @@ static void info_zeichnen(void) {
     num_text(b, "", (int)(d + 0.5f), " %");
     wg_text(364, y + 21, b, 0);
     wg_text(238, y + 38, schaden_wort(d), 0);
+    if (verkehr_an) { num_text(b, "Unfaelle ", V.unfaelle, ""); gfx_draw_text(win, 330, y + 6, b, rgb(0, 0, 0)); }
     /* Aufprall */
     if (aufprall_halten > 0) num_text(b, "Stoss ", (int)(aufprall_anzeige * 3.6f), " km/h");
     else num_text(b, "Spitze ", (int)(W.aufprall_max * 3.6f), " km/h");
@@ -360,7 +366,7 @@ static void info_zeichnen(void) {
 }
 
 /* Hilfe: Rahmen aus Standard-Widgets; yb = Oberkante (gezeichnet LH, beim Klick 0) */
-#define HILFE_N 14
+#define HILFE_N 15
 #define HILFE_W 530
 static void hilfe_lage(int yb, int* x, int* y, int* h) {
     *h = HILFE_N * 16 + 22 + 40; *x = (VW - HILFE_W) / 2; *y = yb + 8;
@@ -378,6 +384,7 @@ static void hilfe_zeichnen(int yb) {
         "   rechte Taste = Bremse.",
         "Zeitlimit (Menue) zaehlt Rekorde; ohne Limit ist es freie Fahrt.",
         "Rekord: Weite in m, beim Crashtest der Schaden in %.",
+        "Stadt: Verkehr faehrt rechts und haelt bei Rot; gezaehlt wird dein Weg.",
         "Jede Taste gibt es auch als Knopf in der Leiste.",
         "Eigene Fahrzeuge: Textdatei NAME.FZG in den Ordner MOD (Programmordner oder",
         "Datenordner) legen - Vorlage und Anleitung: MOD\\LIESMICH.TXT. Neustart noetig.",
@@ -431,7 +438,7 @@ static int ende_klick(int x, int y) {    /* y ohne Leiste; Rueckgabe Taste oder 
 #define MN_KN_Y   278
 #define MN_LIST_X 18
 #define MN_LIST_W 276
-#define MN_LIST_H 70
+#define MN_LIST_H 84
 static char mn_lb[F3_STRECKEN][48];
 static const char* mn_le[F3_STRECKEN];
 static void menue_liste(struct wg_liste* l) {
@@ -452,10 +459,10 @@ static void menue_liste(struct wg_liste* l) {
 static void menue_ui(int yo) {
     gfx_fill_rect(win, 4, yo + 24, 304, VH - 28, COLOR_GREY);
     gfx_draw_bevel(win, 4, yo + 24, 304, VH - 28, 1);
-    wg_gruppe(10, yo + MN_SG_Y, 292, 116, "Strecke");
+    wg_gruppe(10, yo + MN_SG_Y, 292, 118, "Strecke");
     struct wg_liste l; menue_liste(&l);
     wg_liste_zeichnen(&l, MN_LIST_X, yo + MN_SG_Y + 18, MN_LIST_W, MN_LIST_H);
-    wg_text(MN_LIST_X, yo + MN_SG_Y + 94, F3_STRECKE_TEXT[str_sel], 1);
+    wg_text(MN_LIST_X, yo + MN_SG_Y + 103, F3_STRECKE_TEXT[str_sel], 1);
     wg_gruppe(10, yo + MN_FZ_Y, 292, 70, "Fahrzeug");
     typ_l.anzahl = F3_TYPEN; typ_l.ausgewaehlt = typ_sel;
     wg_liste_zeichnen(&typ_l, 18, yo + MN_FZ_Y + 14, 120, 52);
@@ -490,15 +497,15 @@ static void menue_zeichnen(float t) {
     if (typ_lauf != typ_sel || str_lauf != 1 || W.nk == 0) auto_neu(1, typ_sel);
     float cx, cy, cz, vx, vy, vz; f3_schwerpunkt(&W, &cx, &cy, &cz, &vx, &vy, &vz);
     float a = t * 0.5f;
-    b3_bild g = { vp, zb, VW, VH };
-    b3_kam k;
+    d3_bild g = { vp, zb, VW, VH };
+    d3_kam k;
     {
         float px = cx + f3_cos(a) * 9.0f, pz = cz + f3_sin(a) * 9.0f;
         float fx = cx - px, fz = cz - pz, fl = f3_sqrt(fx * fx + fz * fz);
         fx /= fl; fz /= fl;
-        b3_kam_setzen(&k, px, cy + 2.2f, pz, cx + fz * 2.4f, cy + 0.2f, cz - fx * 2.4f, 480.0f);     /* Auto erscheint rechts */
+        d3_kam_setzen(&k, px, cy + 2.2f, pz, cx + fz * 2.4f, cy + 0.2f, cz - fx * 2.4f, 480.0f);     /* Auto erscheint rechts */
     }
-    b3_szene(&g, &k, &W, 0);
+    b3_szene(&g, &k, &W, 0, 0);
     gfx_blit(win, 0, LH, VW, VH, vp);
     gfx_fill_rect(win, 0, LH + VH, VW, INFO_H, COLOR_GREY);
     gfx_draw_bevel(win, 0, LH + VH, VW, INFO_H, 1);
@@ -506,8 +513,10 @@ static void menue_zeichnen(float t) {
     gfx_fill_rect(win, 0, LH, VW, 22, rgb(20, 24, 40));
     sp_mitte(win, VW / 2, LH + 6, "F A H R Z E U G", rgb(255, 225, 120));
     menue_ui(LH);
+    zeiger_bereich(MN_LIST_X, LH + MN_SG_Y + 18, MN_LIST_W, MN_LIST_H, ZG_HAND);   /* Strecken */
+    zeiger_bereich(18, LH + MN_FZ_Y + 14, 120, 52, ZG_HAND);                       /* Fahrzeuge */
     wg_text(12, LH + VH + 8, "Pfeile: Strecke und Fahrzeug waehlen   Enter: Start", 0);
-    wg_text(12, LH + VH + 26, "1-4: Strecke direkt starten   Z: Zeitlimit   O: Maus lenken", 1);
+    wg_text(12, LH + VH + 26, "1-5: Strecke direkt starten   Z: Zeitlimit   O: Maus lenken", 1);
     if (hilfe) hilfe_zeichnen(LH);
 }
 
@@ -519,10 +528,11 @@ static void zeichnen(float dt) {
         leiste_zeichnen(win, K, n, KLIENT_B);
         return;
     }
-    b3_bild g = { vp, zb, VW, VH };
-    b3_kam k; kamera_bauen(&k, dt);
-    b3_szene(&g, &k, &W, gitter);
+    d3_bild g = { vp, zb, VW, VH };
+    d3_kam k; kamera_bauen(&k, dt);
+    b3_szene(&g, &k, &W, gitter, verkehr_an ? &V : 0);
     gfx_blit(win, 0, LH, VW, VH, vp);
+    if (maus_lenken && modus == M_PLAY && !pause_an && !hilfe) zeiger_bereich(0, LH, VW, VH, ZG_FADENKREUZ);
     info_zeichnen();
     if (hilfe) hilfe_zeichnen(LH);
     if (modus == M_ENDE) ende_overlay();
@@ -598,7 +608,7 @@ void _start(void) {
                     }
                     rechts_klick = 0;
                     W.lenk = lenk_ziel;
-                    f3_schritt(&W, h);
+                    if (verkehr_an) vk_schritt(&V, &W, h); else f3_schritt(&W, h);
                     b3_teilchen_erzeugen(&W);
                     b3_teilchen_schritt(h);
                     sim_acc -= h; n++;

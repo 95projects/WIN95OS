@@ -246,6 +246,8 @@ static const struct bm_uebersetzung bm_tab[] = {
       L"  sum [-w] <file>   check checksum (CRC-32) against <file>.SUM / rewrite with -w" },
     { L"  type <datei>      Textdatei lesen (auch: more <datei>)  copy <von> <nach>",
       L"  type <file>       read text file (also: more <file>)  copy <from> <to>" },
+    { L"  <laufwerk>:       Laufwerk wechseln, z.B. D:  (Kernel-Shell)",
+      L"  <drive>:          switch drive, e.g. D:  (kernel shell)" },
     { L"  vols              alle Laufwerke    0: 1: ...    Laufwerk wechseln",
       L"  vols              all drives        0: 1: ...    switch drive" },
     { L"  von der Firmware reserviert: %s",

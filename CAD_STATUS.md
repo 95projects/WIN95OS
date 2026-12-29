@@ -43,7 +43,8 @@
 ## Stufe 4 (fertig, QEMU-getestet; Hardware ungeprueft)
 - Datei-Menue (Taste 0): S speichern, O oeffnen, T STL-Export, B OBJ-Export, N neue Szene
   (mit Q rueckgaengig), A schaltet den Export zwischen "alle Objekte" und "nur gewaehltes".
-  Dateien liegen in C:\WIN95OS\CAD\NAME.CAD / .STL / .OBJ (Name bis 12 Zeichen: A-Z, 0-9, _ -).
+  Dateien liegen in C:\BENUTZER\<Name>\EIGENE\NAME.CAD / .STL / .OBJ (Name bis 12 Zeichen: A-Z, 0-9, _ -).
+  Aeltere Dateien unter C:\WIN95OS\CAD findet CAD.ELF beim Oeffnen weiterhin; gespeichert wird in EIGENE.
 - .CAD: eigenes Binaerformat (Aufbau im Kopfkommentar von cad.c, Block "Dateien"): Objekte,
   eigene Netze, Kamera. Beim Oeffnen wird alles geprueft (Magic, Versionen, Zaehler, Indizes);
   eine kaputte Datei aendert die Szene nicht.
@@ -60,3 +61,32 @@
 
 ## Knoepfe
 Werkzeugleiste oben (bis 4 Zeilen), wechselt mit dem Modus; alle Tasten auch als Knoepfe, Zahlen- und Dateinameneingabe per Ziffern-/Buchstabenfeld. Siehe UI_KONVENTION.md. Nur in QEMU getestet (Klicks per Testcode).
+
+## CAD Werkstatt (CADWERKSTATT.PKG, ab v0.3.5)
+
+Eigenes Paketprogramm neben `CAD.ELF`. Kern: `userlib/werkkern.h`, Oberfläche: `userprog/cadwerkstatt.c`, Test am Entwicklungsrechner:
+`gcc -O2 -w -Iuserlib -Ikernel -o cad_test tools/cad_test.c -lm && ./cad_test`
+
+**Kann:** Verlauf mit änderbaren Merkmalen (Rechteck, Kreis, Vieleck, Freiform, Drehteil), Dazu / Abziehen / Schnitt, drei Ebenen, bemaßte Skizze,
+runde oder gefaste Skizzenecken, Rundung/Fase an Ober- und Unterkante einer Extrusion, Reihen- und Kreismuster, drei Werkstoffe mit Gewicht,
+Zeichnung (Vorne, Oben, Links, Iso) als Druck oder BMP, STL, Rückgängig/Wiederholen, Doppelklick auf `.CWS`.
+
+**Körperkanten:** „Kante runden“ (Taste 6), dann eine scharfe Kante anklicken: gerade Kanten, Kreise und tangential durchlaufende Kantenzüge,
+außen wie innen. Maß und Art (rund/Fase) bleiben änderbar. Die Kante wird über Lage und Richtung wiedergefunden; ändert sich das Teil so stark,
+dass sie nicht mehr da ist, steht „Kante nicht gefunden“ beim Merkmal.
+
+**Import (Taste 7):** STL (binär und ASCII), Szenen aus `CAD.ELF` (`.CAD`, Zahlen als Millimeter gelesen), eigene Teile (`.CWS`). Das Netz wird
+mit dem Körper verrechnet (Dazu / Abziehen / Schnitt). Offene Netze werden gemeldet.
+
+**Baugruppen (Taste 8):** eingefügte Teile bleiben eigenständig („Eigenes Teil“), mit eigener Farbe, verschiebbar, um drei Achsen drehbar,
+skalierbar. Gewicht und STL umfassen alle Teile. Die Teile sind Kopien in der `.CWS`-Datei.
+
+**Grenzen:** keine Kugelecken (treffen sich Rundungen in einer Ecke, entsteht eine Gehrung); Kanten eigenständiger Teile lassen sich nicht runden;
+in Baugruppen keine Verknüpfungen, keine Kollisionsprüfung, ein Werkstoff für alles, keine Verbindung zur Ursprungsdatei, Überschneidungen
+zählen beim Rauminhalt doppelt. Höchstens 48 Merkmale, 20000 Dreiecke je Körper oder Netz. Die Schrift der Zeichnung ist in der Vorschau
+im Fenster klein. Nicht auf echter Hardware geprüft.
+
+**Geändert in `userlib/cadcsg.h` (wirkt auch auf `CAD.ELF`):** bessere Wahl der Trennebenen und ein Fehler beim Zerlegen L-förmiger Flächen behoben.
+Vergleich am Rechner mit 120 zufälligen Quader/Zylinder-Verknüpfungen: Rauminhalt alt und neu gleich; Netze mit offenen Kanten alt 110, neu 10.
+In `CAD.ELF` selbst nicht durchgeklickt.
+

@@ -3,6 +3,7 @@
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+#include "spieleingabe.h"
 #include "keyboard.h"
 #include "treiber.h"
 #include "wintasten.h"
@@ -303,6 +304,7 @@ extern int wm_fokus_linux_anzeige(void);
 extern void linux_anzeige_roh(int key, int down, int fokus);
 void keyboard_taste(int key, int down, int quelle) {
     linux_anzeige_roh(key, down, wm_fokus_linux_anzeige());
+    spiel_taste_merken(key, down);
     if (!idx_bereit) idx_aufbauen();
     int echo = (quelle == 0);
     int ext = (key & 0x100) != 0, code = key & 0xFF;
@@ -836,14 +838,14 @@ static uint64_t rep_abstand_ticks(void) {
 }
 void keyboard_usb_taste(int key, int down) {
     if (down) { keyboard_taste(key, 1, 1); rep_key = key; rep_naechste = timer_get_ticks() + rep_verzoegerung_ticks(); }
-    else if (key == rep_key) rep_key = 0;
+    else { spiel_taste_merken(key, 0); if (key == rep_key) rep_key = 0; }
 }
 void keyboard_usb_wiederholung_tick(void) {
     if (!rep_key) return;
     uint64_t jetzt = timer_get_ticks();
     if (jetzt >= rep_naechste) { keyboard_taste(rep_key, 1, 1); rep_naechste = jetzt + rep_abstand_ticks(); }
 }
-void keyboard_usb_alle_losgelassen(void) { rep_key = 0; mods_usb = 0; }
+void keyboard_usb_alle_losgelassen(void) { rep_key = 0; mods_usb = 0; spiel_tasten_vergessen(); }
 
 /* ── Layout ── */
 uint16_t keyboard_taste_beschriftung(int idx, int umsch, int altgr) {

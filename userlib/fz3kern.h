@@ -27,7 +27,8 @@
 #define F3_MAXBOX 12
 #define F3_SUB    16             /* Teilschritte je Bild (dt = 1/60/16) */
 #define F3_G      9.81f
-#define F3_STRECKEN 4
+#define F3_STRECKEN 5
+#define F3_STADT 4                  /* Stadt mit Verkehr (userlib/fz3verkehr.h) */
 #define F3_BASIS  3                 /* eingebaute Fahrzeuge */
 #define F3_MAXTYP 24                /* eingebaute + Mod-Fahrzeuge (userlib/fz3mod.h) */
 
@@ -107,15 +108,16 @@ static float f3_glatt(float a, float b, float x) {
 }
 
 /* ───────── Strecken ───────── */
-static const char* const F3_STRECKE_NAME[F3_STRECKEN] = { "Huegelland", "Crashtest", "Schanzen-Park", "Bergstrasse" };
+static const char* const F3_STRECKE_NAME[F3_STRECKEN] = { "Huegelland", "Crashtest", "Schanzen-Park", "Bergstrasse", "Stadt" };
 static const char* const F3_STRECKE_TEXT[F3_STRECKEN] = {
     "Weite Huegel, freie Fahrt.",
     "Mauer, Pfosten und Bloecke.",
     "Rampen ueber tiefe Graeben.",
     "Bergauf, am Ende eine Klippe.",
+    "Verkehr, Kreuzungen und Ampeln.",
 };
-static const char* const F3_STRECKE_HI[F3_STRECKEN] = { "F3H", "F3C", "F3S", "F3B" };
-static const char* const F3_STRECKE_EINHEIT[F3_STRECKEN] = { "m", "% Schaden", "m", "m" };
+static const char* const F3_STRECKE_HI[F3_STRECKEN] = { "F3H", "F3C", "F3S", "F3B", "F3V" };
+static const char* const F3_STRECKE_EINHEIT[F3_STRECKEN] = { "m", "% Schaden", "m", "m", "m" };
 
 static inline float f3_strasse_z(float x) { return 18.0f * f3_sin(x / 55.0f); }
 
@@ -125,7 +127,7 @@ static float f3_hoehe(int s, float x, float z) {
         return a * (1.8f * f3_sin(x / 17.0f + 0.6f * f3_sin(z / 23.0f)) + 1.1f * f3_sin(z / 13.0f + x / 41.0f)
                     + 0.35f * f3_sin(x / 4.3f + z / 5.1f));
     }
-    if (s == 1) return 0.0f;
+    if (s == 1 || s == F3_STADT) return 0.0f;
     if (s == 2) {
         float hr = 0;
         if (x >= 70.0f && x < 84.0f) hr = 3.0f * (x - 70.0f) / 14.0f;
@@ -169,6 +171,30 @@ static void f3_strecke_bauen(f3_welt* w, int id) {
         BOX(135, -2, 138, 2, 2.0f, 2);
     }
 #undef BOX
+}
+
+/* ───────── Stadt: Raster aus Strassen (alle 80 m, x und z von 0 bis 400), dazwischen Haeuserbloecke, rundum eine Mauer ───────── */
+#define F3_ST_ABST 80.0f
+#define F3_ST_N    6                 /* Strassen je Richtung */
+#define F3_ST_HALB 5.5f              /* halbe Fahrbahnbreite */
+#define F3_ST_HAUS 9.0f              /* Abstand der Haeuser von der Strassenmitte */
+#define F3_ST_ENDE (F3_ST_ABST * (F3_ST_N - 1))
+static float f3_haus_hoehe(int i, int j) { return 6.0f + (float)((unsigned)(i * 7 + j * 13 + i * j * 3 + 40) % 11u); }
+static void f3_block(int i, int j, f3_box* b) {
+    b->x0 = (float)i * F3_ST_ABST + F3_ST_HAUS; b->x1 = (float)(i + 1) * F3_ST_ABST - F3_ST_HAUS;
+    b->z0 = (float)j * F3_ST_ABST + F3_ST_HAUS; b->z1 = (float)(j + 1) * F3_ST_ABST - F3_ST_HAUS;
+    b->h = f3_haus_hoehe(i, j); b->art = 3;
+}
+/* die Quader in der Naehe eines Punktes (hoechstens 5) */
+static int f3_stadt_boxen(float x, float z, f3_box* aus) {
+    int n = 0, i = (int)(x / F3_ST_ABST), j = (int)(z / F3_ST_ABST);
+    if (x >= 0 && z >= 0 && i < F3_ST_N - 1 && j < F3_ST_N - 1) f3_block(i, j, &aus[n++]);
+    float a = -F3_ST_HAUS, e = F3_ST_ENDE + F3_ST_HAUS;
+    if (x < a + 2.0f) aus[n++] = (f3_box){ a - 30.0f, a - 30.0f, a, e + 30.0f, 5.0f, 0 };
+    if (x > e - 2.0f) aus[n++] = (f3_box){ e, a - 30.0f, e + 30.0f, e + 30.0f, 5.0f, 0 };
+    if (z < a + 2.0f) aus[n++] = (f3_box){ a - 30.0f, a - 30.0f, e + 30.0f, a, 5.0f, 0 };
+    if (z > e - 2.0f) aus[n++] = (f3_box){ a - 30.0f, e, e + 30.0f, e + 30.0f, 5.0f, 0 };
+    return n;
 }
 
 /* ───────── Fahrzeuge ───────── */
@@ -317,8 +343,9 @@ static void f3_stoss(f3_welt* w, int i, float nx, float ny, float nz, float pen)
 static void f3_quader(f3_welt* w, int i) {
     f3_k* n = &w->k[i];
     float rr = n->r;
-    for (int q = 0; q < w->nbox; q++) {
-        const f3_box* b = &w->box[q];
+    f3_box st[6]; int ns = w->strecke == F3_STADT ? f3_stadt_boxen(n->x, n->z, st) : 0;
+    for (int q = 0; q < w->nbox + ns; q++) {
+        const f3_box* b = q < w->nbox ? &w->box[q] : &st[q - w->nbox];
         if (n->x < b->x0 - rr || n->x > b->x1 + rr || n->z < b->z0 - rr || n->z > b->z1 + rr || n->y > b->h + rr) continue;
         float p[5] = { n->x - (b->x0 - rr), (b->x1 + rr) - n->x, n->z - (b->z0 - rr), (b->z1 + rr) - n->z, (b->h + rr) - n->y };
         int m = 0;
@@ -496,9 +523,8 @@ static float f3_schaden(const f3_welt* w) {
     return f3_min(100.0f, p);
 }
 
-/* Ein Bild (dt Sekunden, meist 1/60). Lenkwinkel aus w->lenk. */
-static void f3_schritt(f3_welt* w, float dt_bild) {
-    float dt = dt_bild / (float)F3_SUB;
+typedef struct { float vx, vy, vz; } f3_vorher;
+static f3_vorher f3_anfang(f3_welt* w, float dt_bild) {
     if (w->bremse_t > 0) { w->bremse_t -= dt_bild; if (w->bremse_t < 0) w->bremse_t = 0; }
     for (int i = 0; i < w->nk; i++) w->kontakt_n[i] = 0;
     float cx, cy, cz, cvx, cvy, cvz;
@@ -506,7 +532,10 @@ static void f3_schritt(f3_welt* w, float dt_bild) {
     float v0x = cvx, v0y = cvy, v0z = cvz;
     float vh = f3_sqrt(cvx * cvx + cvz * cvz);
     w->delta = w->lenk * 0.55f / (1.0f + vh / 14.0f);
-    for (int s = 0; s < F3_SUB; s++) f3_teilschritt(w, dt);
+    return (f3_vorher){ v0x, v0y, v0z };
+}
+static void f3_ende(f3_welt* w, float dt_bild, f3_vorher vor) {
+    float cx, cy, cz, cvx, cvy, cvz, v0x = vor.vx, v0y = vor.vy, v0z = vor.vz;
     f3_schwerpunkt(w, &cx, &cy, &cz, &cvx, &cvy, &cvz);
 
     float dvx = cvx - v0x, dvy = cvy - v0y + F3_G * dt_bild, dvz = cvz - v0z;
@@ -530,6 +559,12 @@ static void f3_schritt(f3_welt* w, float dt_bild) {
         if (!f3_ok(n->x) || !f3_ok(n->y) || !f3_ok(n->z) || !f3_ok(n->vx) || !f3_ok(n->vy) || !f3_ok(n->vz)) bad = 1;
     }
     if (bad) w->nan_reset = 1;
+}
+/* Ein Bild (dt Sekunden, meist 1/60). Lenkwinkel aus w->lenk. */
+static inline void f3_schritt(f3_welt* w, float dt_bild) {
+    f3_vorher v = f3_anfang(w, dt_bild);
+    for (int s = 0; s < F3_SUB; s++) f3_teilschritt(w, dt_bild / (float)F3_SUB);
+    f3_ende(w, dt_bild, v);
 }
 
 #endif

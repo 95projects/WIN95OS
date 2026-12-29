@@ -556,9 +556,9 @@ static void ansicht_setzen(int nr) {
 struct snap { struct obj o[OBJ_MAX]; int sel, marke; int zaehler[T_ANZ]; };
 static struct snap undo_ring[UNDO_N];
 static int undo_n = 0, undo_kopf = 0;
-static char meldung[80];
+static char meldung[128];
 
-static void melde(const char* t) { int i = 0; while (t[i] && i < 78) { meldung[i] = t[i]; i++; } meldung[i] = 0; }
+static void melde(const char* t) { int i = 0; while (t[i] && i < 126) { meldung[i] = t[i]; i++; } meldung[i] = 0; }
 
 static void snapshot(void) {
     struct snap* s = &undo_ring[undo_kopf];
@@ -907,7 +907,7 @@ static void eingabe_start(int modus_) {
     ein_modus = modus_; ein_n = 0; ein_buf[0] = 0; ein_aktiv = 1;
     int p = 0;
     if (modus_ == 3) {
-        p = text_an(ein_label, 0, d_aktion == 1 ? "Speichern als (C:\\WIN95OS\\CAD\\NAME.CAD)" : d_aktion == 2 ? "Oeffnen (C:\\WIN95OS\\CAD\\NAME.CAD)" :
+        p = text_an(ein_label, 0, d_aktion == 1 ? "Speichern als (EIGENE\\NAME.CAD)" : d_aktion == 2 ? "Oeffnen (EIGENE\\NAME.CAD)" :
                                   d_aktion == 3 ? "STL-Export (NAME.STL)" : "OBJ-Export (NAME.OBJ)");
         ein_label[p] = 0;
         for (int i = 0; dateiname[i]; i++) ein_buf[ein_n++] = dateiname[i];
@@ -1001,22 +1001,22 @@ static void eingabe_taste(int c) {
  * STL: binaer, Weltkoordinaten, Z oben (Einheit = Szeneneinheit).
  * OBJ: Text, Weltkoordinaten, Z oben, je Objekt eine Gruppe "o".
  */
-#define DATEI_DIR1 "C:\\WIN95OS"
-#define DATEI_DIR2 "C:\\WIN95OS\\CAD"
+#define ALT_ORDNER "C:\\WIN95OS\\CAD"    /* bis v0.3.4 gespeichert; wird nur noch gelesen */
 static int dmenu = 0;                 /* Datei-Menue wartet auf eine Taste */
 static int exp_nur_sel = 0;           /* Export: nur das gewaehlte Objekt */
 #define DATEI_MAX (20u << 20)         /* groesste lesbare Datei: 20 MB */
 
-static void pfad_bauen(char* out, const char* ext) {
-    int p = text_an(out, 0, DATEI_DIR2 "\\");
+static void pfad_in(char* out, const char* ordner, const char* ext) {
+    int p = text_an(out, 0, ordner);
+    if (p > 0 && out[p - 1] != '\\') p = text_an(out, p, "\\");
     p = text_an(out, p, dateiname);
     p = text_an(out, p, ".");
     text_an(out, p, ext);
 }
+static void pfad_bauen(char* out, const char* ext) { pfad_in(out, eigene_ordner(), ext); }
 
 /* ganze Datei schreiben (vorhandene wird ersetzt); 0 = ok */
 static int datei_schreiben(const char* pfad, const uint8_t* buf, uint64_t n) {
-    dir_create(DATEI_DIR1); dir_create(DATEI_DIR2);
     file_delete(pfad);
     if (file_create(pfad) != 0) return -1;
     int fd = file_open(pfad);
@@ -1104,16 +1104,19 @@ static int datei_speichern(void) {
         for (int i = 0; i < m->nt; i++) { w_u32(&w, m->t[i][0]); w_u32(&w, m->t[i][1]); w_u32(&w, m->t[i][2]); }
         for (int i = 0; i < m->ne; i++) { w_u32(&w, m->e[i][0]); w_u32(&w, m->e[i][1]); }
     }
-    char pfad[80]; pfad_bauen(pfad, "CAD");
+    char pfad[360]; pfad_bauen(pfad, "CAD");
     return datei_schreiben(pfad, w.b, w.n);
 }
 
 static char start_pfad[264];          /* per Doppelklick uebergebene Datei */
+static char gelesen[360];           /* zuletzt geoeffneter Pfad, fuer die Meldung */
 static int datei_oeffnen(void) {
     if (!arenen_sicher()) return -3;
     csg_reset();
-    char pfad[264]; pfad_bauen(pfad, "CAD");
+    char pfad[360]; pfad_bauen(pfad, "CAD");
+    { struct dir_eintrag st; if (file_stat(pfad, &st) != 0) { char alt[360]; pfad_in(alt, ALT_ORDNER, "CAD"); if (file_stat(alt, &st) == 0) pfad_in(pfad, ALT_ORDNER, "CAD"); } }
     if (start_pfad[0]) { int k = 0; while (start_pfad[k] && k < 262) { pfad[k] = start_pfad[k]; k++; } pfad[k] = 0; start_pfad[0] = 0; }
+    text_an(gelesen, 0, pfad);
     uint8_t* buf; int64_t len = datei_lesen(pfad, &buf);
     if (len == -1) return -1;
     if (len < 0) return -2;
@@ -1217,7 +1220,7 @@ static int datei_stl(void) {
             w.b[w.n++] = 0; w.b[w.n++] = 0;
         }
     }
-    char pfad[80]; pfad_bauen(pfad, "STL");
+    char pfad[360]; pfad_bauen(pfad, "STL");
     return datei_schreiben(pfad, w.b, w.n);
 }
 
@@ -1256,16 +1259,17 @@ static int datei_obj(void) {
         }
         basis += (uint64_t)m->nv;
     }
-    char pfad[80]; pfad_bauen(pfad, "OBJ");
+    char pfad[360]; pfad_bauen(pfad, "OBJ");
     return datei_schreiben(pfad, b, n);
 }
 
 static void datei_ausfuehren(void) {
-    char pfad[80]; const char* ext = d_aktion == 1 || d_aktion == 2 ? "CAD" : d_aktion == 3 ? "STL" : "OBJ";
+    char pfad[360]; const char* ext = d_aktion == 1 || d_aktion == 2 ? "CAD" : d_aktion == 3 ? "STL" : "OBJ";
     pfad_bauen(pfad, ext);
     melde("Arbeite ..."); alles_zeichnen();
     int r = d_aktion == 1 ? datei_speichern() : d_aktion == 2 ? datei_oeffnen() : d_aktion == 3 ? datei_stl() : datei_obj();
-    char t[80]; int p = 0;
+    if (d_aktion == 2 && (r == 0 || r == -4)) text_an(pfad, 0, gelesen);
+    char t[400]; int p = 0;
     if (r == 0) {
         p = text_an(t, 0, d_aktion == 1 ? "Gespeichert: " : d_aktion == 2 ? "Geoeffnet: " : "Exportiert: ");
         p = text_an(t, p, pfad);

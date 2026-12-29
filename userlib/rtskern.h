@@ -4,7 +4,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 /*
- * rtskern.h — Spielkern fuer "Kommandant" (Echtzeitstrategie im Stil von Supreme Commander; header-only,
+ * rtskern.h — Spielkern fuer "Kommandant" (Echtzeitstrategie mit fliessender Wirtschaft; header-only,
  * ohne OS-Abhaengigkeit, am PC getestet: tools/rts_test.c).
  *
  * Regeln in Kurzform:
@@ -109,7 +109,18 @@ typedef struct {
     rk_ki_t ki[2];
     int rate[2];                       /* Einkommen in Prozent */
     int szen;
+    /* Forschung (Kommandant 3D): bei forschen == 0 ohne jede Wirkung, alles bleibt 0 */
+    uint8_t forschen;
+    uint8_t stufe[2][5];
+    int fpunkte[2], fp_zeit[2], verluste[2], verl_gezaehlt[2];
+    int schild[2];
 } rk_welt_t;
+
+/* Forschung: je zwei Stufen. Punkte kommen mit der Zeit und je zwei zerstoerten Gegnern. */
+enum { RF_WAFFEN, RF_PANZERUNG, RF_ANTRIEB, RF_WIRTSCHAFT, RF_SCHILD, RF_N };
+static const char* const RF_NAME[RF_N] = { "Waffen", "Panzerung", "Antrieb", "Wirtschaft", "Schild" };
+static const int RF_KOSTEN[2] = { 10, 22 };
+#define RF_SCHILD_JE 600
 
 /* ───────── Hilfen ───────── */
 static void rk_zero(void* p, uint32_t n) { uint8_t* b = (uint8_t*)p; while (n--) *b++ = 0; }
@@ -290,10 +301,36 @@ static int rk_zaehle(const rk_welt_t* w, int team, int kind, int auch_unfertig) 
 
 static void rk_schaden(rk_welt_t* w, int i, int dmg);
 
+static inline int rk_tempo(const rk_welt_t* w, const rk_ent_t* u) { return RK_ST[u->kind].speed * (100 + 15 * w->stufe[u->team][RF_ANTRIEB]) / 100; }
+
+static int rk_forsche(rk_welt_t* w, int t, int was) {
+    if (!w->forschen || (unsigned)was >= RF_N || w->stufe[t][was] >= 2) return 0;
+    int k = RF_KOSTEN[w->stufe[t][was]];
+    if (w->fpunkte[t] < k) return 0;
+    w->fpunkte[t] -= k; w->stufe[t][was]++;
+    if (was == RF_SCHILD) w->schild[t] = RF_SCHILD_JE * w->stufe[t][was];
+    return 1;
+}
+static void rk_forsch_schritt(rk_welt_t* w) {
+    for (int t = 0; t < 2; t++) {
+        int takt = 6 * RK_HZ * 100 / (w->rate[t] > 0 ? w->rate[t] : 100);
+        if (++w->fp_zeit[t] >= takt) { w->fp_zeit[t] = 0; w->fpunkte[t]++; }
+        while (w->verluste[1 - t] - w->verl_gezaehlt[t] >= 2) { w->verl_gezaehlt[t] += 2; w->fpunkte[t]++; }
+        int voll = RF_SCHILD_JE * w->stufe[t][RF_SCHILD];
+        if (w->schild[t] < voll && w->t % 2 == 0) w->schild[t]++;           /* 10 Punkte je Sekunde */
+    }
+    if (w->t % (RK_HZ * 5) == 0 && w->ki_an[1]) {
+        static const int folge[RF_N] = { RF_WAFFEN, RF_WIRTSCHAFT, RF_PANZERUNG, RF_ANTRIEB, RF_SCHILD };
+        for (int st = 0; st < 2; st++) for (int i = 0; i < RF_N; i++)
+            if (w->stufe[1][folge[i]] == st) { rk_forsche(w, 1, folge[i]); return; }     /* der Reihe nach, sparen statt springen */
+    }
+}
+
 static void rk_tot(rk_welt_t* w, int i) {
     rk_ent_t* e = &w->e[i];
     if (!e->used) return;
     rk_fx(w, e->x, e->y, e->x, e->y, e->team, 1, 8);
+    w->verluste[e->team]++;
     if (e->kind == K_ACU && !w->ende) w->ende = e->team == 0 ? 2 : 1;
     if (RK_IST_BAU(e->kind)) {
         int fp = RK_ST[e->kind].fp, tx = (e->x - fp * 128) / 256, ty = (e->y - fp * 128) / 256;
@@ -306,6 +343,11 @@ static void rk_tot(rk_welt_t* w, int i) {
 static void rk_schaden(rk_welt_t* w, int i, int dmg) {
     rk_ent_t* e = &w->e[i];
     if (!e->used) return;
+    if (w->stufe[e->team][RF_PANZERUNG]) { dmg = dmg * (100 - 15 * w->stufe[e->team][RF_PANZERUNG]) / 100; if (dmg < 1) dmg = 1; }
+    if (e->kind == K_ACU && w->schild[e->team] > 0) {
+        int a = dmg < w->schild[e->team] ? dmg : w->schild[e->team];
+        w->schild[e->team] -= a; dmg -= a;
+    }
     e->hp = (int16_t)(e->hp - dmg);
     if (e->hp <= 0) rk_tot(w, i);
 }
@@ -420,14 +462,14 @@ static int rk_gehe(rk_welt_t* w, rk_ent_t* u, int tx, int ty, int arr) {
         bd = nd; bx = nx; by = ny;
     }
     if (bx < 0) return -1;
-    rk_schritt_zu(u, bx * 256 + 128, by * 256 + 128, RK_ST[u->kind].speed);
+    rk_schritt_zu(u, bx * 256 + 128, by * 256 + 128, rk_tempo(w, u));
     return 0;
 }
 
-static int rk_fliege(rk_ent_t* u, int32_t zx, int32_t zy) {
+static int rk_fliege(const rk_welt_t* w, rk_ent_t* u, int32_t zx, int32_t zy) {
     int32_t d = rk_dist(zx - u->x, zy - u->y);
     if (d < 96) return 1;
-    rk_schritt_zu(u, zx, zy, RK_ST[u->kind].speed);
+    rk_schritt_zu(u, zx, zy, rk_tempo(w, u));
     return 0;
 }
 
@@ -566,10 +608,10 @@ static void rk_feuer(rk_welt_t* w, rk_ent_t* a, int ti) {
         for (int j = 0; j < RK_MAXE; j++) {
             rk_ent_t* o = &w->e[j];
             if (j == ti || !o->used || o->team == team) continue;
-            if (rk_dist(o->x - tx, o->y - ty) < 384) rk_schaden(w, j, s->schaden / 2);
+            if (rk_dist(o->x - tx, o->y - ty) < 384) rk_schaden(w, j, s->schaden * (100 + 20 * w->stufe[team][RF_WAFFEN]) / 200);
         }
     }
-    rk_schaden(w, ti, s->schaden);
+    rk_schaden(w, ti, s->schaden * (100 + 20 * w->stufe[team][RF_WAFFEN]) / 100);
 }
 
 /* Ziel fuer Bauhelfer: Rueckgabe 0 = nichts zu tun. *ziel = Entitaet, die den Fortschritt bekommt, *kb = was gebaut wird */
@@ -624,7 +666,8 @@ static void rk_wirtschaft(rk_welt_t* w) {
         else if (e->kind == K_ACU) { im[e->team] += 13; ie[e->team] += 128; }
     }
     for (int t = 0; t < 2; t++) {
-        im[t] = im[t] * w->rate[t] / 100; ie[t] = ie[t] * w->rate[t] / 100;
+        int satz = w->rate[t] + 15 * w->stufe[t][RF_WIRTSCHAFT];
+        im[t] = im[t] * satz / 100; ie[t] = ie[t] * satz / 100;
         w->stock_m[t] += im[t]; w->stock_e[t] += ie[t];
         w->acc_im[t] += im[t]; w->acc_ie[t] += ie[t];
     }
@@ -699,7 +742,7 @@ static void rk_einheit(rk_welt_t* w, int i) {
             const rk_ent_t* t = &w->e[zi];
             int32_t d = rk_dist(t->x - a->x, t->y - a->y);
             if (d <= RK_ST[t->kind].fp * 128 + 2 * 256 + 128) a->baut = 1;
-            else if (s->luft) rk_fliege(a, t->x, t->y);
+            else if (s->luft) rk_fliege(w, a, t->x, t->y);
             else { int ax, ay; rk_anlauf(w, a, t, &ax, &ay);
                 if (rk_gehe(w, a, ax, ay, 0) < 0) { a->cmd = C_IDLE; a->tgt = -1; } }
             bewegt = 1;
@@ -708,7 +751,7 @@ static void rk_einheit(rk_welt_t* w, int i) {
     }
     if (s->schaden == 0) {
         if (a->cmd == C_MOVE || a->cmd == C_ATTMOVE) {
-            int r = s->luft ? rk_fliege(a, a->zx, a->zy) : rk_gehe(w, a, a->zx >> 8, a->zy >> 8, a->arr);
+            int r = s->luft ? rk_fliege(w, a, a->zx, a->zy) : rk_gehe(w, a, a->zx >> 8, a->zy >> 8, a->arr);
             if (r != 0) a->cmd = C_IDLE;
         }
         (void)bewegt;
@@ -736,16 +779,16 @@ static void rk_einheit(rk_welt_t* w, int i) {
 
     /* Bewegung */
     if (a->cmd == C_MOVE) {
-        int r = s->luft ? rk_fliege(a, a->zx, a->zy) : rk_gehe(w, a, a->zx >> 8, a->zy >> 8, a->arr);
+        int r = s->luft ? rk_fliege(w, a, a->zx, a->zy) : rk_gehe(w, a, a->zx >> 8, a->zy >> 8, a->arr);
         if (r != 0) a->cmd = C_IDLE;
     } else if (t >= 0 && !in_reich && (a->cmd == C_ATTACK || a->cmd == C_ATTMOVE || (a->cmd == C_IDLE && a->agg))) {
         const rk_ent_t* o = &w->e[t];
         int ax = o->x >> 8, ay = o->y >> 8;
         if (!s->luft && RK_IST_BAU(o->kind)) rk_anlauf(w, a, o, &ax, &ay);
-        int r = s->luft ? rk_fliege(a, o->x, o->y) : rk_gehe(w, a, ax, ay, 0);
+        int r = s->luft ? rk_fliege(w, a, o->x, o->y) : rk_gehe(w, a, ax, ay, 0);
         if (r < 0 && a->cmd == C_ATTACK) { a->cmd = C_IDLE; a->tgt = -1; }
     } else if (t < 0 && a->cmd == C_ATTMOVE) {
-        int r = s->luft ? rk_fliege(a, a->zx, a->zy) : rk_gehe(w, a, a->zx >> 8, a->zy >> 8, a->arr);
+        int r = s->luft ? rk_fliege(w, a, a->zx, a->zy) : rk_gehe(w, a, a->zx >> 8, a->zy >> 8, a->arr);
         if (r != 0) { a->cmd = C_IDLE; a->agg = 1; }
     }
 }
@@ -965,6 +1008,7 @@ static void rk_schritt(rk_welt_t* w) {
     }
     rk_trennen(w);
     rk_wirtschaft(w);
+    if (w->forschen) rk_forsch_schritt(w);
     for (int i = 0; i < RK_NFX; i++) if (w->fx[i].life > 0) w->fx[i].life--;
     for (int tm = 0; tm < 2; tm++)
         if (w->ki_an[tm] && !w->ende && (w->t + (uint32_t)tm * 7) % RK_HZ == 0) rk_ki_sek(w, tm);

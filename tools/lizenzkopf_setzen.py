@@ -8,7 +8,8 @@
 lizenzkopf_setzen.py — Lizenzkopf (MPL-2.0, "Exhibit A") in den eigenen Quelldateien.
 
 1. Dateien MIT MPL-Kopf (SPDX-License-Identifier: MPL-2.0) bekommen direkt darunter die Zeile
-   "Copyright (c) 2026 Quadrat" (im Kommentarstil der Datei), falls sie fehlt.
+   "Copyright (c) 2027 Quadrat" (im Kommentarstil der Datei), falls noch keine Zeile da ist.
+   Vorhandene Zeilen mit 2026, 2027 oder 2026-2027 gelten und bleiben unveraendert.
 2. Eigene Dateien OHNE Kopf bekommen den ganzen Kopf - aber nur, wenn sie nicht auf der Ausnahmeliste stehen.
    Ausnahmen (siehe HERKUNFT.md): Fremdcode, erzeugte Dateien, Schrift-/Zertifikatsdaten, und die Treiber, deren
    Herkunft noch geprueft werden muss (ath5k, rtl8125, rtl8168, rtl8822be). Dateien unter fremder Lizenz
@@ -20,9 +21,11 @@ Aufruf (im Quellbaum):
 Mehrfach ausfuehren schadet nicht: was schon stimmt, bleibt unveraendert.
 """
 import os
+import re
 import sys
 
-COPYRIGHT = "Copyright (c) 2026 Quadrat"
+COPYRIGHT = "Copyright (c) 2027 Quadrat"                      # fuer neue Dateien
+VORHANDEN = re.compile(r"Copyright \(c\) (2026-2027|2026|2027) Quadrat")   # zaehlt als schon gesetzt
 ENDUNGEN = (".c", ".h", ".asm", ".S", ".s", ".py", ".sh", ".js", ".ld")
 ORDNER_AUSLASSEN = ("build", ".git", "thirdparty", "gnu-efi", "linux", "firmware", "rtw88_src", "wayland")
 
@@ -76,7 +79,7 @@ def main():
             text = f.read()
         anfang = text[:800]
         if "SPDX-License-Identifier" in anfang:
-            if "SPDX-License-Identifier: MPL-2.0" not in anfang or COPYRIGHT in anfang:
+            if "SPDX-License-Identifier: MPL-2.0" not in anfang or VORHANDEN.search(anfang):
                 continue
             zeilen = text.split("\n")
             i = next(k for k, z in enumerate(zeilen[:15]) if "SPDX-License-Identifier: MPL-2.0" in z)

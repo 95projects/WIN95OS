@@ -772,6 +772,25 @@ int tcp_lesen(tcp_handle h, void* puffer, uint16_t max_len) {
     return (int)n;
 }
 
+int tcp_horch_port(void) { return g_horch_aktiv ? g_horch_port : 0; }
+
+int tcp_sendeplatz(tcp_handle h) {
+    if (h < 0 || h >= TCP_MAX_VERBINDUNGEN) return -1;
+    struct tcp_verbindung* v = &g_verb[h];
+    if (v->status != TCP_ST_ETABLIERT && v->status != TCP_ST_CLOSE_WAIT) return -1;
+    if (sende_puffer_sicherstellen(v) != 0) return -1;
+    return (int)(v->scap - v->s_len);
+}
+
+void tcp_verwerfen(tcp_handle h) {
+    if (h < 0 || h >= TCP_MAX_VERBINDUNGEN) return;
+    struct tcp_verbindung* v = &g_verb[h];
+    if (v->status == TCP_ST_FREI) return;
+    segment_senden(v, v->send_nxt, TCP_FLAG_RST | TCP_FLAG_ACK, 0, 0);
+    v->s_len = 0;
+    v->status = TCP_ST_FREI;
+}
+
 int tcp_ist_offen(tcp_handle h) {
     if (h < 0 || h >= TCP_MAX_VERBINDUNGEN) return 0;
     return g_verb[h].status != TCP_ST_FREI;

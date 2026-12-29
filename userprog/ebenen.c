@@ -498,14 +498,14 @@ static int bestaetigen_verwerfen(void) {
 
 static void oeffnen_dialog(void) {
     if (!bestaetigen_verwerfen()) return;
-    char p[260]; scopy(p, pfad[0] ? pfad : "C:\\WIN95OS", 260);
+    char p[260]; scopy(p, pfad[0] ? pfad : eigene_ordner(), 260);
     int r = datei_dialog(win, KLIENT_B, KLIENT_H, 0, "Oeffnen (EBN, BMP, PNG, JPG, GIF)", BILD_EXT, p);
     if (r < 0) { win_destroy(win); sys_exit(); }
     if (r == 1) oeffnen_pfad(p);
     dirty = 1;
 }
 static void speichern_unter(void) {
-    char p[260]; scopy(p, pfad[0] ? pfad : "C:\\WIN95OS", 260);
+    char p[260]; scopy(p, pfad[0] ? pfad : eigene_ordner(), 260);
     int r = datei_dialog(win, KLIENT_B, KLIENT_H, 1, "Speichern unter (.EBN, alle Ebenen)", "EBN", p);
     if (r < 0) { win_destroy(win); sys_exit(); }
     if (r == 1) {
@@ -522,14 +522,14 @@ static void speichern(void) {
 static void exportieren(void) {
     char p[260];
     if (pfad[0]) { scopy(p, pfad, 260); int q = slen(p); while (q > 0 && p[q - 1] != '.' && p[q - 1] != '\\') q--; if (q > 0 && p[q - 1] == '.') { p[q] = 0; sapp(p, "PNG", 260); } }
-    else scopy(p, "C:\\WIN95OS", 260);
+    else scopy(p, eigene_ordner(), 260);
     int r = datei_dialog(win, KLIENT_B, KLIENT_H, 1, "Exportieren (PNG oder BMP, alle sichtbaren Ebenen)", "PNG;BMP", p);
     if (r < 0) { win_destroy(win); sys_exit(); }
     if (r == 1 && export_pfad(p) == 0) melde("Exportiert.");
     dirty = 1;
 }
 static void als_ebene_dialog(void) {
-    char p[260]; scopy(p, "C:\\WIN95OS", 260);
+    char p[260]; scopy(p, eigene_ordner(), 260);
     int r = datei_dialog(win, KLIENT_B, KLIENT_H, 0, "Bild als neue Ebene einfuegen", IMG_EXT, p);
     if (r < 0) { win_destroy(win); sys_exit(); }
     if (r == 1) bild_als_ebene(p);

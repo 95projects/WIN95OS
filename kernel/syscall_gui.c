@@ -3,6 +3,8 @@
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+#include "spielnetz.h"
+#include "spieleingabe.h"
 #include "rechte.h"
 #include "konten.h"
 #include "profil.h"
@@ -830,6 +832,7 @@ uint64_t syscall_gui_handler(uint64_t num, uint64_t arg1, uint64_t arg2,
             case SYS_NETZ_VERBINDEN: case SYS_NETZ_STATUS: case SYS_NETZ_SENDEN: case SYS_NETZ_LESEN: case SYS_NETZ_SCHLIESSEN:
             case SYS_OAUTH_START: case SYS_OAUTH_ERGEBNIS: case SYS_OAUTH_ENDE:
             case SYS_NETZ_VERBINDEN_PRUEF: case SYS_NETZ_FEHLER: case SYS_NETZ_KLARTEXT: case SYS_NETZ_HOCHSTUFEN:
+            case SYS_SPIELNETZ:
                 need = PKG_R_NETZ; break;
             default: break;
         }
@@ -885,6 +888,25 @@ uint64_t syscall_gui_handler(uint64_t num, uint64_t arg1, uint64_t arg2,
             else { win->flags &= ~WF_MINIMIZED; wm_focus_window(win_id); }   /* maximierte Fenster bleiben maximiert */
             wm_mark_dirty();
             return 0;
+        }
+
+        case SYS_SPIEL_EINGABE: {
+            int win_id = (int)arg1;
+            int idx = find_win_map_index(win_id);
+            if (idx < 0 || win_task_map[idx].task_id != current || !wm_get_window(win_id)) return (uint64_t)-1;
+            if (!puffer_gueltig((void*)arg3, sizeof(struct spiel_eingabe), 1)) return (uint64_t)-1;
+            spiel_eingabe_holen(win_id, arg2 != 0, (struct spiel_eingabe*)arg3);
+            return 0;
+        }
+
+        case SYS_SPIELNETZ: {
+            int op = (int)arg1;
+            if (op == SPN_SENDEN || op == SPN_LESEN) {
+                if (arg4 == 0 || arg4 > 16384 || !puffer_gueltig((void*)arg3, arg4, op == SPN_LESEN)) return (uint64_t)-1;
+            } else if (op == SPN_EIGENE_IP) {
+                if (!puffer_gueltig((void*)arg3, 4, 1)) return (uint64_t)-1;
+            }
+            return (uint64_t)(int64_t)spielnetz_aufruf(current, op, (int)arg2, (void*)arg3, (int)arg4);
         }
 
         case SYS_ZEIT_UTC: {
@@ -1400,9 +1422,9 @@ uint64_t syscall_gui_handler(uint64_t num, uint64_t arg1, uint64_t arg2,
             return (uint64_t)-1;
         }
         case SYS_MOBIL_PROFIL: {
-            /* Profilordner des angemeldeten Benutzers ("C:\\BENUTZER\\<Name>\\") fuer Telefon: Nachrichten, Anrufliste, Adressbuch */
+            /* Profilordner des angemeldeten Benutzers ("C:\\BENUTZER\\<Name>\\"): Telefon (Nachrichten, Adressbuch) und Startordner der Dateidialoge */
             char* ziel = (char*)arg1; uint64_t max = arg2;
-            if (elf_eingeschraenkt(current)) return (uint64_t)-1;
+            if (!elf_recht_hat(current, PKG_R_DATEIEN)) return (uint64_t)-1;   /* installiert: nur mit Recht "Dateien" (CAD Werkstatt: EIGENE) */
             if (max < 40 || max > 300 || !puffer_gueltig(ziel, max, 1)) return (uint64_t)-1;
             const char* wer = konten_aktueller_benutzer();
             profil_ordner_sicherstellen(wer);

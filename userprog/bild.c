@@ -327,7 +327,7 @@ static int als_bmp_speichern(const char* p) {
 
 /* ───────────── Bedienung ───────────── */
 static void oeffnen_dialog(void) {
-    char p[260]; scopy(p, pfad[0] ? pfad : "C:\\WIN95OS", 260);
+    char p[260]; scopy(p, pfad[0] ? pfad : eigene_ordner(), 260);
     int r = datei_dialog(win, KLIENT_B, KLIENT_H, 0, "Bild oeffnen", EXT_LISTE, p);
     if (r < 0) { win_destroy(win); sys_exit(); }
     if (r == 1) { scopy(pfad, p, 260); liste_bauen(); bild_laden(p); }

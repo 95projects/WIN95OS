@@ -250,7 +250,7 @@ Windows.
 
 ## License / Lizenz
 
-Win95OS: Mozilla Public License 2.0 (MPL-2.0), Copyright (c) 2026 Quadrat.
+Win95OS: Mozilla Public License 2.0 (MPL-2.0), Copyright (c) 2026-2027 Quadrat.
 Third-party components keep their own licenses, see
 C:\WIN95OS\Lizenzen in the system.
 

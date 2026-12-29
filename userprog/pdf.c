@@ -802,7 +802,7 @@ static void bmp_dialog(void) {
     dirty = 1;
 }
 static void oeffnen_dialog(void) {
-    char p[260]; scopy(p, pfad[0] ? pfad : "C:\\WIN95OS", 260);
+    char p[260]; scopy(p, pfad[0] ? pfad : eigene_ordner(), 260);
     int r = datei_dialog(win, KLIENT_B, klient_h, 0, "PDF oeffnen", "PDF", p);
     if (r < 0) { schliessen = 1; return; }
     dirty = 1;

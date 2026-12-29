@@ -102,6 +102,13 @@ tcp_handle tcp_annehmen(uint64_t timeout_ticks);
  * (tcp_annehmen(0) taugt dafuer nicht: mit Zeitbudget 0 prueft es gar nicht erst.) */
 int tcp_eingehend_bereit(void);
 
+/* Port, auf dem gerade gelauscht wird, 0 = niemand lauscht (es gibt nur EINEN Listener). */
+int tcp_horch_port(void);
+/* Freie Bytes im Sendepuffer (so viel nimmt tcp_senden() ohne zu warten), -1 = Verbindung zu. */
+int tcp_sendeplatz(tcp_handle h);
+/* Sofort abbrechen (RST), ohne zu warten; Ungesendetes geht verloren. */
+void tcp_verwerfen(tcp_handle h);
+
 /* Daten senden (seit Nov 2026 mit Sendepuffer): legt die Daten in den Sendepuffer der Verbindung und kehrt zurueck, sobald alles
  * darin liegt. Verschickt (mehrere Segmente gleichzeitig, MSS der Gegenseite) und bei Verlust wiederholt wird im Hintergrund, bei
  * jedem netdev_poll_alle() (tcp_bedienen). Blockiert nur, solange der Puffer voll ist; gibt auf, wenn die Gegenseite timeout_ticks

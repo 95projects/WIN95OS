@@ -516,6 +516,7 @@ static void task_ressourcen_freigeben(int id) {
 
     if (tasks[id].linux_proz) { extern void linux_proz_freigeben(void* p); linux_proz_freigeben(tasks[id].linux_proz); tasks[id].linux_proz = 0; }
     if (tasks[id].win_proz) { extern void windows_task_frei(void* p, int id); windows_task_frei(tasks[id].win_proz, id); tasks[id].win_proz = 0; tasks[id].gs_base = 0; }
+    { extern void spielnetz_task_ende(int); spielnetz_task_ende(id); }
     wm_destroy_windows_for_task(id);   /* Geisterfenster-Fix — schliesst
                                         * jedes Fenster, das dieser Task
                                         * noch gehoert hat */

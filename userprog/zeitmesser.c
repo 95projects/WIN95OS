@@ -17,6 +17,7 @@
 #include "leiste.h"
 #include "dateidialog.h"
 #include "zeitmesser_kern.h"
+#include "../userlib/braucht.h"
 
 #define BW 480
 #define BH 380
@@ -475,6 +476,9 @@ static void klick(int x, int y) {
 }
 
 void _start(void) {
+    /* SYS_ZEIT_UTC und SYS_WIN_ZUSTAND gibt es seit v0.3.4 */
+    uint32_t probe_s; int probe_v;
+    if (zeit_utc(&probe_s, &probe_v) < 0) braucht_version("Zeitmesser", "v0.3.4");
     win = win_create("Zeitmesser", 140, 80, BW + 4, BH + 22);
     if (win < 0) sys_exit();
     felder_leeren();
